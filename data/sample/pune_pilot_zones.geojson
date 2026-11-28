@@ -1,0 +1,156 @@
+{
+  "type": "FeatureCollection",
+  "name": "pune_pilot_analysis_zones",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "PNQ-PAZ-01",
+        "zone_name": "Hinjewadi IT Corridor",
+        "zone_type": "pilot_analysis_zone",
+        "data_status": "synthetic_pilot_boundary",
+        "source_name": "GridNexus Pilot Zone Fixture (WGS84)",
+        "reference_date": "2026-11-28"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[73.715, 18.575], [73.760, 18.575], [73.760, 18.615], [73.715, 18.615], [73.715, 18.575]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "PNQ-PAZ-02",
+        "zone_name": "Wakad - Baner - Balewadi",
+        "zone_type": "pilot_analysis_zone",
+        "data_status": "synthetic_pilot_boundary",
+        "source_name": "GridNexus Pilot Zone Fixture (WGS84)",
+        "reference_date": "2026-11-28"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[73.760, 18.545], [73.810, 18.545], [73.810, 18.605], [73.760, 18.605], [73.760, 18.545]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "PNQ-PAZ-03",
+        "zone_name": "Pimpri - Chinchwad Industrial Belt",
+        "zone_type": "pilot_analysis_zone",
+        "data_status": "synthetic_pilot_boundary",
+        "source_name": "GridNexus Pilot Zone Fixture (WGS84)",
+        "reference_date": "2026-11-28"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[73.775, 18.615], [73.835, 18.615], [73.835, 18.665], [73.775, 18.665], [73.775, 18.615]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "PNQ-PAZ-04",
+        "zone_name": "Shivajinagar - Deccan Central",
+        "zone_type": "pilot_analysis_zone",
+        "data_status": "synthetic_pilot_boundary",
+        "source_name": "GridNexus Pilot Zone Fixture (WGS84)",
+        "reference_date": "2026-11-28"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[73.825, 18.505], [73.865, 18.505], [73.865, 18.545], [73.825, 18.545], [73.825, 18.505]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "PNQ-PAZ-05",
+        "zone_name": "Kothrud - Karve Nagar",
+        "zone_type": "pilot_analysis_zone",
+        "data_status": "synthetic_pilot_boundary",
+        "source_name": "GridNexus Pilot Zone Fixture (WGS84)",
+        "reference_date": "2026-11-28"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[73.790, 18.485], [73.835, 18.485], [73.835, 18.525], [73.790, 18.525], [73.790, 18.485]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "PNQ-PAZ-06",
+        "zone_name": "Koregaon Park - Kalyani Nagar - Viman Nagar",
+        "zone_type": "pilot_analysis_zone",
+        "data_status": "synthetic_pilot_boundary",
+        "source_name": "GridNexus Pilot Zone Fixture (WGS84)",
+        "reference_date": "2026-11-28"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[73.880, 18.530], [73.935, 18.530], [73.935, 18.575], [73.880, 18.575], [73.880, 18.530]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "PNQ-PAZ-07",
+        "zone_name": "Hadapsar - Magarpatta - Kharadi",
+        "zone_type": "pilot_analysis_zone",
+        "data_status": "synthetic_pilot_boundary",
+        "source_name": "GridNexus Pilot Zone Fixture (WGS84)",
+        "reference_date": "2026-11-28"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[73.920, 18.490], [73.975, 18.490], [73.975, 18.555], [73.920, 18.555], [73.920, 18.490]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "PNQ-PAZ-08",
+        "zone_name": "Swargate - Katraj South Corridor",
+        "zone_type": "pilot_analysis_zone",
+        "data_status": "synthetic_pilot_boundary",
+        "source_name": "GridNexus Pilot Zone Fixture (WGS84)",
+        "reference_date": "2026-11-28"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[73.845, 18.445], [73.890, 18.445], [73.890, 18.505], [73.845, 18.505], [73.845, 18.445]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "PNQ-PAZ-09",
+        "zone_name": "Chakan - Talegaon Highway Belt",
+        "zone_type": "pilot_analysis_zone",
+        "data_status": "synthetic_pilot_boundary",
+        "source_name": "GridNexus Pilot Zone Fixture (WGS84)",
+        "reference_date": "2026-11-28"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[73.680, 18.710], [73.870, 18.710], [73.870, 18.780], [73.680, 18.780], [73.680, 18.710]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "PNQ-PAZ-10",
+        "zone_name": "Lonavala - Mumbai-Pune Expressway Gateway",
+        "zone_type": "pilot_analysis_zone",
+        "data_status": "synthetic_pilot_boundary",
+        "source_name": "GridNexus Pilot Zone Fixture (WGS84)",
+        "reference_date": "2026-11-28"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[73.380, 18.730], [73.460, 18.730], [73.460, 18.780], [73.380, 18.780], [73.380, 18.730]]]
+      }
+    }
+  ]
+}
