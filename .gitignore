@@ -31,3 +31,7 @@ data/raw/*
 Thumbs.db
 .vscode/
 .idea/
+# Python packaging and tooling artifacts
+*.egg-info/
+build/
+ruff_cache/
