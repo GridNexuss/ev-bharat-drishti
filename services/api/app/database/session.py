@@ -1,0 +1,28 @@
+﻿from collections.abc import Generator
+
+from app.core.config import settings
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session, sessionmaker
+
+engine = create_engine(
+    settings.database_url.get_secret_value(),
+    pool_pre_ping=True,
+)
+
+SessionLocal = sessionmaker(
+    bind=engine,
+    autoflush=False,
+    autocommit=False,
+    expire_on_commit=False,
+)
+
+
+def get_db() -> Generator[Session, None, None]:
+    """Provide a database session and close it after use."""
+
+    db = SessionLocal()
+
+    try:
+        yield db
+    finally:
+        db.close()
