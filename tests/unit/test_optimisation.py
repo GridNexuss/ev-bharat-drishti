@@ -17,7 +17,9 @@ def _sample_zones() -> list[ZoneWeight]:
     return [
         ZoneWeight(zone_id="ZONE_01", zone_name="PMC Core", priority_weight=80.0),
         ZoneWeight(zone_id="ZONE_02", zone_name="PCMC Core", priority_weight=75.0),
-        ZoneWeight(zone_id="ZONE_03", zone_name="Hinjawadi IT Park", priority_weight=95.0),
+        ZoneWeight(
+            zone_id="ZONE_03", zone_name="Hinjawadi IT Park", priority_weight=95.0
+        ),
     ]
 
 
