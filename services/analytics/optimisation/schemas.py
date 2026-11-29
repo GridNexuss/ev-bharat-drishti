@@ -8,8 +8,12 @@ from pydantic import BaseModel, Field
 class CandidateSite(BaseModel):
     """Represents a candidate EV charging hub location in Pune District."""
 
-    candidate_id: str = Field(..., min_length=3, description="Unique candidate ID, e.g., CAND_001")
-    candidate_name: str = Field(..., min_length=2, description="Human-readable location name")
+    candidate_id: str = Field(
+        ..., min_length=3, description="Unique candidate ID, e.g., CAND_001"
+    )
+    candidate_name: str = Field(
+        ..., min_length=2, description="Human-readable location name"
+    )
     zone_id: str = Field(..., description="Pilot analysis zone ID, e.g., ZONE_01")
     site_type: Literal[
         "toll_plaza",
@@ -21,11 +25,21 @@ class CandidateSite(BaseModel):
         "park_and_ride",
         "substation_yard",
     ]
-    latitude: float = Field(..., ge=17.5, le=19.5, description="WGS84 latitude within Pune region")
-    longitude: float = Field(..., ge=73.0, le=75.2, description="WGS84 longitude within Pune region")
-    capex_inr: float = Field(..., gt=0, description="Estimated capital setup cost in INR")
-    capacity_kw: float = Field(..., gt=0, description="Proposed total charger capacity in kW")
-    charger_count: int = Field(..., ge=1, description="Number of charging points at the hub")
+    latitude: float = Field(
+        ..., ge=17.5, le=19.5, description="WGS84 latitude within Pune region"
+    )
+    longitude: float = Field(
+        ..., ge=73.0, le=75.2, description="WGS84 longitude within Pune region"
+    )
+    capex_inr: float = Field(
+        ..., gt=0, description="Estimated capital setup cost in INR"
+    )
+    capacity_kw: float = Field(
+        ..., gt=0, description="Proposed total charger capacity in kW"
+    )
+    charger_count: int = Field(
+        ..., ge=1, description="Number of charging points at the hub"
+    )
     data_status: Literal["observed", "estimated", "synthetic_demo"] = Field(
         default="synthetic_demo",
         description="Distinguishes verified field sites from demo/estimated assumptions",
@@ -54,7 +68,9 @@ class ZoneWeight(BaseModel):
 
     zone_id: str
     zone_name: str
-    priority_weight: float = Field(..., ge=0, description="Zone priority weight from GAI/demand")
+    priority_weight: float = Field(
+        ..., ge=0, description="Zone priority weight from GAI/demand"
+    )
 
 
 class MCLPResult(BaseModel):

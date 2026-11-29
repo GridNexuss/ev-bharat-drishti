@@ -55,7 +55,9 @@ def solve_mclp(
 
     # All variables are binary (0 or 1)
     integrality = np.ones(num_candidates + num_zones)
-    bounds = Bounds(lb=np.zeros(num_candidates + num_zones), ub=np.ones(num_candidates + num_zones))
+    bounds = Bounds(
+        lb=np.zeros(num_candidates + num_zones), ub=np.ones(num_candidates + num_zones)
+    )
 
     # Constraint 1 (Budget): sum_j (cost_j * x_j) <= budget_inr
     budget_row = np.concatenate([costs, np.zeros(num_zones)])
@@ -94,12 +96,16 @@ def solve_mclp(
     x_sol = np.round(res.x[:num_candidates]).astype(int)
     y_sol = np.round(res.x[num_candidates:]).astype(int)
 
-    selected_candidates = [candidates[j] for j in range(num_candidates) if x_sol[j] == 1]
+    selected_candidates = [
+        candidates[j] for j in range(num_candidates) if x_sol[j] == 1
+    ]
     selected_ids = [c.candidate_id for c in selected_candidates]
     covered_zone_ids = [zones[i].zone_id for i in range(num_zones) if y_sol[i] == 1]
 
     total_cost = float(sum(c.capex_inr for c in selected_candidates))
-    objective_value = float(sum(zones[i].priority_weight for i in range(num_zones) if y_sol[i] == 1))
+    objective_value = float(
+        sum(zones[i].priority_weight for i in range(num_zones) if y_sol[i] == 1)
+    )
     coverage_pct = (
         round((objective_value / total_possible_weight) * 100.0, 2)
         if total_possible_weight > 0
