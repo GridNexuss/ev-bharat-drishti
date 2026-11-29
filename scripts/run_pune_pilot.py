@@ -1,11 +1,29 @@
 """CLI runner to execute Pune District EV charger site optimisation on sample data."""
 
-from services.analytics.optimisation.pipeline import run_pune_pilot_optimisation
+import json
+from pathlib import Path
+
+from services.analytics.service import (
+    PuneOptimisationRequest,
+    execute_pune_optimisation,
+)
+
+OUTPUT_PATH = Path("data/processed/pune_pilot_optimisation_result.json")
 
 
 def main() -> None:
-    budget_inr = 25_000_000.0  # INR 2.5 Crore pilot capex budget
-    result = run_pune_pilot_optimisation(budget_inr=budget_inr, max_travel_minutes=15.0)
+    request = PuneOptimisationRequest(
+        budget_inr=25_000_000.0,
+        max_travel_minutes=15.0,
+        avg_speed_kmph=25.0,
+    )
+    result = execute_pune_optimisation(request)
+
+    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    OUTPUT_PATH.write_text(
+        json.dumps(result.model_dump(mode="json"), indent=2) + "\n",
+        encoding="utf-8",
+    )
 
     print(f"Solver Status     : {result.solver_status}")
     print(f"Budget (INR)      : {result.budget_inr:,.0f}")
@@ -13,10 +31,7 @@ def main() -> None:
     print(f"Remaining (INR)   : {result.remaining_budget_inr:,.0f}")
     print(f"Coverage (%)      : {result.coverage_percentage:.2f}%")
     print(f"Selected Hubs     : {', '.join(result.selected_candidate_ids)}")
-    for site in result.selected_candidates:
-        print(
-            f"  - {site.candidate_id}: {site.candidate_name} (INR {site.capex_inr:,.0f})"
-        )
+    print(f"Exported JSON     : {OUTPUT_PATH}")
 
 
 if __name__ == "__main__":
