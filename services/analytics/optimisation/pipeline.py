@@ -1,0 +1,70 @@
+"""End-to-end Pune pilot optimisation pipeline combining spatial routing and MCLP."""
+
+import json
+from pathlib import Path
+
+from services.analytics.optimisation.mclp import solve_mclp
+from services.analytics.optimisation.schemas import (
+    CandidateSiteCollection,
+    MCLPResult,
+    ZoneWeight,
+)
+from services.analytics.routing.coverage import ZoneCentroid, build_coverage_matrix
+
+DEFAULT_CANDIDATES_PATH = Path("data/candidates/pune_candidate_sites_sample.json")
+DEFAULT_ZONES_PATH = Path("data/sample/pune_demand_zones_sample.json")
+
+
+def load_pune_pilot_inputs(
+    candidates_path: Path = DEFAULT_CANDIDATES_PATH,
+    zones_path: Path = DEFAULT_ZONES_PATH,
+) -> tuple[CandidateSiteCollection, list[ZoneWeight], list[ZoneCentroid]]:
+    """Load and validate Pune pilot candidate sites, zone weights, and zone centroids."""
+    raw_candidates = json.loads(candidates_path.read_text(encoding="utf-8"))
+    candidate_collection = CandidateSiteCollection.model_validate(raw_candidates)
+
+    raw_zones = json.loads(zones_path.read_text(encoding="utf-8"))
+    zone_weights = [
+        ZoneWeight(
+            zone_id=z["zone_id"],
+            zone_name=z["zone_name"],
+            priority_weight=z["priority_weight"],
+        )
+        for z in raw_zones["zones"]
+    ]
+    zone_centroids = [
+        ZoneCentroid(
+            zone_id=z["zone_id"],
+            latitude=z["latitude"],
+            longitude=z["longitude"],
+        )
+        for z in raw_zones["zones"]
+    ]
+    return candidate_collection, zone_weights, zone_centroids
+
+
+def run_pune_pilot_optimisation(
+    budget_inr: float,
+    max_travel_minutes: float = 15.0,
+    avg_speed_kmph: float = 25.0,
+    candidates_path: Path = DEFAULT_CANDIDATES_PATH,
+    zones_path: Path = DEFAULT_ZONES_PATH,
+) -> MCLPResult:
+    """Execute full Pune pilot workflow: load data -> build coverage matrix -> solve MCLP."""
+    candidate_collection, zones, centroids = load_pune_pilot_inputs(
+        candidates_path=candidates_path,
+        zones_path=zones_path,
+    )
+    coverage_matrix = build_coverage_matrix(
+        zones=zones,
+        zone_centroids=centroids,
+        candidates=candidate_collection.candidates,
+        max_travel_minutes=max_travel_minutes,
+        avg_speed_kmph=avg_speed_kmph,
+    )
+    return solve_mclp(
+        zones=zones,
+        candidates=candidate_collection.candidates,
+        coverage_matrix=coverage_matrix,
+        budget_inr=budget_inr,
+    )

@@ -1,0 +1,80 @@
+{
+  "solver_status": "optimal",
+  "budget_inr": 25000000.0,
+  "total_cost_inr": 25000000.0,
+  "remaining_budget_inr": 0.0,
+  "objective_value": 350.0,
+  "total_possible_weight": 823.0,
+  "coverage_percentage": 42.53,
+  "selected_candidate_ids": [
+    "CAND_001",
+    "CAND_003",
+    "CAND_004",
+    "CAND_006"
+  ],
+  "selected_candidates": [
+    {
+      "candidate_id": "CAND_001",
+      "candidate_name": "Swargate Multimodal Transit Hub",
+      "zone_id": "ZONE_01",
+      "site_type": "bus_depot",
+      "latitude": 18.5018,
+      "longitude": 73.8636,
+      "capex_inr": 6500000.0,
+      "capacity_kw": 240.0,
+      "charger_count": 4,
+      "data_status": "synthetic_demo",
+      "cost_basis": "assumption_pm_edrive_fast_hub_benchmark",
+      "grid_feasibility": "unknown"
+    },
+    {
+      "candidate_id": "CAND_003",
+      "candidate_name": "Hinjawadi Phase 1 Park-and-Ride Plaza",
+      "zone_id": "ZONE_03",
+      "site_type": "it_park",
+      "latitude": 18.5913,
+      "longitude": 73.7389,
+      "capex_inr": 7500000.0,
+      "capacity_kw": 300.0,
+      "charger_count": 5,
+      "data_status": "synthetic_demo",
+      "cost_basis": "assumption_pm_edrive_fast_hub_benchmark",
+      "grid_feasibility": "unknown"
+    },
+    {
+      "candidate_id": "CAND_004",
+      "candidate_name": "Baramati MIDC Highway Fuel Outlet",
+      "zone_id": "ZONE_04",
+      "site_type": "fuel_outlet",
+      "latitude": 18.1514,
+      "longitude": 74.5777,
+      "capex_inr": 4500000.0,
+      "capacity_kw": 120.0,
+      "charger_count": 2,
+      "data_status": "synthetic_demo",
+      "cost_basis": "assumption_omc_corridor_charger_estimate",
+      "grid_feasibility": "unknown"
+    },
+    {
+      "candidate_id": "CAND_006",
+      "candidate_name": "Kharadi EON IT Corridor Commercial Hub",
+      "zone_id": "ZONE_06",
+      "site_type": "mall_commercial",
+      "latitude": 18.5515,
+      "longitude": 73.9477,
+      "capex_inr": 6500000.0,
+      "capacity_kw": 240.0,
+      "charger_count": 4,
+      "data_status": "synthetic_demo",
+      "cost_basis": "assumption_pm_edrive_fast_hub_benchmark",
+      "grid_feasibility": "unknown"
+    }
+  ],
+  "covered_zone_ids": [
+    "ZONE_01",
+    "ZONE_03",
+    "ZONE_04",
+    "ZONE_06"
+  ],
+  "model_note": "Deterministic operations-research optimisation (SciPy HiGHS MILP), not a trained machine-learning model."
+}
