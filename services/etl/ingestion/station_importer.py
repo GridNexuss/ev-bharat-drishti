@@ -15,7 +15,10 @@ def _parse_connectors(raw_value: Any) -> list[dict[str, Any]]:
     if not raw_value:
         return []
     if isinstance(raw_value, list):
-        return [item if isinstance(item, dict) else {"connector_type": str(item)} for item in raw_value]
+        return [
+            item if isinstance(item, dict) else {"connector_type": str(item)}
+            for item in raw_value
+        ]
     if isinstance(raw_value, str):
         text = raw_value.strip()
         if not text:
@@ -23,8 +26,15 @@ def _parse_connectors(raw_value: Any) -> list[dict[str, Any]]:
         if text.startswith("["):
             parsed = json.loads(text)
             if isinstance(parsed, list):
-                return [item if isinstance(item, dict) else {"connector_type": str(item)} for item in parsed]
-        return [{"connector_type": part.strip()} for part in text.split(",") if part.strip()]
+                return [
+                    item if isinstance(item, dict) else {"connector_type": str(item)}
+                    for item in parsed
+                ]
+        return [
+            {"connector_type": part.strip()}
+            for part in text.split(",")
+            if part.strip()
+        ]
     return []
 
 
@@ -42,6 +52,7 @@ def ingest_stations_csv(
     *,
     source_name: str,
     source_url: str,
+    source_id: str | None = None,
     fetched_at: str | None = None,
     effective_date: str | None = None,
 ) -> list[dict[str, Any]]:
@@ -63,14 +74,36 @@ def ingest_stations_csv(
             records.append(
                 {
                     "source_record_id": str(record_id).strip(),
-                    "station_name": (raw_row.get("station_name") or raw_row.get("name") or "").strip(),
-                    "operator_name": (raw_row.get("operator_name") or raw_row.get("operator") or "").strip() or None,
-                    "latitude": _to_float_or_none(raw_row.get("latitude") or raw_row.get("lat")),
-                    "longitude": _to_float_or_none(raw_row.get("longitude") or raw_row.get("lon") or raw_row.get("lng")),
-                    "status": (raw_row.get("status") or raw_row.get("normalized_status") or "").strip() or None,
-                    "access_type": (raw_row.get("access_type") or "unknown").strip() or "unknown",
+                    "station_name": (
+                        raw_row.get("station_name") or raw_row.get("name") or ""
+                    ).strip(),
+                    "operator_name": (
+                        raw_row.get("operator_name") or raw_row.get("operator") or ""
+                    ).strip()
+                    or None,
+                    "latitude": _to_float_or_none(
+                        raw_row.get("latitude") or raw_row.get("lat")
+                    ),
+                    "longitude": _to_float_or_none(
+                        raw_row.get("longitude")
+                        or raw_row.get("lon")
+                        or raw_row.get("lng")
+                    ),
+                    "status": (
+                        raw_row.get("status")
+                        or raw_row.get("normalized_status")
+                        or ""
+                    ).strip()
+                    or None,
+                    "access_type": (
+                        raw_row.get("access_type") or "unknown"
+                    ).strip()
+                    or "unknown",
                     "connectors": _parse_connectors(raw_row.get("connectors")),
-                    "total_power_kw": _to_float_or_none(raw_row.get("total_power_kw")),
+                    "total_power_kw": _to_float_or_none(
+                        raw_row.get("total_power_kw")
+                    ),
+                    "source_id": raw_row.get("source_id") or source_id,
                     "source_name": source_name,
                     "source_url": source_url,
                     "fetched_at": retrieved_ts,
@@ -86,6 +119,7 @@ def ingest_stations_geojson(
     *,
     source_name: str,
     source_url: str,
+    source_id: str | None = None,
     fetched_at: str | None = None,
     effective_date: str | None = None,
 ) -> list[dict[str, Any]]:
@@ -101,10 +135,20 @@ def ingest_stations_geojson(
     for idx, feature in enumerate(payload.get("features", []), start=1):
         props = dict(feature.get("properties") or {})
         geom = feature.get("geometry") or {}
-        coords = geom.get("coordinates") if geom.get("type") == "Point" else None
+        coords = (
+            geom.get("coordinates") if geom.get("type") == "Point" else None
+        )
 
-        lon = _to_float_or_none(coords[0]) if isinstance(coords, list) and len(coords) >= 2 else None
-        lat = _to_float_or_none(coords[1]) if isinstance(coords, list) and len(coords) >= 2 else None
+        lon = (
+            _to_float_or_none(coords[0])
+            if isinstance(coords, list) and len(coords) >= 2
+            else None
+        )
+        lat = (
+            _to_float_or_none(coords[1])
+            if isinstance(coords, list) and len(coords) >= 2
+            else None
+        )
 
         record_id = (
             props.get("source_record_id")
@@ -115,14 +159,32 @@ def ingest_stations_geojson(
         records.append(
             {
                 "source_record_id": str(record_id).strip(),
-                "station_name": str(props.get("station_name") or props.get("name") or "").strip(),
-                "operator_name": (str(props.get("operator_name") or props.get("operator") or "").strip() or None),
+                "station_name": str(
+                    props.get("station_name") or props.get("name") or ""
+                ).strip(),
+                "operator_name": (
+                    str(
+                        props.get("operator_name") or props.get("operator") or ""
+                    ).strip()
+                    or None
+                ),
                 "latitude": lat,
                 "longitude": lon,
-                "status": (str(props.get("status") or props.get("normalized_status") or "").strip() or None),
-                "access_type": str(props.get("access_type") or "unknown").strip() or "unknown",
+                "status": (
+                    str(
+                        props.get("status") or props.get("normalized_status") or ""
+                    ).strip()
+                    or None
+                ),
+                "access_type": str(
+                    props.get("access_type") or "unknown"
+                ).strip()
+                or "unknown",
                 "connectors": _parse_connectors(props.get("connectors")),
-                "total_power_kw": _to_float_or_none(props.get("total_power_kw")),
+                "total_power_kw": _to_float_or_none(
+                    props.get("total_power_kw")
+                ),
+                "source_id": props.get("source_id") or source_id,
                 "source_name": props.get("source_name") or source_name,
                 "source_url": props.get("source_url") or source_url,
                 "fetched_at": props.get("fetched_at") or retrieved_ts,

@@ -58,12 +58,12 @@ def test_prepare_station_load_rows_populates_source_qa_flags_and_raw_payload() -
             "custom_extra": "abc",
         }
     ]
-    ready, skipped = prepare_station_load_rows(records, source_id=42, srid=4326)
+    ready, skipped = prepare_station_load_rows(records, source_id="SRC-OCM-01", srid=4326)
 
     assert skipped == []
     assert len(ready) == 1
     row = ready[0]
-    assert row["source_id"] == 42
+    assert row["source_id"] == "SRC-OCM-01"
     assert row["qa_status"] == "passed"
     assert json.loads(row["qa_flags"]) == ["verified_coords"]
     raw_payload = json.loads(row["raw_payload"])
@@ -118,14 +118,14 @@ def test_prepare_zone_load_rows_maps_zone_id_to_zone_code_and_source_id() -> Non
     tmp_path = ROOT / "tests" / "unit" / "test_etl" / "_tmp_zones_test.geojson"
     try:
         tmp_path.write_text(json.dumps(geojson_payload), encoding="utf-8")
-        zone_rows = prepare_zone_load_rows(tmp_path, source_id=9, srid=4326)
+        zone_rows = prepare_zone_load_rows(tmp_path, source_id="SRC-ZONES-01", srid=4326)
     finally:
         if tmp_path.exists():
             tmp_path.unlink()
 
     assert len(zone_rows) == 1
     assert zone_rows[0]["zone_code"] == "PNQ-Z01"
-    assert zone_rows[0]["source_id"] == 9
+    assert zone_rows[0]["source_id"] == "SRC-ZONES-01"
     assert zone_rows[0]["srid"] == 4326
 
 
