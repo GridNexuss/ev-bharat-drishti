@@ -29,4 +29,6 @@ jobs:
         run: ruff check .
 
       - name: Run pytest
+        env:
+          PYTHONPATH: .
         run: pytest
