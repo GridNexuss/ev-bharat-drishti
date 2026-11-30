@@ -31,4 +31,5 @@ jobs:
       - name: Run pytest
         env:
           PYTHONPATH: .
+          DATABASE_URL: postgresql+psycopg://evbharat:local_dev_only_change_me@localhost:5432/evbharat
         run: pytest
