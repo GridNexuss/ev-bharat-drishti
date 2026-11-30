@@ -18,9 +18,35 @@ class PostGISSchemaConfig:
     srid: int = 4326
 
 
+def _serialize_json_list(value: Any) -> str:
+    if isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+            if isinstance(parsed, list):
+                return json.dumps(parsed)
+        except (TypeError, ValueError):
+            pass
+        return json.dumps([value])
+    if isinstance(value, (list, tuple, set)):
+        return json.dumps(list(value))
+    if value is None:
+        return json.dumps([])
+    return json.dumps([value])
+
+
+def _serialize_raw_payload(record: dict[str, Any]) -> str:
+    payload = record.get("raw_payload")
+    if payload is None:
+        payload = {k: v for k, v in record.items() if k != "raw_payload"}
+    if isinstance(payload, str):
+        return payload
+    return json.dumps(payload, default=str)
+
+
 def build_station_upsert_sql(config: PostGISSchemaConfig = PostGISSchemaConfig()) -> str:
     return f"""
     INSERT INTO {config.stations_table} (
+        source_id,
         source_name,
         source_record_id,
         source_url,
@@ -33,10 +59,13 @@ def build_station_upsert_sql(config: PostGISSchemaConfig = PostGISSchemaConfig()
         total_power_kw,
         reported_status,
         qa_status,
+        qa_flags,
+        raw_payload,
         is_synthetic,
         geom
     )
     VALUES (
+        :source_id,
         :source_name,
         :source_record_id,
         :source_url,
@@ -49,11 +78,14 @@ def build_station_upsert_sql(config: PostGISSchemaConfig = PostGISSchemaConfig()
         :total_power_kw,
         :reported_status,
         :qa_status,
+        CAST(:qa_flags AS jsonb),
+        CAST(:raw_payload AS jsonb),
         :is_synthetic,
         ST_SetSRID(ST_MakePoint(:longitude, :latitude), :srid)
     )
     ON CONFLICT (source_name, source_record_id)
     DO UPDATE SET
+        source_id = COALESCE(EXCLUDED.source_id, {config.stations_table}.source_id),
         source_url = EXCLUDED.source_url,
         access_classification = EXCLUDED.access_classification,
         fetched_at = EXCLUDED.fetched_at,
@@ -64,6 +96,8 @@ def build_station_upsert_sql(config: PostGISSchemaConfig = PostGISSchemaConfig()
         total_power_kw = EXCLUDED.total_power_kw,
         reported_status = EXCLUDED.reported_status,
         qa_status = EXCLUDED.qa_status,
+        qa_flags = EXCLUDED.qa_flags,
+        raw_payload = EXCLUDED.raw_payload,
         is_synthetic = EXCLUDED.is_synthetic,
         geom = EXCLUDED.geom
     """
@@ -72,6 +106,7 @@ def build_station_upsert_sql(config: PostGISSchemaConfig = PostGISSchemaConfig()
 def build_zone_upsert_sql(config: PostGISSchemaConfig = PostGISSchemaConfig()) -> str:
     return f"""
     INSERT INTO {config.zones_table} (
+        source_id,
         zone_code,
         zone_name,
         zone_type,
@@ -81,6 +116,7 @@ def build_zone_upsert_sql(config: PostGISSchemaConfig = PostGISSchemaConfig()) -
         geom
     )
     VALUES (
+        :source_id,
         :zone_code,
         :zone_name,
         :zone_type,
@@ -91,6 +127,7 @@ def build_zone_upsert_sql(config: PostGISSchemaConfig = PostGISSchemaConfig()) -
     )
     ON CONFLICT (zone_code)
     DO UPDATE SET
+        source_id = COALESCE(EXCLUDED.source_id, {config.zones_table}.source_id),
         zone_name = EXCLUDED.zone_name,
         zone_type = EXCLUDED.zone_type,
         source_name = EXCLUDED.source_name,
@@ -104,6 +141,7 @@ def prepare_station_load_rows(
     records: list[dict[str, Any]],
     *,
     include_needs_review: bool = False,
+    source_id: Any = None,
     srid: int = 4326,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Split QA-evaluated station records into DB-ready rows and skipped rows."""
@@ -112,15 +150,25 @@ def prepare_station_load_rows(
     skipped_rows: list[dict[str, Any]] = []
 
     for rec in records:
-        qa_status = rec.get("qa_status", "passed")
+        raw_qa_status = rec.get("qa_status")
+        qa_status = (
+            raw_qa_status.strip()
+            if isinstance(raw_qa_status, str) and raw_qa_status.strip()
+            else None
+        )
         lat = rec.get("latitude")
         lon = rec.get("longitude")
         if qa_status not in allowed_statuses or lat is None or lon is None:
             skipped_rows.append(rec)
             continue
 
+        resolved_source_id = (
+            rec.get("source_id") if rec.get("source_id") is not None else source_id
+        )
+
         ready_rows.append(
             {
+                "source_id": resolved_source_id,
                 "source_name": rec["source_name"],
                 "source_record_id": rec["source_record_id"],
                 "source_url": rec.get("source_url"),
@@ -133,6 +181,8 @@ def prepare_station_load_rows(
                 "total_power_kw": rec.get("total_power_kw"),
                 "reported_status": rec.get("reported_status") or "unknown",
                 "qa_status": qa_status,
+                "qa_flags": _serialize_json_list(rec.get("qa_flags")),
+                "raw_payload": _serialize_raw_payload(rec),
                 "is_synthetic": bool(rec.get("is_synthetic", False)),
                 "latitude": float(lat),
                 "longitude": float(lon),
@@ -147,6 +197,7 @@ def prepare_zone_load_rows(
     geojson_path: str | Path,
     *,
     default_source_name: str = "Pune Pilot Analysis Zones",
+    source_id: Any = None,
     is_synthetic: bool = True,
     srid: int = 4326,
 ) -> list[dict[str, Any]]:
@@ -162,12 +213,27 @@ def prepare_zone_load_rows(
         if not geom:
             raise ValueError(f"Zone feature at index {idx} is missing geometry")
 
-        zone_code = str(props.get("zone_code") or feature.get("id") or f"ZONE-{idx:02d}").strip()
+        zone_code = str(
+            props.get("zone_id")
+            or props.get("zone_code")
+            or feature.get("id")
+            or f"ZONE-{idx:02d}"
+        ).strip()
         zone_name = str(props.get("zone_name") or props.get("name") or zone_code).strip()
         zone_type = str(props.get("zone_type") or props.get("category") or "pilot_zone").strip()
+        resolved_source_id = (
+            props.get("source_id")
+            if props.get("source_id") is not None
+            else (
+                feature.get("source_id")
+                if feature.get("source_id") is not None
+                else source_id
+            )
+        )
 
         rows.append(
             {
+                "source_id": resolved_source_id,
                 "zone_code": zone_code,
                 "zone_name": zone_name,
                 "zone_type": zone_type,
@@ -186,12 +252,14 @@ def load_stations_to_postgis(
     records: list[dict[str, Any]],
     *,
     include_needs_review: bool = False,
+    source_id: Any = None,
     config: PostGISSchemaConfig = PostGISSchemaConfig(),
 ) -> dict[str, int]:
     """Upsert QA-approved station records into PostGIS."""
     ready_rows, skipped_rows = prepare_station_load_rows(
         records,
         include_needs_review=include_needs_review,
+        source_id=source_id,
         srid=config.srid,
     )
     if ready_rows:
@@ -210,6 +278,7 @@ def load_zones_to_postgis(
     geojson_path: str | Path,
     *,
     default_source_name: str = "Pune Pilot Analysis Zones",
+    source_id: Any = None,
     is_synthetic: bool = True,
     config: PostGISSchemaConfig = PostGISSchemaConfig(),
 ) -> dict[str, int]:
@@ -217,6 +286,7 @@ def load_zones_to_postgis(
     zone_rows = prepare_zone_load_rows(
         geojson_path,
         default_source_name=default_source_name,
+        source_id=source_id,
         is_synthetic=is_synthetic,
         srid=config.srid,
     )

@@ -45,6 +45,90 @@ def test_prepare_station_load_rows_skips_needs_review_by_default() -> None:
     assert all(row["is_synthetic"] is False for row in ready)
 
 
+def test_prepare_station_load_rows_populates_source_qa_flags_and_raw_payload() -> None:
+    records = [
+        {
+            "source_name": "ocm",
+            "source_record_id": "OCM-101",
+            "station_name": "Station One",
+            "latitude": 18.5204,
+            "longitude": 73.8567,
+            "qa_status": "passed",
+            "qa_flags": ["verified_coords"],
+            "custom_extra": "abc",
+        }
+    ]
+    ready, skipped = prepare_station_load_rows(records, source_id=42, srid=4326)
+
+    assert skipped == []
+    assert len(ready) == 1
+    row = ready[0]
+    assert row["source_id"] == 42
+    assert row["qa_status"] == "passed"
+    assert json.loads(row["qa_flags"]) == ["verified_coords"]
+    raw_payload = json.loads(row["raw_payload"])
+    assert raw_payload["source_record_id"] == "OCM-101"
+    assert raw_payload["custom_extra"] == "abc"
+
+
+def test_prepare_station_load_rows_does_not_default_missing_qa_status_to_passed() -> None:
+    records = [
+        {
+            "source_name": "ocm",
+            "source_record_id": "OCM-NO-STATUS",
+            "station_name": "Unreviewed Station",
+            "latitude": 18.5204,
+            "longitude": 73.8567,
+        }
+    ]
+    ready, skipped = prepare_station_load_rows(records, srid=4326)
+
+    assert ready == []
+    assert len(skipped) == 1
+    assert skipped[0]["source_record_id"] == "OCM-NO-STATUS"
+    assert skipped[0].get("qa_status") is None
+
+
+def test_prepare_zone_load_rows_maps_zone_id_to_zone_code_and_source_id() -> None:
+    geojson_payload = {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "properties": {
+                    "zone_id": "PNQ-Z01",
+                    "name": "Shivajinagar Core",
+                    "zone_type": "urban_core",
+                },
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [
+                        [
+                            [73.84, 18.52],
+                            [73.86, 18.52],
+                            [73.86, 18.54],
+                            [73.84, 18.54],
+                            [73.84, 18.52],
+                        ]
+                    ],
+                },
+            }
+        ],
+    }
+    tmp_path = ROOT / "tests" / "unit" / "test_etl" / "_tmp_zones_test.geojson"
+    try:
+        tmp_path.write_text(json.dumps(geojson_payload), encoding="utf-8")
+        zone_rows = prepare_zone_load_rows(tmp_path, source_id=9, srid=4326)
+    finally:
+        if tmp_path.exists():
+            tmp_path.unlink()
+
+    assert len(zone_rows) == 1
+    assert zone_rows[0]["zone_code"] == "PNQ-Z01"
+    assert zone_rows[0]["source_id"] == 9
+    assert zone_rows[0]["srid"] == 4326
+
+
 def test_prepare_zone_load_rows_and_sql_contracts() -> None:
     zone_rows = prepare_zone_load_rows(SAMPLE_ZONES_PATH, srid=4326)
     assert len(zone_rows) == 10
@@ -53,7 +137,12 @@ def test_prepare_zone_load_rows_and_sql_contracts() -> None:
 
     station_sql = build_station_upsert_sql()
     zone_sql = build_zone_upsert_sql()
+    assert "source_id" in station_sql
+    assert "qa_flags" in station_sql
+    assert "raw_payload" in station_sql
     assert "ST_SetSRID(ST_MakePoint(:longitude, :latitude), :srid)" in station_sql
     assert "ON CONFLICT (source_name, source_record_id)" in station_sql
+
+    assert "source_id" in zone_sql
     assert "ST_SetSRID(ST_GeomFromGeoJSON(:geojson_geom), :srid)" in zone_sql
     assert "ON CONFLICT (zone_code)" in zone_sql
