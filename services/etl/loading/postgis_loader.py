@@ -99,7 +99,8 @@ def build_station_upsert_sql(config: PostGISSchemaConfig = PostGISSchemaConfig()
         qa_flags = EXCLUDED.qa_flags,
         raw_payload = EXCLUDED.raw_payload,
         is_synthetic = EXCLUDED.is_synthetic,
-        geom = EXCLUDED.geom
+        geom = EXCLUDED.geom,
+        updated_at = now()
     """
 
 
@@ -133,7 +134,8 @@ def build_zone_upsert_sql(config: PostGISSchemaConfig = PostGISSchemaConfig()) -
         source_name = EXCLUDED.source_name,
         is_synthetic = EXCLUDED.is_synthetic,
         properties = EXCLUDED.properties,
-        geom = EXCLUDED.geom
+        geom = EXCLUDED.geom,
+        updated_at = now()
     """
 
 

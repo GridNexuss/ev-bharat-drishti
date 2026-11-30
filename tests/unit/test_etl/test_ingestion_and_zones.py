@@ -30,7 +30,9 @@ def test_csv_and_geojson_ingestion_with_pipeline(tmp_path: Path) -> None:
                             "station_name": "Viman Nagar Plaza Charger",
                             "operator_name": "ChargeZone",
                             "status": "",
-                            "connectors": [{"connector_type": "CCS2", "power_kw": 50, "connector_count": 2}],
+                            "connectors": [
+                                {"connector_type": "CCS2", "power_kw": 50, "connector_count": 2}
+                            ],
                         },
                         "geometry": {"type": "Point", "coordinates": [73.9143, 18.5679]},
                     }
