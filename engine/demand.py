@@ -67,4 +67,3 @@ def calculate_demand(
         })
 
     return results
-raii
