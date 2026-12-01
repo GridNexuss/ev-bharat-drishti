@@ -1,5 +1,5 @@
 
-from typing import Iterable, Mapping, Any
+from typing import Any, Iterable, Mapping
 
 from engine.config import VEHICLE_PARAMETERS
 
