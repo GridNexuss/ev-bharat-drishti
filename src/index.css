@@ -1,0 +1,94 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: 'Manrope', 'Inter', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background: #f5f9f7;
+  color: #133d2b;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #bbe1c9;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #8acba6;
+  background-clip: content-box;
+}
+
+/* Glass panel utility */
+@layer components {
+  .glass-panel {
+    @apply rounded-2xl border border-white/60 bg-white/80 backdrop-blur-xl shadow-card;
+  }
+  .glass-panel-dark {
+    @apply rounded-2xl border border-white/10 bg-white/5 backdrop-blur-xl;
+  }
+  .kpi-card {
+    @apply relative overflow-hidden rounded-2xl border border-white/70 bg-white/85 backdrop-blur-xl shadow-card transition-all duration-300 hover:shadow-glow hover:-translate-y-0.5;
+  }
+}
+
+/* Leaflet tweaks for a premium look */
+.leaflet-container {
+  font-family: 'Manrope', sans-serif;
+  background: #eaf4ef;
+}
+.leaflet-popup-content-wrapper {
+  border-radius: 14px;
+  box-shadow: 0 8px 28px rgba(15, 118, 110, 0.18);
+  border: 1px solid rgba(16, 185, 129, 0.25);
+}
+.leaflet-popup-content {
+  margin: 12px 14px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.leaflet-popup-tip {
+  box-shadow: 0 4px 12px rgba(15, 118, 110, 0.15);
+}
+.leaflet-bar a {
+  border-radius: 8px !important;
+  color: #174a33 !important;
+  background: #ffffff !important;
+  border-color: #dcf0e3 !important;
+}
+.leaflet-bar a:hover {
+  background: #f0f9f4 !important;
+}
+
+/* Custom marker pin */
+.evb-marker {
+  display: grid;
+  place-items: center;
+  border-radius: 9999px;
+  border: 2px solid white;
+  box-shadow: 0 4px 12px rgba(15, 118, 110, 0.35);
+  color: white;
+  font-weight: 700;
+  font-size: 11px;
+}
