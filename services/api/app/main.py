@@ -1,4 +1,5 @@
-from app.api.v1.endpoints.health import router as health_router
+﻿from app.api.v1.endpoints.health import router as health_router
+from app.api.v1.endpoints.optimisation import router as optimisation_router
 from fastapi import FastAPI
 
 app = FastAPI(
@@ -18,3 +19,4 @@ async def root() -> dict[str, str]:
 
 
 app.include_router(health_router)
+app.include_router(optimisation_router, prefix="/api/v1")
