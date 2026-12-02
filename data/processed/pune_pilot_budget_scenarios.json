@@ -1,0 +1,81 @@
+[
+  {
+    "budget_inr": 10000000.0,
+    "solver_status": "optimal",
+    "selected_hub_count": 2,
+    "selected_candidate_ids": [
+      "CAND_002",
+      "CAND_009"
+    ],
+    "total_cost_inr": 10000000.0,
+    "remaining_budget_inr": 0.0,
+    "covered_zone_count": 2,
+    "coverage_percentage": 18.47
+  },
+  {
+    "budget_inr": 20000000.0,
+    "solver_status": "optimal",
+    "selected_hub_count": 4,
+    "selected_candidate_ids": [
+      "CAND_001",
+      "CAND_004",
+      "CAND_007",
+      "CAND_009"
+    ],
+    "total_cost_inr": 20000000.0,
+    "remaining_budget_inr": 0.0,
+    "covered_zone_count": 4,
+    "coverage_percentage": 37.3
+  },
+  {
+    "budget_inr": 25000000.0,
+    "solver_status": "optimal",
+    "selected_hub_count": 4,
+    "selected_candidate_ids": [
+      "CAND_001",
+      "CAND_003",
+      "CAND_004",
+      "CAND_006"
+    ],
+    "total_cost_inr": 25000000.0,
+    "remaining_budget_inr": 0.0,
+    "covered_zone_count": 4,
+    "coverage_percentage": 42.53
+  },
+  {
+    "budget_inr": 35000000.0,
+    "solver_status": "optimal",
+    "selected_hub_count": 6,
+    "selected_candidate_ids": [
+      "CAND_001",
+      "CAND_002",
+      "CAND_003",
+      "CAND_004",
+      "CAND_006",
+      "CAND_009"
+    ],
+    "total_cost_inr": 35000000.0,
+    "remaining_budget_inr": 0.0,
+    "covered_zone_count": 6,
+    "coverage_percentage": 61.0
+  },
+  {
+    "budget_inr": 50000000.0,
+    "solver_status": "optimal",
+    "selected_hub_count": 8,
+    "selected_candidate_ids": [
+      "CAND_001",
+      "CAND_002",
+      "CAND_003",
+      "CAND_005",
+      "CAND_006",
+      "CAND_007",
+      "CAND_009",
+      "CAND_010"
+    ],
+    "total_cost_inr": 50000000.0,
+    "remaining_budget_inr": 0.0,
+    "covered_zone_count": 8,
+    "coverage_percentage": 81.41
+  }
+]

@@ -1,0 +1,5 @@
+candidate_id,candidate_name,zone_id,site_type,latitude,longitude,capex_inr,capacity_kw,charger_count,data_status,cost_basis,grid_feasibility,routing_method,run_budget_inr,run_coverage_percentage
+CAND_001,Swargate Multimodal Transit Hub,ZONE_01,bus_depot,18.5018,73.8636,6500000.0,240.0,4,synthetic_demo,assumption_pm_edrive_fast_hub_benchmark,unknown,haversine_urban_speed_estimate,25000000.0,42.53
+CAND_003,Hinjawadi Phase 1 Park-and-Ride Plaza,ZONE_03,it_park,18.5913,73.7389,7500000.0,300.0,5,synthetic_demo,assumption_pm_edrive_fast_hub_benchmark,unknown,haversine_urban_speed_estimate,25000000.0,42.53
+CAND_004,Baramati MIDC Highway Fuel Outlet,ZONE_04,fuel_outlet,18.1514,74.5777,4500000.0,120.0,2,synthetic_demo,assumption_omc_corridor_charger_estimate,unknown,haversine_urban_speed_estimate,25000000.0,42.53
+CAND_006,Kharadi EON IT Corridor Commercial Hub,ZONE_06,mall_commercial,18.5515,73.9477,6500000.0,240.0,4,synthetic_demo,assumption_pm_edrive_fast_hub_benchmark,unknown,haversine_urban_speed_estimate,25000000.0,42.53
