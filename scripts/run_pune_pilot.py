@@ -1,37 +1,53 @@
-"""CLI runner to execute Pune District EV charger site optimisation on sample data."""
+"""CLI runner to execute Pune District EV charger site optimisation and exports."""
 
 import json
 from pathlib import Path
 
 from services.analytics.service import (
-    PuneOptimisationRequest,
-    execute_pune_optimisation,
+    execute_pune_budget_scenarios,
+    export_pune_optimisation_artifacts,
 )
 
-OUTPUT_PATH = Path("data/processed/pune_pilot_optimisation_result.json")
+PROCESSED_DIR = Path("data/processed")
+JSON_OUTPUT_PATH = PROCESSED_DIR / "pune_pilot_optimisation_result.json"
+GEOJSON_OUTPUT_PATH = PROCESSED_DIR / "pune_pilot_selected_sites.geojson"
+CSV_OUTPUT_PATH = PROCESSED_DIR / "pune_pilot_selected_sites.csv"
+SCENARIOS_OUTPUT_PATH = PROCESSED_DIR / "pune_pilot_budget_scenarios.json"
 
 
 def main() -> None:
-    request = PuneOptimisationRequest(
-        budget_inr=25_000_000.0,
-        max_travel_minutes=15.0,
-        avg_speed_kmph=25.0,
+    artifacts = export_pune_optimisation_artifacts(
+        {
+            "budget_inr": 25_000_000.0,
+            "max_travel_minutes": 15.0,
+            "avg_speed_kmph": 25.0,
+        }
     )
-    result = execute_pune_optimisation(request)
+    scenarios = execute_pune_budget_scenarios()
 
-    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    OUTPUT_PATH.write_text(
-        json.dumps(result.model_dump(mode="json"), indent=2) + "\n",
+    PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
+    JSON_OUTPUT_PATH.write_text(
+        json.dumps(artifacts["result"], indent=2) + "\n",
+        encoding="utf-8",
+    )
+    GEOJSON_OUTPUT_PATH.write_text(
+        json.dumps(artifacts["geojson"], indent=2) + "\n",
+        encoding="utf-8",
+    )
+    CSV_OUTPUT_PATH.write_text(artifacts["csv"], encoding="utf-8")
+    SCENARIOS_OUTPUT_PATH.write_text(
+        json.dumps(scenarios, indent=2) + "\n",
         encoding="utf-8",
     )
 
-    print(f"Solver Status     : {result.solver_status}")
-    print(f"Budget (INR)      : {result.budget_inr:,.0f}")
-    print(f"Total Cost (INR)  : {result.total_cost_inr:,.0f}")
-    print(f"Remaining (INR)   : {result.remaining_budget_inr:,.0f}")
-    print(f"Coverage (%)      : {result.coverage_percentage:.2f}%")
-    print(f"Selected Hubs     : {', '.join(result.selected_candidate_ids)}")
-    print(f"Exported JSON     : {OUTPUT_PATH}")
+    result = artifacts["result"]
+    print(f"Solver Status     : {result['solver_status']}")
+    print(f"Budget (INR)      : {result['budget_inr']:,.0f}")
+    print(f"Total Cost (INR)  : {result['total_cost_inr']:,.0f}")
+    print(f"Coverage (%)      : {result['coverage_percentage']:.2f}%")
+    print(f"Selected Hubs     : {', '.join(result['selected_candidate_ids'])}")
+    print(f"GeoJSON Features  : {len(artifacts['geojson']['features'])}")
+    print(f"Budget Scenarios  : {len(scenarios)} runs exported")
 
 
 if __name__ == "__main__":

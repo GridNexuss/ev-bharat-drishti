@@ -1,0 +1,127 @@
+{
+  "type": "FeatureCollection",
+  "metadata": {
+    "pilot_geography": "Pune District, Maharashtra (10 pilot analysis zones)",
+    "crs": "EPSG:4326",
+    "solver_status": "optimal",
+    "budget_inr": 25000000.0,
+    "total_cost_inr": 25000000.0,
+    "remaining_budget_inr": 0.0,
+    "coverage_percentage": 42.53,
+    "covered_zone_ids": [
+      "ZONE_01",
+      "ZONE_03",
+      "ZONE_04",
+      "ZONE_06"
+    ],
+    "routing_method": "haversine_urban_speed_estimate",
+    "max_travel_minutes": 15.0,
+    "data_provenance_note": "Candidate costs and sites are synthetic demo assumptions; travel time uses Haversine urban-speed estimate unless Valhalla is active."
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "id": "CAND_001",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8636,
+          18.5018
+        ]
+      },
+      "properties": {
+        "candidate_id": "CAND_001",
+        "candidate_name": "Swargate Multimodal Transit Hub",
+        "zone_id": "ZONE_01",
+        "site_type": "bus_depot",
+        "latitude": 18.5018,
+        "longitude": 73.8636,
+        "capex_inr": 6500000.0,
+        "capacity_kw": 240.0,
+        "charger_count": 4,
+        "data_status": "synthetic_demo",
+        "cost_basis": "assumption_pm_edrive_fast_hub_benchmark",
+        "grid_feasibility": "unknown",
+        "is_selected": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "CAND_003",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7389,
+          18.5913
+        ]
+      },
+      "properties": {
+        "candidate_id": "CAND_003",
+        "candidate_name": "Hinjawadi Phase 1 Park-and-Ride Plaza",
+        "zone_id": "ZONE_03",
+        "site_type": "it_park",
+        "latitude": 18.5913,
+        "longitude": 73.7389,
+        "capex_inr": 7500000.0,
+        "capacity_kw": 300.0,
+        "charger_count": 5,
+        "data_status": "synthetic_demo",
+        "cost_basis": "assumption_pm_edrive_fast_hub_benchmark",
+        "grid_feasibility": "unknown",
+        "is_selected": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "CAND_004",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          74.5777,
+          18.1514
+        ]
+      },
+      "properties": {
+        "candidate_id": "CAND_004",
+        "candidate_name": "Baramati MIDC Highway Fuel Outlet",
+        "zone_id": "ZONE_04",
+        "site_type": "fuel_outlet",
+        "latitude": 18.1514,
+        "longitude": 74.5777,
+        "capex_inr": 4500000.0,
+        "capacity_kw": 120.0,
+        "charger_count": 2,
+        "data_status": "synthetic_demo",
+        "cost_basis": "assumption_omc_corridor_charger_estimate",
+        "grid_feasibility": "unknown",
+        "is_selected": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "CAND_006",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.9477,
+          18.5515
+        ]
+      },
+      "properties": {
+        "candidate_id": "CAND_006",
+        "candidate_name": "Kharadi EON IT Corridor Commercial Hub",
+        "zone_id": "ZONE_06",
+        "site_type": "mall_commercial",
+        "latitude": 18.5515,
+        "longitude": 73.9477,
+        "capex_inr": 6500000.0,
+        "capacity_kw": 240.0,
+        "charger_count": 4,
+        "data_status": "synthetic_demo",
+        "cost_basis": "assumption_pm_edrive_fast_hub_benchmark",
+        "grid_feasibility": "unknown",
+        "is_selected": true
+      }
+    }
+  ]
+}

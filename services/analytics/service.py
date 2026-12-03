@@ -5,20 +5,24 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from services.analytics.optimisation.exports import (
+    build_selected_sites_csv,
+    build_selected_sites_geojson,
+)
 from services.analytics.optimisation.pipeline import (
     DEFAULT_CANDIDATES_PATH,
     DEFAULT_ZONES_PATH,
+    load_pune_pilot_inputs,
     run_pune_pilot_optimisation,
 )
+from services.analytics.optimisation.scenarios import evaluate_budget_scenarios
 from services.analytics.optimisation.schemas import MCLPResult
 
 
 class PuneOptimisationRequest(BaseModel):
     """Validated service request payload for Pune District pilot optimisation."""
 
-    budget_inr: float = Field(
-        ..., ge=0, description="Total available capex budget in INR"
-    )
+    budget_inr: float = Field(..., ge=0, description="Total available capex budget in INR")
     max_travel_minutes: float = Field(
         default=15.0,
         gt=0,
@@ -53,3 +57,44 @@ def execute_pune_optimisation_dict(payload: dict[str, Any]) -> dict[str, Any]:
     req = PuneOptimisationRequest.model_validate(payload)
     result = execute_pune_optimisation(req)
     return result.model_dump(mode="json")
+
+
+def export_pune_optimisation_artifacts(
+    payload: dict[str, Any],
+    candidates_path: Path = DEFAULT_CANDIDATES_PATH,
+    zones_path: Path = DEFAULT_ZONES_PATH,
+) -> dict[str, Any]:
+    """Return JSON result, WGS84 GeoJSON FeatureCollection, and CSV text for a run."""
+    req = PuneOptimisationRequest.model_validate(payload)
+    result = execute_pune_optimisation(
+        req,
+        candidates_path=candidates_path,
+        zones_path=zones_path,
+    )
+    candidate_collection, _, _ = load_pune_pilot_inputs(
+        candidates_path=candidates_path,
+        zones_path=zones_path,
+    )
+    return {
+        "result": result.model_dump(mode="json"),
+        "geojson": build_selected_sites_geojson(
+            result,
+            candidate_collection.candidates,
+            max_travel_minutes=req.max_travel_minutes,
+        ),
+        "csv": build_selected_sites_csv(result, candidate_collection.candidates),
+    }
+
+
+def execute_pune_budget_scenarios(
+    budgets_inr: list[float] | None = None,
+    max_travel_minutes: float = 15.0,
+    avg_speed_kmph: float = 25.0,
+) -> list[dict[str, Any]]:
+    """Run multiple capex budget scenarios and return JSON-serializable summaries."""
+    scenarios = evaluate_budget_scenarios(
+        budgets_inr=budgets_inr,
+        max_travel_minutes=max_travel_minutes,
+        avg_speed_kmph=avg_speed_kmph,
+    )
+    return [item.model_dump(mode="json") for item in scenarios]
