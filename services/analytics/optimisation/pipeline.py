@@ -9,7 +9,11 @@ from services.analytics.optimisation.schemas import (
     MCLPResult,
     ZoneWeight,
 )
-from services.analytics.routing.coverage import ZoneCentroid, build_coverage_matrix
+from services.analytics.routing.coverage import ZoneCentroid
+from services.analytics.routing.valhalla import (
+    DEFAULT_VALHALLA_URL,
+    build_coverage_matrix_with_routing,
+)
 
 DEFAULT_CANDIDATES_PATH = Path("data/candidates/pune_candidate_sites_sample.json")
 DEFAULT_ZONES_PATH = Path("data/sample/pune_demand_zones_sample.json")
@@ -49,18 +53,21 @@ def run_pune_pilot_optimisation(
     avg_speed_kmph: float = 25.0,
     candidates_path: Path = DEFAULT_CANDIDATES_PATH,
     zones_path: Path = DEFAULT_ZONES_PATH,
+    valhalla_url: str | None = DEFAULT_VALHALLA_URL,
 ) -> MCLPResult:
     """Execute full Pune pilot workflow: load data -> build coverage matrix -> solve MCLP."""
     candidate_collection, zones, centroids = load_pune_pilot_inputs(
         candidates_path=candidates_path,
         zones_path=zones_path,
     )
-    coverage_matrix = build_coverage_matrix(
+    coverage_matrix, _ = build_coverage_matrix_with_routing(
         zones=zones,
         zone_centroids=centroids,
         candidates=candidate_collection.candidates,
         max_travel_minutes=max_travel_minutes,
         avg_speed_kmph=avg_speed_kmph,
+        valhalla_url=valhalla_url,
+        allow_haversine_fallback=True,
     )
     return solve_mclp(
         zones=zones,
