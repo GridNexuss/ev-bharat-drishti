@@ -1,6 +1,8 @@
 ﻿from app.api.v1.endpoints.health import router as health_router
 from app.api.v1.endpoints.optimisation import router as optimisation_router
-from fastapi import FastAPI
+from app.api.v1.endpoints.stations import router as stations_router
+from app.api.v1.endpoints.zones import router as zones_router
+from fastapi import APIRouter, FastAPI
 
 app = FastAPI(
     title="EV-Bharat Drishti API",
@@ -18,5 +20,10 @@ async def root() -> dict[str, str]:
     }
 
 
+api_v1_router = APIRouter(prefix="/api/v1")
+api_v1_router.include_router(stations_router)
+api_v1_router.include_router(zones_router)
+api_v1_router.include_router(optimisation_router)
+
 app.include_router(health_router)
-app.include_router(optimisation_router, prefix="/api/v1")
+app.include_router(api_v1_router)
