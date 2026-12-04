@@ -56,11 +56,31 @@ def run_pune_pilot_optimisation(
     valhalla_url: str | None = DEFAULT_VALHALLA_URL,
 ) -> MCLPResult:
     """Execute full Pune pilot workflow: load data -> build coverage matrix -> solve MCLP."""
+    result, _ = run_pune_pilot_optimisation_with_routing(
+        budget_inr=budget_inr,
+        max_travel_minutes=max_travel_minutes,
+        avg_speed_kmph=avg_speed_kmph,
+        candidates_path=candidates_path,
+        zones_path=zones_path,
+        valhalla_url=valhalla_url,
+    )
+    return result
+
+
+def run_pune_pilot_optimisation_with_routing(
+    budget_inr: float,
+    max_travel_minutes: float = 15.0,
+    avg_speed_kmph: float = 25.0,
+    candidates_path: Path = DEFAULT_CANDIDATES_PATH,
+    zones_path: Path = DEFAULT_ZONES_PATH,
+    valhalla_url: str | None = DEFAULT_VALHALLA_URL,
+) -> tuple[MCLPResult, str]:
+    """Run the pilot workflow and retain the routing method used for coverage."""
     candidate_collection, zones, centroids = load_pune_pilot_inputs(
         candidates_path=candidates_path,
         zones_path=zones_path,
     )
-    coverage_matrix, _ = build_coverage_matrix_with_routing(
+    coverage_matrix, routing_method = build_coverage_matrix_with_routing(
         zones=zones,
         zone_centroids=centroids,
         candidates=candidate_collection.candidates,
@@ -74,4 +94,4 @@ def run_pune_pilot_optimisation(
         candidates=candidate_collection.candidates,
         coverage_matrix=coverage_matrix,
         budget_inr=budget_inr,
-    )
+    ), routing_method
