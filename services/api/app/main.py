@@ -2,12 +2,20 @@
 from app.api.v1.endpoints.optimisation import router as optimisation_router
 from app.api.v1.endpoints.stations import router as stations_router
 from app.api.v1.endpoints.zones import router as zones_router
+from app.core.config import settings
 from fastapi import APIRouter, FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI(
     title="EV-Bharat Drishti API",
     description="Spatial EV Infrastructure Planning Engine",
     version="0.1.0",
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_allowed_origins,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 
