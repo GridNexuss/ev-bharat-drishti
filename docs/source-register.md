@@ -35,3 +35,10 @@
 - **Ayesha:** Use `SRC-VAHAN-03`, `SRC-PMPML-07`, and `SRC-POLICY-08` access/calibration notes for demand and GAI inputs.
 - **Anas:** Use `SRC-OSM-01` and `SRC-MSEDCL-06` notes for candidate locations and grid-constraint caveats.
 - **Dhruv:** Keep source provenance and access/verification status visible in the UI.
+
+## Pune OSM Stations (PR #33)
+- **Extraction Date:** 2026-03-15
+- **Geographic Scope:** Pune administrative boundary (`data/processed/pune_osm_stations_raw.geojson`, SRID 4326)
+- **Dataset Breakdown:** 38 OSM stations (`SRC-OSM-01`: 16 `access=yes`, 4 `customers-only`, 1 `private`, 17 `unknown-access`) + 3 curated seed records = 41 total stations. Do not count all 38 OSM stations as operational public chargers.
+- **Overpass Query:** `[out:json][timeout:60]; area["name"="Pune"]["boundary"="administrative"]->.searchArea; (node["amenity"="charging_station"](area.searchArea); way["amenity"="charging_station"](area.searchArea); relation["amenity"="charging_station"](area.searchArea);); out center tags;`
+- **Ingestion Command:** `Set-Location -Path D:\ev-bharat-drishti; $env:PYTHONPATH = D:\ev-bharat-drishti; python -m pytest`
