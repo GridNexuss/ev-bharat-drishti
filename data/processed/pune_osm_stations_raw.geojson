@@ -21,7 +21,12 @@
         "raw_tags": {
           "amenity": "charging_station",
           "check_date": "2026-03-15"
-        }
+        },
+        "access_raw": "unknown",
+        "access_classification": "unknown",
+        "is_operational_public_charger": false,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 1
       }
     },
     {
@@ -44,7 +49,12 @@
         "raw_tags": {
           "amenity": "charging_station",
           "brand": "PowerUP"
-        }
+        },
+        "access_raw": "unknown",
+        "access_classification": "unknown",
+        "is_operational_public_charger": false,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 2
       }
     },
     {
@@ -70,7 +80,12 @@
           "brand": "Ather Energy",
           "fee": "yes",
           "operator": "Ather Energy"
-        }
+        },
+        "access_raw": "yes",
+        "access_classification": "public",
+        "is_operational_public_charger": true,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 3
       }
     },
     {
@@ -98,7 +113,12 @@
           "covered": "no",
           "fee": "yes",
           "operator": "Tata power"
-        }
+        },
+        "access_raw": "unknown",
+        "access_classification": "unknown",
+        "is_operational_public_charger": false,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 4
       }
     },
     {
@@ -124,7 +144,12 @@
           "capacity": "8",
           "operator": "Bolt",
           "scooter": "yes"
-        }
+        },
+        "access_raw": "unknown",
+        "access_classification": "unknown",
+        "is_operational_public_charger": false,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 5
       }
     },
     {
@@ -150,7 +175,12 @@
           "capacity": "1",
           "operator": "Ather Energy",
           "scooter": "yes"
-        }
+        },
+        "access_raw": "unknown",
+        "access_classification": "unknown",
+        "is_operational_public_charger": false,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 6
       }
     },
     {
@@ -176,7 +206,12 @@
           "capacity": "1",
           "fee": "yes",
           "operator": "Ather Energy"
-        }
+        },
+        "access_raw": "unknown",
+        "access_classification": "unknown",
+        "is_operational_public_charger": false,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 7
       }
     },
     {
@@ -201,7 +236,12 @@
           "brand": "Ather Energy",
           "operator": "Ather Energy",
           "scooter": "yes"
-        }
+        },
+        "access_raw": "unknown",
+        "access_classification": "unknown",
+        "is_operational_public_charger": false,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 8
       }
     },
     {
@@ -226,7 +266,12 @@
           "amenity": "charging_station",
           "capacity": "2",
           "operator": "Tata"
-        }
+        },
+        "access_raw": "yes",
+        "access_classification": "public",
+        "is_operational_public_charger": true,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 9
       }
     },
     {
@@ -249,7 +294,12 @@
         "raw_tags": {
           "amenity": "charging_station",
           "brand": "Go Ego"
-        }
+        },
+        "access_raw": "unknown",
+        "access_classification": "unknown",
+        "is_operational_public_charger": false,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 10
       }
     },
     {
@@ -276,7 +326,12 @@
           "capacity": "1",
           "operator": "Trimurti Motors",
           "scooter": "yes"
-        }
+        },
+        "access_raw": "yes",
+        "access_classification": "public",
+        "is_operational_public_charger": true,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 11
       }
     },
     {
@@ -301,13 +356,18 @@
           "amenity": "charging_station",
           "brand": "Shell",
           "brand:en": "Shell",
-          "brand:mr": "\u0936\u0947\u0932",
+          "brand:mr": "शेल",
           "brand:wikidata": "Q110716465",
           "capacity": "3",
           "fee": "yes",
           "operator": "Shell",
           "operator:wikidata": "Q110716465"
-        }
+        },
+        "access_raw": "yes",
+        "access_classification": "public",
+        "is_operational_public_charger": true,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 12
       }
     },
     {
@@ -331,7 +391,12 @@
           "amenity": "charging_station",
           "brand": "goEgo Charging Station",
           "capacity": "1"
-        }
+        },
+        "access_raw": "unknown",
+        "access_classification": "unknown",
+        "is_operational_public_charger": false,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 13
       }
     },
     {
@@ -356,7 +421,12 @@
           "brand": "Tata power",
           "operator": "Tata power",
           "socket:type2": "1"
-        }
+        },
+        "access_raw": "unknown",
+        "access_classification": "unknown",
+        "is_operational_public_charger": false,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 14
       }
     },
     {
@@ -381,7 +451,12 @@
           "brand": "Tata power",
           "operator": "Tata power",
           "socket:type2_combo": "1"
-        }
+        },
+        "access_raw": "unknown",
+        "access_classification": "unknown",
+        "is_operational_public_charger": false,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 15
       }
     },
     {
@@ -408,14 +483,19 @@
           "branch": "Copacabana",
           "brand": "Ather Energy",
           "brand:en": "Ather Energy",
-          "brand:mr": "\u090f\u0925\u0930 \u090f\u0928\u0930\u094d\u091c\u0940",
+          "brand:mr": "एथर एनर्जी",
           "capacity": "1",
           "covered": "no",
           "fee": "yes",
           "level": "0",
           "operator": "Ather Energy",
           "source": "survey;local knowledge"
-        }
+        },
+        "access_raw": "yes",
+        "access_classification": "public",
+        "is_operational_public_charger": true,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 16
       }
     },
     {
@@ -445,7 +525,12 @@
           "fee": "yes",
           "level": "1",
           "source": "local knowledge"
-        }
+        },
+        "access_raw": "yes",
+        "access_classification": "public",
+        "is_operational_public_charger": true,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 17
       }
     },
     {
@@ -469,7 +554,12 @@
           "amenity": "charging_station",
           "brand": "GoEgo",
           "fee": "yes"
-        }
+        },
+        "access_raw": "unknown",
+        "access_classification": "unknown",
+        "is_operational_public_charger": false,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 18
       }
     },
     {
@@ -497,7 +587,12 @@
           "fee": "yes",
           "level": "-1",
           "source": "survey"
-        }
+        },
+        "access_raw": "yes",
+        "access_classification": "public",
+        "is_operational_public_charger": true,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 19
       }
     },
     {
@@ -520,12 +615,17 @@
         "raw_tags": {
           "amenity": "charging_station",
           "brand": "Tata Power",
-          "brand:mr": "\u091f\u093e\u091f\u093e \u092a\u093e\u0935\u0930",
+          "brand:mr": "टाटा पावर",
           "capacity": "2",
           "covered": "no",
           "fee": "yes",
           "source": "survey"
-        }
+        },
+        "access_raw": "unknown",
+        "access_classification": "unknown",
+        "is_operational_public_charger": false,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 20
       }
     },
     {
@@ -551,7 +651,12 @@
           "brand": "goEgo Charging Station",
           "capacity": "5",
           "operator": "Westend Mall"
-        }
+        },
+        "access_raw": "yes",
+        "access_classification": "public",
+        "is_operational_public_charger": true,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 21
       }
     },
     {
@@ -573,7 +678,12 @@
         "is_synthetic": false,
         "raw_tags": {
           "amenity": "charging_station"
-        }
+        },
+        "access_raw": "unknown",
+        "access_classification": "unknown",
+        "is_operational_public_charger": false,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 22
       }
     },
     {
@@ -596,7 +706,12 @@
         "raw_tags": {
           "amenity": "charging_station",
           "operator": "Zeal Energy Services"
-        }
+        },
+        "access_raw": "unknown",
+        "access_classification": "unknown",
+        "is_operational_public_charger": false,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 23
       }
     },
     {
@@ -619,7 +734,12 @@
         "raw_tags": {
           "amenity": "charging_station",
           "brand": "kazam"
-        }
+        },
+        "access_raw": "unknown",
+        "access_classification": "unknown",
+        "is_operational_public_charger": false,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 24
       }
     },
     {
@@ -645,7 +765,12 @@
           "brand": "EV Dock charging station",
           "fee": "yes",
           "operator": "EV Dock"
-        }
+        },
+        "access_raw": "customers",
+        "access_classification": "customers_only",
+        "is_operational_public_charger": false,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 25
       }
     },
     {
@@ -673,7 +798,12 @@
           "fee": "yes",
           "operator": "Shell",
           "operator:wikidata": "Q110716465"
-        }
+        },
+        "access_raw": "customers",
+        "access_classification": "customers_only",
+        "is_operational_public_charger": false,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 26
       }
     },
     {
@@ -700,7 +830,12 @@
           "capacity": "20 kw",
           "fee": "yes",
           "operator": "Bijlify"
-        }
+        },
+        "access_raw": "customers",
+        "access_classification": "customers_only",
+        "is_operational_public_charger": false,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 27
       }
     },
     {
@@ -732,7 +867,12 @@
           "network": "Statiq",
           "operator": "Statiq",
           "source": "local knowledge"
-        }
+        },
+        "access_raw": "yes",
+        "access_classification": "public",
+        "is_operational_public_charger": true,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 28
       }
     },
     {
@@ -759,7 +899,12 @@
           "covered": "no",
           "fee": "yes",
           "source": "survey"
-        }
+        },
+        "access_raw": "yes",
+        "access_classification": "public",
+        "is_operational_public_charger": true,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 29
       }
     },
     {
@@ -782,7 +927,12 @@
         "raw_tags": {
           "access": "yes",
           "amenity": "charging_station"
-        }
+        },
+        "access_raw": "yes",
+        "access_classification": "public",
+        "is_operational_public_charger": true,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 30
       }
     },
     {
@@ -806,7 +956,12 @@
           "access": "yes",
           "amenity": "charging_station",
           "capacity": "1"
-        }
+        },
+        "access_raw": "yes",
+        "access_classification": "public",
+        "is_operational_public_charger": true,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 31
       }
     },
     {
@@ -832,7 +987,12 @@
           "brand": "Tata Power",
           "capacity": "2",
           "operator": "Tata Power"
-        }
+        },
+        "access_raw": "yes",
+        "access_classification": "public",
+        "is_operational_public_charger": true,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 32
       }
     },
     {
@@ -857,7 +1017,12 @@
           "amenity": "charging_station",
           "brand": "Tata Power",
           "capacity": "2"
-        }
+        },
+        "access_raw": "yes",
+        "access_classification": "public",
+        "is_operational_public_charger": true,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 33
       }
     },
     {
@@ -881,7 +1046,12 @@
           "access": "yes",
           "amenity": "charging_station",
           "capacity": "1"
-        }
+        },
+        "access_raw": "yes",
+        "access_classification": "public",
+        "is_operational_public_charger": true,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 34
       }
     },
     {
@@ -905,7 +1075,12 @@
           "access": "yes",
           "amenity": "charging_station",
           "capacity": "1"
-        }
+        },
+        "access_raw": "yes",
+        "access_classification": "public",
+        "is_operational_public_charger": true,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 35
       }
     },
     {
@@ -930,7 +1105,12 @@
           "name": "Shell EV Charging Station",
           "operator": "Shell",
           "operator:wikidata": "Q110716465"
-        }
+        },
+        "access_raw": "unknown",
+        "access_classification": "unknown",
+        "is_operational_public_charger": false,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 36
       }
     },
     {
@@ -954,7 +1134,12 @@
           "access": "private",
           "amenity": "charging_station",
           "capacity": "7"
-        }
+        },
+        "access_raw": "private",
+        "access_classification": "private",
+        "is_operational_public_charger": false,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 37
       }
     },
     {
@@ -979,8 +1164,28 @@
           "amenity": "charging_station",
           "covered": "yes",
           "operator": "O S Overseas"
-        }
+        },
+        "access_raw": "customers",
+        "access_classification": "customers_only",
+        "is_operational_public_charger": false,
+        "provenance_group": "osm_overpass_station",
+        "dataset_sequence": 38
       }
     }
-  ]
+  ],
+  "metadata": {
+    "osm_stations_count": 38,
+    "curated_seed_stations_count": 3,
+    "total_reported_stations_count": 41,
+    "access_breakdown_osm": {
+      "access=yes": 16,
+      "customers_only": 4,
+      "private": 1,
+      "unknown_access": 17
+    },
+    "provenance_note": "38 OSM stations (SRC-OSM-01) in GeoJSON + 3 curated seed records = 41 total; keep curated seed records distinguishable from OSM records.",
+    "extraction_date": "2026-03-15",
+    "geographic_scope": "Pune administrative boundary (SRID 4326)",
+    "overpass_query": "[out:json][timeout:60]; area[\"name\"=\"Pune\"][\"boundary\"=\"administrative\"]->.searchArea; (node[\"amenity\"=\"charging_station\"](area.searchArea); way[\"amenity\"=\"charging_station\"](area.searchArea); relation[\"amenity\"=\"charging_station\"](area.searchArea);); out center tags;"
+  }
 }
