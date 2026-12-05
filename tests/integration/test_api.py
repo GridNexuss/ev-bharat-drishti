@@ -2,6 +2,7 @@ import os
 from uuid import uuid4
 
 import pytest
+from app.core.config import Settings
 from app.database.models import DataSource, Station, Zone
 from app.database.session import SessionLocal, get_db
 from app.main import app
@@ -75,6 +76,107 @@ def test_root_endpoint(client):
         "version": "0.1.0",
         "docs": "/docs",
     }
+
+
+def test_cors_allows_local_vite_origin(client):
+    response = client.get(
+        "/",
+        headers={"Origin": "http://localhost:5173"},
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+
+def test_cors_allows_localhost_ip_origin(client):
+    response = client.get(
+        "/",
+        headers={"Origin": "http://127.0.0.1:5173"},
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://127.0.0.1:5173"
+
+
+def test_cors_does_not_allow_unconfigured_origin(client):
+    response = client.get(
+        "/",
+        headers={"Origin": "https://untrusted.example"},
+    )
+
+    assert response.status_code == 200
+    assert "access-control-allow-origin" not in response.headers
+
+
+def test_cors_rejects_preflight_from_unconfigured_origin(client):
+    response = client.options(
+        "/api/v1/optimisation/run",
+        headers={
+            "Origin": "https://untrusted.example",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+
+    assert response.status_code == 400
+    assert "access-control-allow-origin" not in response.headers
+
+
+def test_cors_rejects_preflight_for_unsupported_method(client):
+    response = client.options(
+        "/api/v1/optimisation/run",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "DELETE",
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+    assert b"Disallowed CORS method" in response.content
+
+
+def test_cors_preflight_allows_supported_method_and_headers(client):
+    response = client.options(
+        "/api/v1/optimisation/run",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "authorization,content-type",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+    assert "POST" in response.headers["access-control-allow-methods"]
+    allowed_headers = response.headers["access-control-allow-headers"].lower()
+    assert "authorization" in allowed_headers
+    assert "content-type" in allowed_headers
+
+
+def test_cors_origins_load_from_environment(monkeypatch):
+    monkeypatch.setenv(
+        "CORS_ALLOWED_ORIGINS",
+        '["http://localhost:5173","https://web.example"]',
+    )
+
+    settings = Settings(
+        _env_file=None,
+        database_url="postgresql://user:pass@localhost/db",
+    )
+
+    assert settings.cors_allowed_origins == [
+        "http://localhost:5173",
+        "https://web.example",
+    ]
+
+
+def test_cors_configuration_rejects_wildcard_origin():
+    with pytest.raises(ValueError, match="must not include a wildcard"):
+        Settings(
+            _env_file=None,
+            database_url="postgresql://user:pass@localhost/db",
+            cors_allowed_origins=["*"],
+        )
 
 
 def test_health_endpoint(client):
