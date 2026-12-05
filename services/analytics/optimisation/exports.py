@@ -10,7 +10,7 @@ from services.analytics.optimisation.schemas import CandidateSite, MCLPResult
 def build_selected_sites_geojson(
     result: MCLPResult,
     candidates: list[CandidateSite],
-    routing_method: str = "haversine_urban_speed_estimate",
+    routing_method: str,
     max_travel_minutes: float = 15.0,
 ) -> dict[str, Any]:
     """Build an RFC 7946 WGS84 GeoJSON FeatureCollection for selected candidate sites.
@@ -74,7 +74,7 @@ def build_selected_sites_geojson(
 def build_selected_sites_csv(
     result: MCLPResult,
     candidates: list[CandidateSite],
-    routing_method: str = "haversine_urban_speed_estimate",
+    routing_method: str,
 ) -> str:
     """Serialize selected candidate sites and run summary metrics into a CSV string."""
     selected_set = set(result.selected_candidate_ids)

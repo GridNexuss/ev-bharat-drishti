@@ -14,6 +14,7 @@ from services.analytics.optimisation.pipeline import (
     DEFAULT_ZONES_PATH,
     load_pune_pilot_inputs,
     run_pune_pilot_optimisation,
+    run_pune_pilot_optimisation_with_routing,
 )
 from services.analytics.optimisation.scenarios import evaluate_budget_scenarios
 from services.analytics.optimisation.schemas import MCLPResult
@@ -66,8 +67,10 @@ def export_pune_optimisation_artifacts(
 ) -> dict[str, Any]:
     """Return JSON result, WGS84 GeoJSON FeatureCollection, and CSV text for a run."""
     req = PuneOptimisationRequest.model_validate(payload)
-    result = execute_pune_optimisation(
-        req,
+    result, routing_method = run_pune_pilot_optimisation_with_routing(
+        budget_inr=req.budget_inr,
+        max_travel_minutes=req.max_travel_minutes,
+        avg_speed_kmph=req.avg_speed_kmph,
         candidates_path=candidates_path,
         zones_path=zones_path,
     )
@@ -80,9 +83,12 @@ def export_pune_optimisation_artifacts(
         "geojson": build_selected_sites_geojson(
             result,
             candidate_collection.candidates,
+            routing_method=routing_method,
             max_travel_minutes=req.max_travel_minutes,
         ),
-        "csv": build_selected_sites_csv(result, candidate_collection.candidates),
+        "csv": build_selected_sites_csv(
+            result, candidate_collection.candidates, routing_method=routing_method
+        ),
     }
 
 

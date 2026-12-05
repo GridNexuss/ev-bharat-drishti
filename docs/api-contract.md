@@ -6,7 +6,7 @@
 
 **Owners:** Backend (Apurva) with frontend review (Ayesha) and ETL alignment (Tanveer)
 
-> This document distinguishes implemented station/zone routes from proposed analytics, optimisation and export interfaces. Confirm pending product and frontend decisions before treating proposals as final.
+> This document distinguishes implemented station, zone, optimisation and export routes from planned analytics interfaces. Confirm pending product and frontend decisions before treating proposals as final.
 
 ## 1. API status
 
@@ -20,8 +20,11 @@ The FastAPI application currently exposes these routes:
 | `GET` | `/api/v1/stations/{station_id}` | Implemented | One public station record with GeoJSON Point geometry. |
 | `GET` | `/api/v1/zones` | Implemented | Filtered, paginated zone GeoJSON FeatureCollection. |
 | `GET` | `/api/v1/zones/{zone_code}` | Implemented | One public zone record with Polygon or MultiPolygon geometry. |
+| `POST` | `/api/v1/optimisation/run` | Implemented | Runs budget-constrained charger-placement optimisation. |
+| `POST` | `/api/v1/exports/optimisation/geojson` | Implemented | Runs optimisation and downloads selected sites as GeoJSON. |
+| `POST` | `/api/v1/exports/optimisation/csv` | Implemented | Runs optimisation and downloads selected sites as CSV. |
 
-Station and zone routers are registered under `/api/v1`. The analytics endpoints described below are planned, not implemented or registered. Optimisation and export routes remain proposed and are not currently registered.
+Station, zone, optimisation and export routers are registered under `/api/v1`. Analytics endpoints are planned and are not implemented or registered.
 
 ### 1.1 Root response - implemented
 
@@ -68,6 +71,10 @@ These conventions describe the implemented station and zone endpoints where appl
 - **Synthetic records:** always expose `is_synthetic`. Synthetic/sample records must not be presented as verified real infrastructure.
 - **Reported state vs QA:** `reported_status` is what the source reports; `qa_status` is the ETL quality decision. They are not interchangeable.
 - **Raw source payload:** `raw_payload` is for internal audit/debugging and is not part of normal public station responses.
+
+### 2.1 CORS
+
+Allowed browser origins are configured with the `CORS_ALLOWED_ORIGINS` environment variable as a JSON string array. The defaults are `http://localhost:5173` and `http://127.0.0.1:5173`. Wildcard origins are rejected. The API allows `GET` and `POST` methods and explicitly configures the `Authorization` and `Content-Type` request headers. Credentials are not enabled. CORS preflight requests are handled by the middleware for the configured methods and headers.
 
 ## 3. Resource models
 
@@ -137,7 +144,7 @@ No DataSource HTTP endpoint is implemented or currently proposed for the first f
 
 ## 4. Endpoint catalogue
 
-Station and zone routes below are implemented in the current backend branch. Analytics, optimisation and export routes remain proposals.
+Station, zone, optimisation and export routes below are implemented in the current backend branch. Analytics routes remain planned.
 
 | Method | Path | Purpose | Status / dependency |
 |---|---|---|---|
@@ -149,7 +156,9 @@ Station and zone routes below are implemented in the current backend branch. Ana
 | `POST` | `/api/v1/analytics/runs` | Request a zone-level analytics run. | Planned, not implemented; request fields and engine interface remain provisional. |
 | `GET` | `/api/v1/analytics/runs/{run_id}` | Retrieve a prior analytics run. | Planned, not implemented; persistence and retrieval are unresolved. |
 | `GET` | `/api/v1/zones/metrics` | Retrieve paginated zone-level analytics metrics. | Planned, not implemented; data availability and query parameters are unresolved. |
-| `POST` | `/api/v1/optimisation/run` | Run budget-constrained charger-placement optimisation. | Proposed; align with Anas's PR #19 before implementation. |
+| `POST` | `/api/v1/optimisation/run` | Run budget-constrained charger-placement optimisation. | Implemented; see Section 5. |
+| `POST` | `/api/v1/exports/optimisation/geojson` | Download selected candidate sites as GeoJSON. | Implemented; see Section 5.1. |
+| `POST` | `/api/v1/exports/optimisation/csv` | Download selected candidate sites as CSV. | Implemented; see Section 5.1. |
 | `GET` | `/api/v1/exports/stations` | Export station data, e.g. GeoJSON or CSV. | Proposed; format and limits pending team agreement. |
 
 ### 4.1 Station and zone filters and pagination
@@ -220,9 +229,9 @@ The station name, source and coordinates above are illustrative only and must no
 
 `GET /api/v1/zones/{zone_code}` returns the `ZoneRead` fields: zone identifiers and names, source identifiers, `is_synthetic`, `properties`, GeoJSON Polygon/MultiPolygon `geometry`, and creation/update timestamps. Both detail routes return 404 when the requested record does not exist.
 
-## 5. Proposed optimisation request/response
+## 5. Implemented optimisation request/response
 
-This shape is based on the service model introduced in Anas's PR #19 and remains subject to PR review and merge.
+The implemented route is `POST /api/v1/optimisation/run`. It accepts the validated service request below and returns an `MCLPResult` JSON response.
 
 Request (`POST /api/v1/optimisation/run`):
 
@@ -235,12 +244,25 @@ Request (`POST /api/v1/optimisation/run`):
 ```
 
 - `budget_inr`: required number, greater than or equal to zero, INR.
-- `max_travel_minutes`: optional number, greater than zero and at most 60; proposed default 15.
-- `avg_speed_kmph`: optional number, greater than zero and at most 80; proposed default 25 km/h.
+- `max_travel_minutes`: optional number, greater than zero and at most 60; default 15.
+- `avg_speed_kmph`: optional number, greater than zero and at most 80; default 25 km/h.
 
-The service result currently includes `solver_status`, `budget_inr`, `total_cost_inr`, `remaining_budget_inr`, `objective_value`, `total_possible_weight`, `coverage_percentage`, `selected_candidate_ids`, `selected_candidates` and `covered_zone_ids`. The API response should also clearly preserve each candidate's `data_status`, `cost_basis` and `grid_feasibility`; these are important caveats, especially for synthetic pilot inputs.
+All numeric request fields reject booleans, NaN and infinity. A zero budget is valid, and no maximum budget is imposed.
+
+The response includes `solver_status`, `budget_inr`, `total_cost_inr`, `remaining_budget_inr`, `objective_value`, `total_possible_weight`, `coverage_percentage`, `selected_candidate_ids`, `selected_candidates`, `covered_zone_ids` and `model_note`. Each selected candidate preserves `data_status`, `cost_basis` and `grid_feasibility`; these are important caveats, especially for synthetic pilot inputs.
 
 The optimisation is deterministic operations research using a budget-constrained MCLP / SciPy HiGHS solver; do not describe it as a trained machine-learning prediction.
+
+### 5.1 Implemented optimisation exports
+
+Both export routes accept the same request body and validation rules as `POST /api/v1/optimisation/run`.
+
+| Method and path | Response media type | Download filename |
+|---|---|---|
+| `POST /api/v1/exports/optimisation/geojson` | `application/geo+json` | `pune-optimisation.geojson` |
+| `POST /api/v1/exports/optimisation/csv` | `text/csv` | `pune-optimisation.csv` |
+
+Each request runs the optimisation and produces a fresh download. The routes do not serve stale pre-generated artifacts. GeoJSON uses WGS 84 (`EPSG:4326`) and `[longitude, latitude]` coordinates. Export metadata and CSV rows include the routing method actually used (Valhalla road network or Haversine fallback), along with candidate data-quality, cost and grid-feasibility labels.
 
 ## 6. Error handling
 
@@ -249,6 +271,8 @@ Confirmed behaviour:
 - `GET /health` returns HTTP 503 with `{"detail":"Database unavailable"}` when its database check fails.
 - Missing station and zone detail records return HTTP 404.
 - Invalid query parameters, bounding boxes and power ranges return HTTP 422.
+- Invalid optimisation and export request bodies return HTTP 422.
+- Missing required optimisation input files return HTTP 503 for optimisation and export requests.
 - Missing or invalid geometry in station/zone responses returns HTTP 500 with a `detail` message.
 
 The endpoints currently use FastAPI's `{"detail": ...}` error format. A consistent error envelope is a possible future improvement, not current behaviour:
@@ -292,8 +316,7 @@ Do not treat this proposed envelope as implemented.
 
 ### Optimisation - Anas
 
-- Review the proposed optimisation request/response against PR #19 after the branch is synchronized, tests pass and the PR is reviewed.
-- Confirm whether the HTTP API should return the full selected-candidate detail list or a compact result with a separate export.
+- Coordinate future solver or response-contract changes with the implemented service schema, optimisation route and export consumers.
 
 ### Backend - Apurva
 
@@ -575,4 +598,4 @@ Before implementation, resolve:
 
 ## 9. Change control
 
-Update this document when the team agrees on a contract change. The implementation, OpenAPI schema (`/docs`) and this document should describe the same behaviour. Station and zone routes marked implemented describe the current branch; analytics, optimisation, export and the proposed error envelope are not live API guarantees.
+Update this document when the team agrees on a contract change. The implementation, OpenAPI schema (`/docs`) and this document should describe the same behaviour. Station, zone, optimisation and export routes marked implemented describe the current branch. Analytics endpoints and the proposed error envelope are not live API guarantees.
