@@ -1,4 +1,5 @@
-﻿from app.api.v1.endpoints.health import router as health_router
+from app.api.v1.endpoints.exports import router as exports_router
+from app.api.v1.endpoints.health import router as health_router
 from app.api.v1.endpoints.optimisation import router as optimisation_router
 from app.api.v1.endpoints.stations import router as stations_router
 from app.api.v1.endpoints.zones import router as zones_router
@@ -24,6 +25,7 @@ api_v1_router = APIRouter(prefix="/api/v1")
 api_v1_router.include_router(stations_router)
 api_v1_router.include_router(zones_router)
 api_v1_router.include_router(optimisation_router)
+api_v1_router.include_router(exports_router)
 
 app.include_router(health_router)
 app.include_router(api_v1_router)
