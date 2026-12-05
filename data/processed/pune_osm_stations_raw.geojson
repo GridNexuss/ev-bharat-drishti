@@ -1,0 +1,986 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8088593,
+          18.496101
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-763446417",
+        "name": "OSM Charging 763446417",
+        "operator": null,
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/763446417",
+        "is_synthetic": false,
+        "raw_tags": {
+          "amenity": "charging_station",
+          "check_date": "2026-03-15"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7719864,
+          18.567214
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-6116153836",
+        "name": "OSM Charging 6116153836",
+        "operator": null,
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/6116153836",
+        "is_synthetic": false,
+        "raw_tags": {
+          "amenity": "charging_station",
+          "brand": "PowerUP"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8037729,
+          18.5071941
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-9411828530",
+        "name": "Ather Energy",
+        "operator": "Ather Energy",
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/9411828530",
+        "is_synthetic": false,
+        "raw_tags": {
+          "access": "yes",
+          "amenity": "charging_station",
+          "brand": "Ather Energy",
+          "fee": "yes",
+          "operator": "Ather Energy"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7831554,
+          18.6111535
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-10013758817",
+        "name": "Tata power",
+        "operator": "Tata power",
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/10013758817",
+        "is_synthetic": false,
+        "raw_tags": {
+          "addr:street": "Kalewadi Phata-Auto Cluster BRTS Road",
+          "amenity": "charging_station",
+          "brand": "Tata power",
+          "capacity": "2",
+          "covered": "no",
+          "fee": "yes",
+          "operator": "Tata power"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8147009,
+          18.5095633
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-10097434142",
+        "name": "Bolt",
+        "operator": "Bolt",
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/10097434142",
+        "is_synthetic": false,
+        "raw_tags": {
+          "amenity": "charging_station",
+          "brand": "Bolt",
+          "capacity": "8",
+          "operator": "Bolt",
+          "scooter": "yes"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.781902,
+          18.5105681
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-10097434143",
+        "name": "Ather Energy",
+        "operator": "Ather Energy",
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/10097434143",
+        "is_synthetic": false,
+        "raw_tags": {
+          "amenity": "charging_station",
+          "brand": "Ather Energy",
+          "capacity": "1",
+          "operator": "Ather Energy",
+          "scooter": "yes"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8496753,
+          18.4844962
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-10097434144",
+        "name": "Ather Energy",
+        "operator": "Ather Energy",
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/10097434144",
+        "is_synthetic": false,
+        "raw_tags": {
+          "amenity": "charging_station",
+          "brand": "Ather Energy",
+          "capacity": "1",
+          "fee": "yes",
+          "operator": "Ather Energy"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8304638,
+          18.5189771
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-10097460085",
+        "name": "Ather Energy",
+        "operator": "Ather Energy",
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/10097460085",
+        "is_synthetic": false,
+        "raw_tags": {
+          "amenity": "charging_station",
+          "brand": "Ather Energy",
+          "operator": "Ather Energy",
+          "scooter": "yes"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.806562,
+          18.5536336
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-10250046452",
+        "name": "Tata",
+        "operator": "Tata",
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/10250046452",
+        "is_synthetic": false,
+        "raw_tags": {
+          "access": "yes",
+          "amenity": "charging_station",
+          "capacity": "2",
+          "operator": "Tata"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7624887,
+          18.5788787
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-10290789663",
+        "name": "OSM Charging 10290789663",
+        "operator": null,
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/10290789663",
+        "is_synthetic": false,
+        "raw_tags": {
+          "amenity": "charging_station",
+          "brand": "Go Ego"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7770341,
+          18.5114349
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-10615755147",
+        "name": "Trimurti Motors",
+        "operator": "Trimurti Motors",
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/10615755147",
+        "is_synthetic": false,
+        "raw_tags": {
+          "access": "yes",
+          "amenity": "charging_station",
+          "brand": "Bolt",
+          "capacity": "1",
+          "operator": "Trimurti Motors",
+          "scooter": "yes"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7817517,
+          18.5857278
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-10671202586",
+        "name": "Shell",
+        "operator": "Shell",
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/10671202586",
+        "is_synthetic": false,
+        "raw_tags": {
+          "access": "yes",
+          "amenity": "charging_station",
+          "brand": "Shell",
+          "brand:en": "Shell",
+          "brand:mr": "\u0936\u0947\u0932",
+          "brand:wikidata": "Q110716465",
+          "capacity": "3",
+          "fee": "yes",
+          "operator": "Shell",
+          "operator:wikidata": "Q110716465"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7673099,
+          18.6170757
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-10719100420",
+        "name": "OSM Charging 10719100420",
+        "operator": null,
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/10719100420",
+        "is_synthetic": false,
+        "raw_tags": {
+          "amenity": "charging_station",
+          "brand": "goEgo Charging Station",
+          "capacity": "1"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7548665,
+          18.5998693
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-10797010207",
+        "name": "Tata power",
+        "operator": "Tata power",
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/10797010207",
+        "is_synthetic": false,
+        "raw_tags": {
+          "amenity": "charging_station",
+          "brand": "Tata power",
+          "operator": "Tata power",
+          "socket:type2": "1"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7548745,
+          18.5995979
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-10797010208",
+        "name": "Tata power",
+        "operator": "Tata power",
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/10797010208",
+        "is_synthetic": false,
+        "raw_tags": {
+          "amenity": "charging_station",
+          "brand": "Tata power",
+          "operator": "Tata power",
+          "socket:type2_combo": "1"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7827295,
+          18.5887644
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-10841782157",
+        "name": "Ather Energy",
+        "operator": "Ather Energy",
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/10841782157",
+        "is_synthetic": false,
+        "raw_tags": {
+          "access": "yes",
+          "addr:floor": "G",
+          "amenity": "charging_station",
+          "branch": "Copacabana",
+          "brand": "Ather Energy",
+          "brand:en": "Ather Energy",
+          "brand:mr": "\u090f\u0925\u0930 \u090f\u0928\u0930\u094d\u091c\u0940",
+          "capacity": "1",
+          "covered": "no",
+          "fee": "yes",
+          "level": "0",
+          "operator": "Ather Energy",
+          "source": "survey;local knowledge"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.9073489,
+          18.5778315
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-10844985580",
+        "name": "OSM Charging 10844985580",
+        "operator": null,
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/10844985580",
+        "is_synthetic": false,
+        "raw_tags": {
+          "access": "yes",
+          "addr:floor": "1",
+          "amenity": "charging_station",
+          "capacity": "2",
+          "check_date": "2026-03-11",
+          "description": "60kW charger. Space for 2 cars.",
+          "fee": "yes",
+          "level": "1",
+          "source": "local knowledge"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7457888,
+          18.5906635
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-10870849607",
+        "name": "OSM Charging 10870849607",
+        "operator": null,
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/10870849607",
+        "is_synthetic": false,
+        "raw_tags": {
+          "amenity": "charging_station",
+          "brand": "GoEgo",
+          "fee": "yes"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8068573,
+          18.5638072
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-11005778506",
+        "name": "OSM Charging 11005778506",
+        "operator": null,
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/11005778506",
+        "is_synthetic": false,
+        "raw_tags": {
+          "access": "yes",
+          "addr:floor": "UB",
+          "amenity": "charging_station",
+          "brand": "Jio pulse",
+          "fee": "yes",
+          "level": "-1",
+          "source": "survey"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7381716,
+          18.5897559
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-11033745938",
+        "name": "OSM Charging 11033745938",
+        "operator": null,
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/11033745938",
+        "is_synthetic": false,
+        "raw_tags": {
+          "amenity": "charging_station",
+          "brand": "Tata Power",
+          "brand:mr": "\u091f\u093e\u091f\u093e \u092a\u093e\u0935\u0930",
+          "capacity": "2",
+          "covered": "no",
+          "fee": "yes",
+          "source": "survey"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8069355,
+          18.5623306
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-11217502924",
+        "name": "Westend Mall",
+        "operator": "Westend Mall",
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/11217502924",
+        "is_synthetic": false,
+        "raw_tags": {
+          "access": "yes",
+          "amenity": "charging_station",
+          "brand": "goEgo Charging Station",
+          "capacity": "5",
+          "operator": "Westend Mall"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7990514,
+          18.6347952
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-11452082417",
+        "name": "OSM Charging 11452082417",
+        "operator": null,
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/11452082417",
+        "is_synthetic": false,
+        "raw_tags": {
+          "amenity": "charging_station"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.786174,
+          18.4600725
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-11578223404",
+        "name": "Zeal Energy Services",
+        "operator": "Zeal Energy Services",
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/11578223404",
+        "is_synthetic": false,
+        "raw_tags": {
+          "amenity": "charging_station",
+          "operator": "Zeal Energy Services"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7941778,
+          18.4979616
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-12334310661",
+        "name": "OSM Charging 12334310661",
+        "operator": null,
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/12334310661",
+        "is_synthetic": false,
+        "raw_tags": {
+          "amenity": "charging_station",
+          "brand": "kazam"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.734433,
+          18.5857921
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-12350373268",
+        "name": "EV Dock",
+        "operator": "EV Dock",
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/12350373268",
+        "is_synthetic": false,
+        "raw_tags": {
+          "access": "customers",
+          "amenity": "charging_station",
+          "brand": "EV Dock charging station",
+          "fee": "yes",
+          "operator": "EV Dock"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7410354,
+          18.5907601
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-12350440058",
+        "name": "Shell",
+        "operator": "Shell",
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/12350440058",
+        "is_synthetic": false,
+        "raw_tags": {
+          "access": "customers",
+          "amenity": "charging_station",
+          "brand": "shell",
+          "capacity": "30 kw",
+          "fee": "yes",
+          "operator": "Shell",
+          "operator:wikidata": "Q110716465"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7368921,
+          18.5781719
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-12350467611",
+        "name": "Bijlify",
+        "operator": "Bijlify",
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/12350467611",
+        "is_synthetic": false,
+        "raw_tags": {
+          "access": "customers",
+          "amenity": "charging_station",
+          "brand": "Bijlify",
+          "capacity": "20 kw",
+          "fee": "yes",
+          "operator": "Bijlify"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8070465,
+          18.5638929
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-12458871181",
+        "name": "Statiq",
+        "operator": "Statiq",
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/12458871181",
+        "is_synthetic": false,
+        "raw_tags": {
+          "access": "yes",
+          "addr:floor": "G",
+          "amenity": "charging_station",
+          "brand": "Statiq",
+          "capacity": "60",
+          "covered": "yes",
+          "fee": "yes",
+          "level": "0",
+          "network": "Statiq",
+          "operator": "Statiq",
+          "source": "local knowledge"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8410529,
+          18.5228186
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-12473454969",
+        "name": "OSM Charging 12473454969",
+        "operator": null,
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/12473454969",
+        "is_synthetic": false,
+        "raw_tags": {
+          "access": "yes",
+          "amenity": "charging_station",
+          "brand": "Bijlify",
+          "covered": "no",
+          "fee": "yes",
+          "source": "survey"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7488124,
+          18.5912547
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-WAY-359699641",
+        "name": "OSM Charging 359699641",
+        "operator": null,
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/way/359699641",
+        "is_synthetic": false,
+        "raw_tags": {
+          "access": "yes",
+          "amenity": "charging_station"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.784882,
+          18.5882782
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-WAY-360242628",
+        "name": "OSM Charging 360242628",
+        "operator": null,
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/way/360242628",
+        "is_synthetic": false,
+        "raw_tags": {
+          "access": "yes",
+          "amenity": "charging_station",
+          "capacity": "1"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7476226,
+          18.6165794
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-WAY-1152420782",
+        "name": "Tata Power",
+        "operator": "Tata Power",
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/way/1152420782",
+        "is_synthetic": false,
+        "raw_tags": {
+          "access": "yes",
+          "amenity": "charging_station",
+          "brand": "Tata Power",
+          "capacity": "2",
+          "operator": "Tata Power"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7454767,
+          18.6234031
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-WAY-1152421163",
+        "name": "OSM Charging 1152421163",
+        "operator": null,
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/way/1152421163",
+        "is_synthetic": false,
+        "raw_tags": {
+          "access": "yes",
+          "amenity": "charging_station",
+          "brand": "Tata Power",
+          "capacity": "2"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7807696,
+          18.5994671
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-WAY-1152424877",
+        "name": "OSM Charging 1152424877",
+        "operator": null,
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/way/1152424877",
+        "is_synthetic": false,
+        "raw_tags": {
+          "access": "yes",
+          "amenity": "charging_station",
+          "capacity": "1"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8158088,
+          18.5807735
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-WAY-1152427340",
+        "name": "OSM Charging 1152427340",
+        "operator": null,
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/way/1152427340",
+        "is_synthetic": false,
+        "raw_tags": {
+          "access": "yes",
+          "amenity": "charging_station",
+          "capacity": "1"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8053923,
+          18.4571766
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-WAY-1221529119",
+        "name": "Shell EV Charging Station",
+        "operator": "Shell",
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/way/1221529119",
+        "is_synthetic": false,
+        "raw_tags": {
+          "amenity": "charging_station",
+          "name": "Shell EV Charging Station",
+          "operator": "Shell",
+          "operator:wikidata": "Q110716465"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.73858,
+          18.5794696
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-WAY-1222357597",
+        "name": "OSM Charging 1222357597",
+        "operator": null,
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/way/1222357597",
+        "is_synthetic": false,
+        "raw_tags": {
+          "access": "private",
+          "amenity": "charging_station",
+          "capacity": "7"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.9990571,
+          18.4926136
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-WAY-1250660872",
+        "name": "O S Overseas",
+        "operator": "O S Overseas",
+        "source_id": "SRC-OSM-01",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/way/1250660872",
+        "is_synthetic": false,
+        "raw_tags": {
+          "access": "customers",
+          "amenity": "charging_station",
+          "covered": "yes",
+          "operator": "O S Overseas"
+        }
+      }
+    }
+  ]
+}
