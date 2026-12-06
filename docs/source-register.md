@@ -41,4 +41,15 @@
 - **Geographic Scope:** Pune administrative boundary (`data/processed/pune_osm_stations_raw.geojson`, SRID 4326)
 - **Dataset Breakdown:** 38 OSM stations (`SRC-OSM-01`: 16 `access=yes`, 4 `customers-only`, 1 `private`, 17 `unknown-access`) + 3 curated seed records = 41 total stations. Do not count all 38 OSM stations as operational public chargers.
 - **Overpass Query:** `[out:json][timeout:60]; area["name"="Pune"]["boundary"="administrative"]->.searchArea; (node["amenity"="charging_station"](area.searchArea); way["amenity"="charging_station"](area.searchArea); relation["amenity"="charging_station"](area.searchArea);); out center tags;`
-- **Ingestion Command:** `Set-Location -Path D:\ev-bharat-drishti; .\.venv\Scripts\Activate.ps1; $env:PYTHONPATH = "D:\ev-bharat-drishti"; python -c "import json, os; from sqlalchemy import create_engine; from services.etl.loading.postgis_loader import load_stations_to_postgis; from services.etl.qa.station_qa_pipeline import run_station_qa_pipeline; raw = json.load(open('data/processed/pune_osm_stations_raw.geojson', encoding='utf-8')); rows = [f['properties'] | {'geometry': f['geometry']} for f in raw['features']]; qa = run_station_qa_pipeline(rows); engine = create_engine(os.environ['DATABASE_URL']); print(load_stations_to_postgis(engine, qa.get('passed', qa.get('passed_records', [])), source_id='SRC-OSM-01'))"`
+- **Ingestion:** Run `python -m scripts.ingest_pune_osm_stations` after configuring `DATABASE_URL` for the intended database and applying the Alembic schema. The command registers `SRC-OSM-01`, imports the GeoJSON through `ingest_stations_geojson()`, applies `run_station_qa_pipeline()`, and loads `qa_result["records"]` (including records needing review).
+- **Counts:** The OSM import contains 38 source records. The three curated seed records are separate and are not included in or relabelled as OSM records; an environment containing those three records should report 41 stations overall through `/api/v1/stations`.
+- **Isolated verification:** Point both variables at an empty, isolated PostGIS test database before migrating and running the focused test:
+
+  ```powershell
+  $env:PUNE_OSM_TEST_DATABASE_URL = "<isolated PostGIS URL>"
+  $env:DATABASE_URL = $env:PUNE_OSM_TEST_DATABASE_URL
+  python -m alembic upgrade head
+  python -m pytest -q tests/integration/test_pune_osm_ingestion.py
+  ```
+
+  The test adds three clearly tagged curated seeds, runs the idempotent OSM import, checks source registration and the 41-record API total, and removes its records.
