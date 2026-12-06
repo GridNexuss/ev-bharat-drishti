@@ -6,10 +6,13 @@ from app.core.config import Settings
 from app.database.models import DataSource, Station, Zone
 from app.database.session import SessionLocal, get_db
 from app.main import app
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from geoalchemy2.elements import WKTElement
 from sqlalchemy import delete
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.exc import OperationalError, ProgrammingError
+from sqlalchemy.exc import TimeoutError as SQLAlchemyTimeoutError
 
 
 class StubResult:
@@ -39,9 +42,12 @@ class StubSession:
         self.row = None
         self.statements = []
         self.total = 0
+        self.error = None
 
     def execute(self, statement):
         self.statements.append(statement)
+        if self.error is not None:
+            raise self.error
         return StubResult(self.row, self.total)
 
 
@@ -65,6 +71,16 @@ def client(database_stub):
     finally:
         app.dependency_overrides.clear()
         app.dependency_overrides.update(original_overrides)
+
+
+@pytest.fixture
+def non_raising_client():
+    with TestClient(app, raise_server_exceptions=False) as test_client:
+        yield test_client
+
+
+def _raise_unexpected_runtime_error(_payload):
+    raise RuntimeError("private internal exception detail")
 
 
 def test_root_endpoint(client):
@@ -151,6 +167,89 @@ def test_cors_preflight_allows_supported_method_and_headers(client):
     allowed_headers = response.headers["access-control-allow-headers"].lower()
     assert "authorization" in allowed_headers
     assert "content-type" in allowed_headers
+    assert "access-control-allow-credentials" not in response.headers
+
+
+def test_unexpected_runtime_error_returns_generic_500(
+    non_raising_client, monkeypatch
+):
+    monkeypatch.setattr(
+        "app.api.v1.endpoints.optimisation.execute_pune_optimisation",
+        _raise_unexpected_runtime_error,
+    )
+
+    response = non_raising_client.post(
+        "/api/v1/optimisation/run",
+        json={"budget_inr": 1},
+    )
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Internal server error"}
+    assert "private internal exception detail" not in response.text
+
+
+def test_unexpected_500_has_cors_headers_for_allowed_origin(
+    non_raising_client, monkeypatch
+):
+    monkeypatch.setattr(
+        "app.api.v1.endpoints.optimisation.execute_pune_optimisation",
+        _raise_unexpected_runtime_error,
+    )
+
+    response = non_raising_client.post(
+        "/api/v1/optimisation/run",
+        json={"budget_inr": 1},
+        headers={"Origin": "http://localhost:5173"},
+    )
+
+    assert response.status_code == 500
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+    assert "access-control-allow-credentials" not in response.headers
+
+
+def test_unexpected_500_has_no_cors_header_for_untrusted_origin(
+    non_raising_client, monkeypatch
+):
+    monkeypatch.setattr(
+        "app.api.v1.endpoints.optimisation.execute_pune_optimisation",
+        _raise_unexpected_runtime_error,
+    )
+
+    response = non_raising_client.post(
+        "/api/v1/optimisation/run",
+        json={"budget_inr": 1},
+        headers={"Origin": "https://untrusted.example"},
+    )
+
+    assert response.status_code == 500
+    assert "access-control-allow-origin" not in response.headers
+
+
+def test_unexpected_500_without_origin_has_no_cors_headers(
+    non_raising_client, monkeypatch
+):
+    monkeypatch.setattr(
+        "app.api.v1.endpoints.optimisation.execute_pune_optimisation",
+        _raise_unexpected_runtime_error,
+    )
+
+    response = non_raising_client.post(
+        "/api/v1/optimisation/run",
+        json={"budget_inr": 1},
+    )
+
+    assert response.status_code == 500
+    assert "access-control-allow-origin" not in response.headers
+
+
+def test_openapi_and_fastapi_app_interface_remain_available(client):
+    assert isinstance(app, FastAPI)
+
+    response = client.get("/openapi.json")
+
+    assert response.status_code == 200
+    assert "/api/v1/optimisation/run" in response.json()["paths"]
+    assert "/api/v1/exports/optimisation/geojson" in response.json()["paths"]
 
 
 def test_cors_origins_load_from_environment(monkeypatch):
@@ -188,6 +287,79 @@ def test_health_endpoint(client):
         "database": "connected",
         "service": "ev-bharat-drishti-api",
     }
+
+
+def test_health_endpoint_returns_503_when_database_is_unavailable(
+    client, database_stub
+):
+    database_stub.error = OperationalError(
+        "SELECT 1",
+        {},
+        ConnectionError("database password must not be returned"),
+    )
+
+    response = client.get("/health")
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Database unavailable"}
+    assert "SELECT" not in response.text
+    assert "password" not in response.text
+
+
+def test_database_connectivity_failure_returns_503(client, database_stub):
+    database_stub.error = OperationalError(
+        "SELECT sensitive_column FROM stations",
+        {},
+        ConnectionError("connection refused"),
+    )
+
+    response = client.get("/api/v1/stations")
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Database unavailable"}
+    assert "SELECT" not in response.text
+    assert "connection refused" not in response.text
+
+
+def test_database_pool_timeout_returns_503(client, database_stub):
+    database_stub.error = SQLAlchemyTimeoutError("pool timeout details")
+
+    response = client.get("/api/v1/zones")
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Database unavailable"}
+    assert "pool timeout details" not in response.text
+
+
+def test_unexpected_database_error_returns_generic_500(client, database_stub):
+    database_stub.error = ProgrammingError(
+        "SELECT secret FROM stations",
+        {},
+        RuntimeError("database credential detail"),
+    )
+
+    response = client.get("/api/v1/stations")
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Internal server error"}
+    assert "SELECT" not in response.text
+    assert "credential" not in response.text
+
+
+def test_unexpected_operational_database_error_returns_generic_500(
+    client, database_stub
+):
+    database_stub.error = OperationalError(
+        "SELECT * FROM missing_table",
+        {},
+        RuntimeError("no such table: missing_table"),
+    )
+
+    response = client.get("/api/v1/stations")
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Internal server error"}
+    assert "missing_table" not in response.text
 
 
 def test_stations_endpoint_returns_geojson_collection(client):

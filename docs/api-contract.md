@@ -64,6 +64,7 @@ These conventions describe the implemented station and zone endpoints where appl
 - **Media type:** `application/json`; map endpoints return GeoJSON-compatible JSON.
 - **Coordinate reference system:** WGS 84 / EPSG:4326.
 - **Coordinate order:** GeoJSON positions are `[longitude, latitude]`.
+- **Coordinate bounds:** longitude is in `[-180, 180]`, latitude is in `[-90, 90]`; coordinates must be finite numeric values, not booleans.
 - **Dates and timestamps:** ISO 8601 strings. Timestamp values must include a timezone offset.
 - **Power:** `total_power_kw` is in kilowatts (`kW`).
 - **Money:** optimisation budgets and capital costs are in Indian rupees (`INR`).
@@ -255,7 +256,7 @@ The optimisation is deterministic operations research using a budget-constrained
 
 ### 5.1 Implemented optimisation exports
 
-Both export routes accept the same request body and validation rules as `POST /api/v1/optimisation/run`.
+Both export routes accept the same request body and validation rules as `POST /api/v1/optimisation/run`. Each request runs the optimisation and produces a fresh download; the routes do not serve stale pre-generated artifacts.
 
 | Method and path | Response media type | Download filename |
 |---|---|---|
@@ -270,34 +271,38 @@ Confirmed behaviour:
 
 - `GET /health` returns HTTP 503 with `{"detail":"Database unavailable"}` when its database check fails.
 - Missing station and zone detail records return HTTP 404.
-- Invalid query parameters, bounding boxes and power ranges return HTTP 422.
+- Invalid request bodies, query parameters, bounding boxes and power ranges return HTTP 422.
+- Connectivity failures and connection-pool timeouts return HTTP 503. Unexpected database/programming errors return HTTP 500.
+- Missing, malformed or invalid required optimisation datasets return HTTP 503 for optimisation and export requests.
 - Invalid optimisation and export request bodies return HTTP 422.
 - Missing required optimisation input files return HTTP 503 for optimisation and export requests.
 - Missing or invalid geometry in station/zone responses returns HTTP 500 with a `detail` message.
+- Unexpected application errors return HTTP 500 with `{"detail":"Internal server error"}`; internal exception details are not included in the response.
 
-The endpoints currently use FastAPI's `{"detail": ...}` error format. A consistent error envelope is a possible future improvement, not current behaviour:
+Validation responses preserve FastAPI's `{"detail":[...]}` array shape and contain each error's `loc`, `msg` and `type`. Echoed input values and exception context are omitted. For example:
 
 ```json
 {
-  "error": {
-    "code": "VALIDATION_ERROR",
-    "message": "The request contains invalid parameters.",
-    "details": []
-  }
+  "detail": [
+    {
+      "loc": ["body", "budget_inr"],
+      "msg": "Input should be greater than or equal to 0",
+      "type": "greater_than_equal"
+    }
+  ]
 }
 ```
 
-Proposed status-code usage:
+Current status-code behavior:
 
 | HTTP status | Use |
 |---|---|
-| `400` | Invalid filter or malformed request semantics. |
 | `404` | Requested station or zone does not exist. |
-| `422` | Request body or query validation failed. |
-| `500` | Unexpected server error. |
-| `503` | Database or required dependency unavailable. |
+| `422` | Request body or query validation failed; response details are sanitized as described above. |
+| `500` | Invalid stored geometry or unexpected database/application error; unexpected errors use a generic detail. |
+| `503` | Database connectivity/pool failure or unavailable/invalid required optimisation datasets. |
 
-Do not treat this proposed envelope as implemented.
+The endpoints use FastAPI's `{"detail": ...}` format; a separate error envelope is not implemented.
 
 ## 7. Pending decisions before this contract is final
 
@@ -314,7 +319,7 @@ Do not treat this proposed envelope as implemented.
 - Confirm population of `qa_flags` and `raw_payload` and the final behaviour for records with missing QA status.
 - Confirm GeoJSON `zone_id` mapping to `zone_code`.
 
-### Optimisation - Anas
+### Optimisation
 
 - Coordinate future solver or response-contract changes with the implemented service schema, optimisation route and export consumers.
 
