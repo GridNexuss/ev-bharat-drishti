@@ -7,6 +7,9 @@ from services.etl.ingestion.station_importer import (
     ingest_stations_geojson,
 )
 from services.etl.validation.coordinate_validator import validate_station_records
+from services.etl.validation.qa_checks import run_station_qa_pipeline
+
+ROOT = Path(__file__).resolve().parents[3]
 
 
 def test_csv_and_geojson_ingestion_with_pipeline(tmp_path: Path) -> None:
@@ -98,3 +101,42 @@ def test_pune_pilot_zones_geojson_contract() -> None:
             assert 17.85 <= lat <= 19.45
 
     assert len(zone_ids) == 10
+
+
+def test_pune_osm_geojson_preserves_osm_ids_access_and_provenance() -> None:
+    path = ROOT / "data" / "processed" / "pune_osm_stations_raw.geojson"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    expected_ids = {
+        feature["properties"]["station_code"] for feature in payload["features"]
+    }
+    raw_records = ingest_stations_geojson(
+        path,
+        source_id="SRC-OSM-01",
+        source_name="OpenStreetMap Overpass",
+        source_url="https://www.openstreetmap.org",
+        effective_date="2026-03-15",
+    )
+
+    assert len(raw_records) == 38
+    assert len({record["source_record_id"] for record in raw_records}) == 38
+    assert {record["source_record_id"] for record in raw_records} == expected_ids
+    assert all(record["source_id"] == "SRC-OSM-01" for record in raw_records)
+    assert all(record["source_name"] == "OpenStreetMap Overpass" for record in raw_records)
+    assert all(record["is_synthetic"] is False for record in raw_records)
+
+    access_counts = {
+        access: sum(record["access_type"] == access for record in raw_records)
+        for access in ("OPEN", "CONDITIONAL", "RESTRICTED", "UNVERIFIED")
+    }
+    assert access_counts == {
+        "OPEN": 16,
+        "CONDITIONAL": 4,
+        "RESTRICTED": 1,
+        "UNVERIFIED": 17,
+    }
+
+    qa_result = run_station_qa_pipeline(raw_records)
+    assert len(qa_result["records"]) == 38
+    assert all(
+        record["source_record_id"] in expected_ids for record in qa_result["records"]
+    )
