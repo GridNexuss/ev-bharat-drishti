@@ -18,11 +18,20 @@ describes the scripted image's `/custom_files` storage and supported build
 variables. Its 3.9.3 manifest includes Linux/amd64 and Linux/arm64 images.
 
 Use the [Geofabrik Western Zone OSM PBF extract](https://download.geofabrik.de/asia/india/western-zone.html).
-Its regional coverage includes Pune District and the Mumbai-Pune corridor. The
-extract listing was approximately 213 MB when this setup was prepared; the
-`latest` file and its size change over time. For reproducible builds, choose a
-date-stamped snapshot from the Geofabrik archive and record its exact URL,
-retrieval date, and SHA-256 checksum. Do not commit the PBF.
+Its published regional boundary covers Pune District and the Mumbai-Pune
+corridor. The local verification used this dated snapshot:
+
+| Property | Value |
+|---|---|
+| File | `western-zone-261205.osm.pbf` |
+| Source URL | `https://download.geofabrik.de/asia/india/western-zone/western-zone-261205.osm.pbf` |
+| Geofabrik modified | 2026-12-05 23:56:58 UTC |
+| Retrieved | 2026-12-06 13:52:47 +05:30 |
+| Size | 223,350,238 bytes |
+| Published MD5 | `68060663946f7ffb4837ebd445de9da6` (verified) |
+| SHA-256 | `36b41f801fdf96bb4760f1a3f5cfbbb5e32cd85c6b3a9b429776f63f2e2e8be7` |
+
+Keep the PBF outside the repository and OneDrive. Do not commit it.
 
 OpenStreetMap data is licensed under the
 [Open Data Commons Open Database License (ODbL)](https://www.openstreetmap.org/copyright).
@@ -37,11 +46,21 @@ repository is in OneDrive, so keep the PBF in a local staging directory outside
 the repository and copy it into the Docker volume. The global `*.pbf` ignore
 rule and the Valhalla-specific ignore rules are additional safeguards.
 
-1. Download the chosen date-stamped Geofabrik PBF to a local path outside the
-   repository. Record and verify its SHA-256 hash:
+1. Download the recorded snapshot outside the repository and OneDrive. Compare
+   its MD5 to Geofabrik's published checksum and record its SHA-256:
 
    ```powershell
-   Get-FileHash C:\path\outside\OneDrive\western-zone-YYYYMMDD.osm.pbf -Algorithm SHA256
+   $datasetUrl = "https://download.geofabrik.de/asia/india/western-zone/western-zone-261205.osm.pbf"
+   $localPbf = Join-Path $env:LOCALAPPDATA "EVBharatValhalla\western-zone-261205.osm.pbf"
+   New-Item -ItemType Directory -Force -Path (Split-Path $localPbf) | Out-Null
+   if (-not (Test-Path $localPbf)) {
+       curl.exe --fail --location --output $localPbf $datasetUrl
+       if ($LASTEXITCODE -ne 0) { throw "PBF download failed." }
+   }
+   $expectedMd5 = ((Invoke-RestMethod -Uri "$datasetUrl.md5") -split "\s+")[0]
+   $actualMd5 = (Get-FileHash $localPbf -Algorithm MD5).Hash.ToLowerInvariant()
+   if ($actualMd5 -ne $expectedMd5) { throw "Published MD5 does not match." }
+   Get-FileHash $localPbf -Algorithm SHA256
    ```
 
 2. Pull the pinned image and create (but do not start) the profiled service
@@ -49,13 +68,13 @@ rule and the Valhalla-specific ignore rules are additional safeguards.
 
    ```powershell
    docker compose --profile routing --env-file .env -f infra/docker-compose.yml pull valhalla
-   docker compose --profile routing --env-file .env -f infra/docker-compose.yml create --no-deps valhalla
+   docker compose --profile routing --env-file .env -f infra/docker-compose.yml up --no-start --no-deps valhalla
    ```
 
 3. Copy the PBF into the mounted volume, then start only Valhalla:
 
    ```powershell
-   docker cp C:\path\outside\OneDrive\western-zone-YYYYMMDD.osm.pbf evbharat-valhalla:/custom_files/
+   docker cp $localPbf evbharat-valhalla:/custom_files/
    docker compose --profile routing --env-file .env -f infra/docker-compose.yml up -d --no-deps valhalla
    ```
 
@@ -94,22 +113,47 @@ request verifies that tiles are loaded and the Pune/Mumbai coverage is usable:
 
 ```powershell
 $body = @{
-    sources = @(@{ lat = 18.5204; lon = 73.8567 })
-    targets = @(@{ lat = 19.0760; lon = 72.8777 })
+    sources = @(
+        @{ lat = 18.5204; lon = 73.8567 },
+        @{ lat = 19.0760; lon = 72.8777 }
+    )
+    targets = @(
+        @{ lat = 19.0760; lon = 72.8777 },
+        @{ lat = 18.5204; lon = 73.8567 }
+    )
     costing = "auto"
     units = "kilometers"
 } | ConvertTo-Json -Depth 5
 
-Invoke-RestMethod `
+$matrix = Invoke-RestMethod `
     -Uri "http://127.0.0.1:8002/sources_to_targets" `
     -Method Post `
     -ContentType "application/json" `
     -Body $body
+
+foreach ($cell in @($matrix.sources_to_targets[0][0], $matrix.sources_to_targets[1][1])) {
+    $time = [double]$cell.time
+    $distance = [double]$cell.distance
+    if ($null -eq $cell.time -or [double]::IsNaN($time) -or [double]::IsInfinity($time) -or $time -le 0) {
+        throw "Matrix response has an invalid travel time."
+    }
+    if ($null -eq $cell.distance -or [double]::IsNaN($distance) -or [double]::IsInfinity($distance) -or $distance -le 0) {
+        throw "Matrix response has an invalid distance."
+    }
+}
 ```
 
-Confirm that the matrix contains a non-null time and distance. Valhalla also
-supports `/status?verbose=true` to report tile presence and bounds when verbose
-status is enabled in its configuration.
+On 2026-12-06, the dated snapshot above returned HTTP 200 from `/status`
+(Valhalla 3.9.3). The Pune-to-Mumbai matrix cell returned 6,560 seconds and
+141.54 km; Mumbai-to-Pune returned 6,531 seconds and 141.20 km. A local
+optimisation run and its GeoJSON and CSV exports reported
+`valhalla_road_network`. These are verification results for that snapshot, not
+traffic-sensitive ETA guarantees. The first graph build completed without
+restarts or OOM; sampled peak Valhalla container memory was about 3.2 GiB with
+one build thread.
+
+Valhalla also supports `/status?verbose=true` to report tile presence and
+bounds when verbose status is enabled in its configuration.
 
 The backend defaults to `http://localhost:8002`. `VALHALLA_URL` is read with
 `os.getenv` when the routing module is imported; putting it in `.env` does not
