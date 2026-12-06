@@ -83,7 +83,7 @@
         },
         "access_raw": "yes",
         "access_classification": "public",
-        "is_operational_public_charger": true,
+        "is_operational_public_charger": false,
         "provenance_group": "osm_overpass_station",
         "dataset_sequence": 3
       }
@@ -269,7 +269,7 @@
         },
         "access_raw": "yes",
         "access_classification": "public",
-        "is_operational_public_charger": true,
+        "is_operational_public_charger": false,
         "provenance_group": "osm_overpass_station",
         "dataset_sequence": 9
       }
@@ -329,7 +329,7 @@
         },
         "access_raw": "yes",
         "access_classification": "public",
-        "is_operational_public_charger": true,
+        "is_operational_public_charger": false,
         "provenance_group": "osm_overpass_station",
         "dataset_sequence": 11
       }
@@ -365,7 +365,7 @@
         },
         "access_raw": "yes",
         "access_classification": "public",
-        "is_operational_public_charger": true,
+        "is_operational_public_charger": false,
         "provenance_group": "osm_overpass_station",
         "dataset_sequence": 12
       }
@@ -493,7 +493,7 @@
         },
         "access_raw": "yes",
         "access_classification": "public",
-        "is_operational_public_charger": true,
+        "is_operational_public_charger": false,
         "provenance_group": "osm_overpass_station",
         "dataset_sequence": 16
       }
@@ -528,7 +528,7 @@
         },
         "access_raw": "yes",
         "access_classification": "public",
-        "is_operational_public_charger": true,
+        "is_operational_public_charger": false,
         "provenance_group": "osm_overpass_station",
         "dataset_sequence": 17
       }
@@ -590,7 +590,7 @@
         },
         "access_raw": "yes",
         "access_classification": "public",
-        "is_operational_public_charger": true,
+        "is_operational_public_charger": false,
         "provenance_group": "osm_overpass_station",
         "dataset_sequence": 19
       }
@@ -654,7 +654,7 @@
         },
         "access_raw": "yes",
         "access_classification": "public",
-        "is_operational_public_charger": true,
+        "is_operational_public_charger": false,
         "provenance_group": "osm_overpass_station",
         "dataset_sequence": 21
       }
@@ -870,7 +870,7 @@
         },
         "access_raw": "yes",
         "access_classification": "public",
-        "is_operational_public_charger": true,
+        "is_operational_public_charger": false,
         "provenance_group": "osm_overpass_station",
         "dataset_sequence": 28
       }
@@ -902,7 +902,7 @@
         },
         "access_raw": "yes",
         "access_classification": "public",
-        "is_operational_public_charger": true,
+        "is_operational_public_charger": false,
         "provenance_group": "osm_overpass_station",
         "dataset_sequence": 29
       }
@@ -930,7 +930,7 @@
         },
         "access_raw": "yes",
         "access_classification": "public",
-        "is_operational_public_charger": true,
+        "is_operational_public_charger": false,
         "provenance_group": "osm_overpass_station",
         "dataset_sequence": 30
       }
@@ -959,7 +959,7 @@
         },
         "access_raw": "yes",
         "access_classification": "public",
-        "is_operational_public_charger": true,
+        "is_operational_public_charger": false,
         "provenance_group": "osm_overpass_station",
         "dataset_sequence": 31
       }
@@ -990,7 +990,7 @@
         },
         "access_raw": "yes",
         "access_classification": "public",
-        "is_operational_public_charger": true,
+        "is_operational_public_charger": false,
         "provenance_group": "osm_overpass_station",
         "dataset_sequence": 32
       }
@@ -1020,7 +1020,7 @@
         },
         "access_raw": "yes",
         "access_classification": "public",
-        "is_operational_public_charger": true,
+        "is_operational_public_charger": false,
         "provenance_group": "osm_overpass_station",
         "dataset_sequence": 33
       }
@@ -1049,7 +1049,7 @@
         },
         "access_raw": "yes",
         "access_classification": "public",
-        "is_operational_public_charger": true,
+        "is_operational_public_charger": false,
         "provenance_group": "osm_overpass_station",
         "dataset_sequence": 34
       }
@@ -1078,7 +1078,7 @@
         },
         "access_raw": "yes",
         "access_classification": "public",
-        "is_operational_public_charger": true,
+        "is_operational_public_charger": false,
         "provenance_group": "osm_overpass_station",
         "dataset_sequence": 35
       }
@@ -1186,6 +1186,7 @@
     "provenance_note": "38 OSM stations (SRC-OSM-01) in GeoJSON + 3 curated seed records = 41 total; keep curated seed records distinguishable from OSM records.",
     "extraction_date": "2026-03-15",
     "geographic_scope": "Pune administrative boundary (SRID 4326)",
-    "overpass_query": "[out:json][timeout:60]; area[\"name\"=\"Pune\"][\"boundary\"=\"administrative\"]->.searchArea; (node[\"amenity\"=\"charging_station\"](area.searchArea); way[\"amenity\"=\"charging_station\"](area.searchArea); relation[\"amenity\"=\"charging_station\"](area.searchArea);); out center tags;"
+    "overpass_query": "[out:json][timeout:60]; area[\"name\"=\"Pune\"][\"boundary\"=\"administrative\"]->.searchArea; (node[\"amenity\"=\"charging_station\"](area.searchArea); way[\"amenity\"=\"charging_station\"](area.searchArea); relation[\"amenity\"=\"charging_station\"](area.searchArea);); out center tags;",
+    "is_operational_public_charger_note": "False until operational status is independently verified; access=yes reflects public accessibility only."
   }
 }
