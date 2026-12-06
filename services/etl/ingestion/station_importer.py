@@ -47,6 +47,25 @@ def _to_float_or_none(value: Any) -> float | None:
         return None
 
 
+def _normalize_access_classification(value: Any) -> str:
+    if value is None:
+        return "UNVERIFIED"
+    classification = str(value).strip().lower()
+    return {
+        "open": "OPEN",
+        "public": "OPEN",
+        "yes": "OPEN",
+        "conditional": "CONDITIONAL",
+        "customers": "CONDITIONAL",
+        "customers-only": "CONDITIONAL",
+        "customers_only": "CONDITIONAL",
+        "restricted": "RESTRICTED",
+        "private": "RESTRICTED",
+        "unverified": "UNVERIFIED",
+        "unknown": "UNVERIFIED",
+    }.get(classification, str(value).strip())
+
+
 def ingest_stations_csv(
     csv_path: str | Path,
     *,
@@ -152,6 +171,7 @@ def ingest_stations_geojson(
 
         record_id = (
             props.get("source_record_id")
+            or props.get("station_code")
             or feature.get("id")
             or props.get("id")
             or f"GEOJSON-FEAT-{idx:04d}"
@@ -177,9 +197,12 @@ def ingest_stations_geojson(
                     or None
                 ),
                 "access_type": str(
-                    props.get("access_type") or "unknown"
-                ).strip()
-                or "unknown",
+                    _normalize_access_classification(
+                        props.get("access_classification")
+                        or props.get("access_type")
+                        or props.get("access_raw")
+                    )
+                ),
                 "connectors": _parse_connectors(props.get("connectors")),
                 "total_power_kw": _to_float_or_none(
                     props.get("total_power_kw")
@@ -189,6 +212,7 @@ def ingest_stations_geojson(
                 "source_url": props.get("source_url") or source_url,
                 "fetched_at": props.get("fetched_at") or retrieved_ts,
                 "effective_date": props.get("effective_date") or effective_date,
+                "is_synthetic": props.get("is_synthetic"),
                 "raw_payload": feature,
             }
         )
