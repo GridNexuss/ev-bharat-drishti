@@ -1,21 +1,25 @@
-﻿from fastapi import APIRouter, HTTPException
+﻿from app.schemas.optimisation import OptimisationResponse
+from fastapi import APIRouter, HTTPException
 
-from services.analytics.optimisation.schemas import MCLPResult
 from services.analytics.service import (
     PuneOptimisationRequest,
-    execute_pune_optimisation,
+    execute_pune_optimisation_with_routing,
 )
 
 router = APIRouter(prefix="/optimisation", tags=["Optimisation"])
 
 
-@router.post("/run", response_model=MCLPResult)
+@router.post("/run", response_model=OptimisationResponse)
 def run_optimisation(
     payload: PuneOptimisationRequest,
-) -> MCLPResult:
+) -> OptimisationResponse:
     """Run budget-constrained EV charging placement optimisation."""
     try:
-        return execute_pune_optimisation(payload)
+        result, routing_method = execute_pune_optimisation_with_routing(payload)
+        return OptimisationResponse(
+            **result.model_dump(),
+            routing_method=routing_method,
+        )
     except FileNotFoundError as exc:
         raise HTTPException(
             status_code=503,
