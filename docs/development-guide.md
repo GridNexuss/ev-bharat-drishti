@@ -98,8 +98,10 @@ $env:VALHALLA_URL = "http://localhost:8002"
 
 `VALHALLA_URL` is read from the process environment when the routing module is
 imported; a `.env` entry alone does not set it. If Valhalla is not running, leave
-the variable unset and the routing integration can use its Haversine fallback.
-That fallback is an estimate, not road-network routing.
+the variable unset (clear an inherited value with
+`Remove-Item Env:VALHALLA_URL -ErrorAction SilentlyContinue`) and the routing
+integration can use its Haversine fallback. That fallback is an estimate, not
+road-network routing.
 
 ## Start the API
 
@@ -162,38 +164,126 @@ implemented station workflow is `ingest_stations_csv` or
 [station_importer.py](../services/etl/ingestion/station_importer.py),
 [qa_checks.py](../services/etl/validation/qa_checks.py), and
 [postgis_loader.py](../services/etl/loading/postgis_loader.py).
+The repository-relative
+[source catalog](../services/etl/sources/source_register.yaml) is a reference;
+it is not automatically imported into the `data_sources` table and does not
+grant permission to use a listed source.
 
-Example station ingestion from a locally obtained, reviewed CSV:
+First parse and preview a locally obtained CSV. This block does not write to the
+database:
 
 ```python
 from pathlib import Path
 
-from app.database.session import engine
 from services.etl.ingestion.station_importer import ingest_stations_csv
-from services.etl.loading.postgis_loader import load_stations_to_postgis
 from services.etl.validation.qa_checks import run_station_qa_pipeline
+
+source_id = "your-source-id"  # Keep within the data_sources.source_id limit.
+source_name = "Your documented source"
+source_url = "https://example.invalid/replace-with-source"
 
 records = ingest_stations_csv(
     Path("data/raw/your-source.csv"),
-    source_name="Your documented source",
-    source_url="https://example.invalid/source",
+    source_name=source_name,
+    source_url=source_url,
+    source_id=source_id,
 )
+if any(record.get("source_id") not in (None, source_id) for record in records):
+    raise ValueError("The CSV contains a different source_id; review it before QA.")
 qa_result = run_station_qa_pipeline(records)
-load_result = load_stations_to_postgis(engine, qa_result["records"])
-print(qa_result["summary"], load_result)
+print(qa_result["summary"])
+print(qa_result["duplicate_candidates"])
+for record in qa_result["records"]:
+    print(record["source_record_id"], record["qa_status"], record["qa_flags"])
 ```
 
-This code writes to the database selected by `DATABASE_URL`; check that target
-and review the source, QA summary, and rows before running it. By default, only
-QA-passed station records are loaded. The loaders upsert data and should not be
-used to present sample records as verified infrastructure.
+Review the summary, each record's flags, and duplicate candidates before
+proceeding. Duplicate detection reports candidates; it does not remove or merge
+them automatically. QA-passed records are not thereby proven current or
+authorized.
 
-## Tests and lint
+Before any database write, verify the intended database without exposing the
+connection string:
 
-Run the complete test suite and Ruff:
+```python
+from sqlalchemy import text
+
+from app.database.session import engine
+
+expected_database = "evbharat"  # Set this to the database you intend to write.
+with engine.connect() as connection:
+    actual_database = connection.scalar(text("SELECT current_database()"))
+if actual_database != expected_database:
+    raise RuntimeError(f"Refusing unexpected database: {actual_database}")
+print(f"Verified target: {engine.url.host}:{engine.url.port}/{actual_database}")
+```
+
+`stations.source_id` and `zones.source_id` are nullable foreign keys to
+`data_sources.source_id`. The loaders do not register sources. If a non-null
+`source_id` is present in an input record, a matching `DataSource` row must
+already exist before loading. Register it with accurate source URL, access
+classification, licence/access basis, and retrieval metadata; valid access
+classifications are `OPEN`, `CONDITIONAL`, `RESTRICTED`, and `UNVERIFIED`.
+Station CSV/GeoJSON `source_id` values take precedence over the importer's
+fallback argument, so check that every non-null value is registered and correct.
+If no source is registered, ensure the input has no `source_id` values and leave
+the foreign key null. If an ID is already registered, confirm its source name,
+URL, access classification, and licence/access basis; do not reuse an ID for a
+different source.
+
+Only after reviewing the preview, verifying the target, and registering or
+confirming its source record, continue in the same Python process with:
+
+```python
+from app.database.models import DataSource
+from app.database.session import SessionLocal, engine
+from services.etl.loading.postgis_loader import load_stations_to_postgis
+
+with SessionLocal() as session:
+    registered_source = session.get(DataSource, source_id)
+    if registered_source is None:
+        session.add(
+            DataSource(
+                source_id=source_id,
+                source_name=source_name,
+                official_url=source_url,
+                access_classification="UNVERIFIED",
+                licence_or_access_basis="Unverified; confirm source terms",
+            )
+        )
+        session.commit()
+    elif (
+        registered_source.source_name != source_name
+        or registered_source.official_url != source_url
+    ):
+        raise RuntimeError("Review existing source metadata before loading.")
+
+load_result = load_stations_to_postgis(
+    engine,
+    qa_result["records"],
+    source_id=source_id,
+)
+print(load_result)
+```
+
+Replace the example access classification only after checking the applicable
+terms. By default, the station loader writes only `qa_status == "passed"` rows;
+it upserts records and does not automatically discard duplicate candidates.
+Apply the same database-target and source foreign-key checks before calling
+`load_zones_to_postgis`.
+
+## Regression tests and routing isolation
+
+Ordinary regression testing must keep the opt-in PostGIS write test disabled.
+The following process-local wrapper explicitly removes
+`RUN_POSTGIS_DETAIL_VERIFICATION`, temporarily isolates routing for
+deterministic fixture expectations, runs pytest, and restores both environment
+variables:
 
 ```powershell
+$previousPostgisFlag = $env:RUN_POSTGIS_DETAIL_VERIFICATION
 $previousValhallaUrl = $env:VALHALLA_URL
+Remove-Item Env:RUN_POSTGIS_DETAIL_VERIFICATION -ErrorAction SilentlyContinue
 $env:VALHALLA_URL = "http://127.0.0.1:59999"
 $testExitCode = 0
 try {
@@ -205,23 +295,36 @@ try {
     } else {
         $env:VALHALLA_URL = $previousValhallaUrl
     }
+    if ($null -eq $previousPostgisFlag) {
+        Remove-Item Env:RUN_POSTGIS_DETAIL_VERIFICATION -ErrorAction SilentlyContinue
+    } else {
+        $env:RUN_POSTGIS_DETAIL_VERIFICATION = $previousPostgisFlag
+    }
 }
 if ($testExitCode -ne 0) {
     throw "Pytest failed with exit code $testExitCode"
 }
+```
 
+**Known limitation:** routing-dependent regression expectations currently use
+the Haversine fallback. With a live Valhalla service, actual road-network times
+can change selected sites and cause those fixed fixture assertions to differ.
+The unavailable loopback URL above is a temporary test-only workaround; it is
+restored immediately and must never be saved in `.env`. This documentation
+work does not change routing algorithms or tests.
+
+Run Ruff after pytest:
+
+```powershell
 .\.venv\Scripts\python.exe -m ruff check .
 ```
 
-The temporary unavailable loopback URL keeps routing-dependent fixture
-expectations deterministic when a live Valhalla service is running. It is
-process-local, is restored immediately, and must not be written to `.env`.
-Live Valhalla optimization can select different sites because it uses actual
-road-network travel times.
+### Isolated PostGIS verification (separate opt-in workflow)
 
-The PostGIS detail test is opt-in. It writes temporary records and removes them
-in a `finally` block. Use only the isolated `evbharat_test` database, never the
-development database. If the test database does not exist, create it once using
+The PostGIS detail test writes temporary records and removes them in a
+`finally` block. Run it only against the isolated `evbharat_test` database,
+never the development database. Do not combine this workflow with ordinary
+regression testing. If the test database does not exist, create it once using
 the configured local PostgreSQL role (the example configuration uses
 `evbharat`):
 
@@ -273,6 +376,10 @@ for args in (
 '@ | .\.venv\Scripts\python.exe -
 ```
 
+The wrapper verifies `SELECT current_database()` before running Alembic or the
+opt-in test and supplies the test-only environment variables to child
+processes. It does not print credentials.
+
 ## Frontend status
 
 `apps/web` is not a runnable React application yet: its `package.json` is empty,
@@ -302,3 +409,38 @@ If `/health` fails, confirm that PostGIS is healthy and `DATABASE_URL` matches
 the Compose database configuration. If road routing is unavailable, check the
 Valhalla health endpoint and the process-local `VALHALLA_URL`; optimisation can
 fall back to Haversine estimates.
+
+## GitHub contribution and branch workflow
+
+Start from an up-to-date `main` branch and create a uniquely named feature
+branch. Do not work directly on `main`:
+
+```powershell
+git status --short --branch
+git fetch origin
+git switch main
+git pull --ff-only origin main
+git switch -c feature/your-name-task
+```
+
+Review and stage only the intended repository-relative paths:
+
+```powershell
+git diff --check
+git diff
+git add README.md docs/development-guide.md docs/demo-runbook.md
+git diff --cached --check
+git diff --cached
+git status --short --branch
+```
+
+After tests pass, commit and push the feature branch normally, then open a pull
+request targeting `main` and follow repository review and branch-protection
+checks:
+
+```powershell
+git commit -m "docs: describe your change"
+git push -u origin feature/your-name-task
+```
+
+Never force-push, commit `.env` or credentials, or bypass required review.
