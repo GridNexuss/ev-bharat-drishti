@@ -8,6 +8,7 @@ from app.main import app
 from fastapi.testclient import TestClient
 
 from services.analytics.optimisation import pipeline
+from services.analytics.optimisation.pipeline import OptimisationDatasetError
 from services.analytics.service import export_pune_optimisation_artifacts
 
 
@@ -177,10 +178,24 @@ def test_csv_download_has_correct_headers_and_candidate_data(
     [
         ("/api/v1/exports/optimisation/geojson", {"budget_inr": -1}),
         ("/api/v1/exports/optimisation/csv", {"max_travel_minutes": 15}),
+        ("/api/v1/exports/optimisation/geojson", {"budget_inr": True}),
+        ("/api/v1/exports/optimisation/csv", {"budget_inr": float("inf")}),
+        (
+            "/api/v1/exports/optimisation/geojson",
+            {"budget_inr": 1, "max_travel_minutes": float("nan")},
+        ),
+        (
+            "/api/v1/exports/optimisation/csv",
+            {"budget_inr": 1, "avg_speed_kmph": False},
+        ),
     ],
 )
 def test_export_endpoints_reject_invalid_payloads(client, path, payload):
-    response = client.post(path, json=payload)
+    response = client.post(
+        path,
+        content=json.dumps(payload, allow_nan=True),
+        headers={"Content-Type": "application/json"},
+    )
 
     assert response.status_code == 422
 
@@ -200,6 +215,24 @@ def test_export_returns_503_when_input_datasets_are_missing(client, monkeypatch)
     assert response.json() == {
         "detail": "Optimisation input datasets are unavailable."
     }
+
+
+def test_export_returns_503_for_invalid_datasets(client, monkeypatch):
+    def invalid_dataset(_payload):
+        raise OptimisationDatasetError("sensitive dataset contents")
+
+    monkeypatch.setattr(exports, "export_pune_optimisation_artifacts", invalid_dataset)
+
+    response = client.post(
+        "/api/v1/exports/optimisation/csv",
+        json={"budget_inr": 200.0},
+    )
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "detail": "Optimisation input datasets are unavailable."
+    }
+    assert "sensitive dataset contents" not in response.text
 
 
 def test_zero_budget_returns_empty_downloads(client, deterministic_datasets):

@@ -1,9 +1,10 @@
 """Dependency-free service interface exposing Pune EV charger optimisation."""
 
+from math import isfinite
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field
 
 from services.analytics.optimisation.exports import (
     build_selected_sites_csv,
@@ -20,20 +21,39 @@ from services.analytics.optimisation.scenarios import evaluate_budget_scenarios
 from services.analytics.optimisation.schemas import MCLPResult
 
 
+def _prepare_numeric_request_value(value: object) -> object:
+    if isinstance(value, bool):
+        raise ValueError("Boolean values are not valid numeric request parameters.")
+    if isinstance(value, float) and not isfinite(value):
+        # FastAPI includes invalid input values in its JSON 422 response.
+        return repr(value)
+    return value
+
+
+NumericRequestValue = Annotated[float, BeforeValidator(_prepare_numeric_request_value)]
+
+
 class PuneOptimisationRequest(BaseModel):
     """Validated service request payload for Pune District pilot optimisation."""
 
-    budget_inr: float = Field(..., ge=0, description="Total available capex budget in INR")
-    max_travel_minutes: float = Field(
+    budget_inr: NumericRequestValue = Field(
+        ...,
+        ge=0,
+        allow_inf_nan=False,
+        description="Total available capex budget in INR",
+    )
+    max_travel_minutes: NumericRequestValue = Field(
         default=15.0,
         gt=0,
         le=60.0,
+        allow_inf_nan=False,
         description="Maximum acceptable urban travel time threshold in minutes",
     )
-    avg_speed_kmph: float = Field(
+    avg_speed_kmph: NumericRequestValue = Field(
         default=25.0,
         gt=0,
         le=80.0,
+        allow_inf_nan=False,
         description="Assumed average urban road speed in km/h",
     )
 

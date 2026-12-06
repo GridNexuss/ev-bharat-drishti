@@ -6,7 +6,7 @@
 
 **Owners:** Backend (Apurva) with frontend review (Ayesha) and ETL alignment (Tanveer)
 
-> This document distinguishes implemented station/zone routes from proposed analytics, optimisation and export interfaces. Confirm pending product and frontend decisions before treating proposals as final.
+> This document distinguishes implemented station, zone, optimisation and export routes from planned analytics interfaces. Confirm pending product and frontend decisions before treating proposals as final.
 
 ## 1. API status
 
@@ -20,8 +20,11 @@ The FastAPI application currently exposes these routes:
 | `GET` | `/api/v1/stations/{station_id}` | Implemented | One public station record with GeoJSON Point geometry. |
 | `GET` | `/api/v1/zones` | Implemented | Filtered, paginated zone GeoJSON FeatureCollection. |
 | `GET` | `/api/v1/zones/{zone_code}` | Implemented | One public zone record with Polygon or MultiPolygon geometry. |
+| `POST` | `/api/v1/optimisation/run` | Implemented | Runs budget-constrained charger-placement optimisation. |
+| `POST` | `/api/v1/exports/optimisation/geojson` | Implemented | Runs optimisation and downloads selected sites as GeoJSON. |
+| `POST` | `/api/v1/exports/optimisation/csv` | Implemented | Runs optimisation and downloads selected sites as CSV. |
 
-Station and zone routers are registered under `/api/v1`. Analytics, optimisation and export routes remain proposed and are not currently registered.
+Station, zone, optimisation and export routers are registered under `/api/v1`. Analytics endpoints are planned and are not implemented or registered.
 
 ### 1.1 Root response - implemented
 
@@ -61,6 +64,7 @@ These conventions describe the implemented station and zone endpoints where appl
 - **Media type:** `application/json`; map endpoints return GeoJSON-compatible JSON.
 - **Coordinate reference system:** WGS 84 / EPSG:4326.
 - **Coordinate order:** GeoJSON positions are `[longitude, latitude]`.
+- **Coordinate bounds:** longitude is in `[-180, 180]`, latitude is in `[-90, 90]`; coordinates must be finite numeric values, not booleans.
 - **Dates and timestamps:** ISO 8601 strings. Timestamp values must include a timezone offset.
 - **Power:** `total_power_kw` is in kilowatts (`kW`).
 - **Money:** optimisation budgets and capital costs are in Indian rupees (`INR`).
@@ -68,6 +72,10 @@ These conventions describe the implemented station and zone endpoints where appl
 - **Synthetic records:** always expose `is_synthetic`. Synthetic/sample records must not be presented as verified real infrastructure.
 - **Reported state vs QA:** `reported_status` is what the source reports; `qa_status` is the ETL quality decision. They are not interchangeable.
 - **Raw source payload:** `raw_payload` is for internal audit/debugging and is not part of normal public station responses.
+
+### 2.1 CORS
+
+Allowed browser origins are configured with the `CORS_ALLOWED_ORIGINS` environment variable as a JSON string array. The defaults are `http://localhost:5173` and `http://127.0.0.1:5173`. Wildcard origins are rejected. The API allows `GET` and `POST` methods and explicitly configures the `Authorization` and `Content-Type` request headers. Credentials are not enabled. CORS preflight requests are handled by the middleware for the configured methods and headers.
 
 ## 3. Resource models
 
@@ -137,7 +145,7 @@ No DataSource HTTP endpoint is implemented or currently proposed for the first f
 
 ## 4. Endpoint catalogue
 
-Station and zone routes below are implemented in the current backend branch. Analytics, optimisation and export routes remain proposals.
+Station, zone, optimisation and export routes below are implemented in the current backend branch. Analytics routes remain planned.
 
 | Method | Path | Purpose | Status / dependency |
 |---|---|---|---|
@@ -146,7 +154,12 @@ Station and zone routes below are implemented in the current backend branch. Ana
 | `GET` | `/api/v1/zones` | List analysis-zone features with filters and pagination. | Implemented. |
 | `GET` | `/api/v1/zones/{zone_code}` | Retrieve one zone and its GeoJSON geometry. | Implemented; returns 404 when missing. |
 | `GET` | `/api/v1/analytics/summary` | Return agreed district/zone summary metrics. | Not designed; depends on agreed analytics definitions/data. |
-| `POST` | `/api/v1/optimisation/run` | Run budget-constrained charger-placement optimisation. | Proposed; align with Anas's PR #19 before implementation. |
+| `POST` | `/api/v1/analytics/runs` | Request a zone-level analytics run. | Planned, not implemented; request fields and engine interface remain provisional. |
+| `GET` | `/api/v1/analytics/runs/{run_id}` | Retrieve a prior analytics run. | Planned, not implemented; persistence and retrieval are unresolved. |
+| `GET` | `/api/v1/zones/metrics` | Retrieve paginated zone-level analytics metrics. | Planned, not implemented; data availability and query parameters are unresolved. |
+| `POST` | `/api/v1/optimisation/run` | Run budget-constrained charger-placement optimisation. | Implemented; see Section 5. |
+| `POST` | `/api/v1/exports/optimisation/geojson` | Download selected candidate sites as GeoJSON. | Implemented; see Section 5.1. |
+| `POST` | `/api/v1/exports/optimisation/csv` | Download selected candidate sites as CSV. | Implemented; see Section 5.1. |
 | `GET` | `/api/v1/exports/stations` | Export station data, e.g. GeoJSON or CSV. | Proposed; format and limits pending team agreement. |
 
 ### 4.1 Station and zone filters and pagination
@@ -217,9 +230,9 @@ The station name, source and coordinates above are illustrative only and must no
 
 `GET /api/v1/zones/{zone_code}` returns the `ZoneRead` fields: zone identifiers and names, source identifiers, `is_synthetic`, `properties`, GeoJSON Polygon/MultiPolygon `geometry`, and creation/update timestamps. Both detail routes return 404 when the requested record does not exist.
 
-## 5. Proposed optimisation request/response
+## 5. Implemented optimisation request/response
 
-This shape is based on the service model introduced in Anas's PR #19 and remains subject to PR review and merge.
+The implemented route is `POST /api/v1/optimisation/run`. It accepts the validated service request below and returns an `MCLPResult` JSON response.
 
 Request (`POST /api/v1/optimisation/run`):
 
@@ -232,12 +245,25 @@ Request (`POST /api/v1/optimisation/run`):
 ```
 
 - `budget_inr`: required number, greater than or equal to zero, INR.
-- `max_travel_minutes`: optional number, greater than zero and at most 60; proposed default 15.
-- `avg_speed_kmph`: optional number, greater than zero and at most 80; proposed default 25 km/h.
+- `max_travel_minutes`: optional number, greater than zero and at most 60; default 15.
+- `avg_speed_kmph`: optional number, greater than zero and at most 80; default 25 km/h.
 
-The service result currently includes `solver_status`, `budget_inr`, `total_cost_inr`, `remaining_budget_inr`, `objective_value`, `total_possible_weight`, `coverage_percentage`, `selected_candidate_ids`, `selected_candidates` and `covered_zone_ids`. The API response should also clearly preserve each candidate's `data_status`, `cost_basis` and `grid_feasibility`; these are important caveats, especially for synthetic pilot inputs.
+All numeric request fields reject booleans, NaN and infinity. A zero budget is valid, and no maximum budget is imposed.
+
+The response includes `solver_status`, `budget_inr`, `total_cost_inr`, `remaining_budget_inr`, `objective_value`, `total_possible_weight`, `coverage_percentage`, `selected_candidate_ids`, `selected_candidates`, `covered_zone_ids` and `model_note`. Each selected candidate preserves `data_status`, `cost_basis` and `grid_feasibility`; these are important caveats, especially for synthetic pilot inputs.
 
 The optimisation is deterministic operations research using a budget-constrained MCLP / SciPy HiGHS solver; do not describe it as a trained machine-learning prediction.
+
+### 5.1 Implemented optimisation exports
+
+Both export routes accept the same request body and validation rules as `POST /api/v1/optimisation/run`. Each request runs the optimisation and produces a fresh download; the routes do not serve stale pre-generated artifacts.
+
+| Method and path | Response media type | Download filename |
+|---|---|---|
+| `POST /api/v1/exports/optimisation/geojson` | `application/geo+json` | `pune-optimisation.geojson` |
+| `POST /api/v1/exports/optimisation/csv` | `text/csv` | `pune-optimisation.csv` |
+
+Each request runs the optimisation and produces a fresh download. The routes do not serve stale pre-generated artifacts. GeoJSON uses WGS 84 (`EPSG:4326`) and `[longitude, latitude]` coordinates. Export metadata and CSV rows include the routing method actually used (Valhalla road network or Haversine fallback), along with candidate data-quality, cost and grid-feasibility labels.
 
 ## 6. Error handling
 
@@ -245,32 +271,38 @@ Confirmed behaviour:
 
 - `GET /health` returns HTTP 503 with `{"detail":"Database unavailable"}` when its database check fails.
 - Missing station and zone detail records return HTTP 404.
-- Invalid query parameters, bounding boxes and power ranges return HTTP 422.
+- Invalid request bodies, query parameters, bounding boxes and power ranges return HTTP 422.
+- Connectivity failures and connection-pool timeouts return HTTP 503. Unexpected database/programming errors return HTTP 500.
+- Missing, malformed or invalid required optimisation datasets return HTTP 503 for optimisation and export requests.
+- Invalid optimisation and export request bodies return HTTP 422.
+- Missing required optimisation input files return HTTP 503 for optimisation and export requests.
 - Missing or invalid geometry in station/zone responses returns HTTP 500 with a `detail` message.
+- Unexpected application errors return HTTP 500 with `{"detail":"Internal server error"}`; internal exception details are not included in the response.
 
-The endpoints currently use FastAPI's `{"detail": ...}` error format. A consistent error envelope is a possible future improvement, not current behaviour:
+Validation responses preserve FastAPI's `{"detail":[...]}` array shape and contain each error's `loc`, `msg` and `type`. Echoed input values and exception context are omitted. For example:
 
 ```json
 {
-  "error": {
-    "code": "VALIDATION_ERROR",
-    "message": "The request contains invalid parameters.",
-    "details": []
-  }
+  "detail": [
+    {
+      "loc": ["body", "budget_inr"],
+      "msg": "Input should be greater than or equal to 0",
+      "type": "greater_than_equal"
+    }
+  ]
 }
 ```
 
-Proposed status-code usage:
+Current status-code behavior:
 
 | HTTP status | Use |
 |---|---|
-| `400` | Invalid filter or malformed request semantics. |
 | `404` | Requested station or zone does not exist. |
-| `422` | Request body or query validation failed. |
-| `500` | Unexpected server error. |
-| `503` | Database or required dependency unavailable. |
+| `422` | Request body or query validation failed; response details are sanitized as described above. |
+| `500` | Invalid stored geometry or unexpected database/application error; unexpected errors use a generic detail. |
+| `503` | Database connectivity/pool failure or unavailable/invalid required optimisation datasets. |
 
-Do not treat this proposed envelope as implemented.
+The endpoints use FastAPI's `{"detail": ...}` format; a separate error envelope is not implemented.
 
 ## 7. Pending decisions before this contract is final
 
@@ -287,16 +319,288 @@ Do not treat this proposed envelope as implemented.
 - Confirm population of `qa_flags` and `raw_payload` and the final behaviour for records with missing QA status.
 - Confirm GeoJSON `zone_id` mapping to `zone_code`.
 
-### Optimisation - Anas
+### Optimisation
 
-- Review the proposed optimisation request/response against PR #19 after the branch is synchronized, tests pass and the PR is reviewed.
-- Confirm whether the HTTP API should return the full selected-candidate detail list or a compact result with a separate export.
+- Coordinate future solver or response-contract changes with the implemented service schema, optimisation route and export consumers.
 
 ### Backend - Apurva
 
 - Review the current station/zone implementation and run the opt-in PostGIS verification test before release.
 - Decide whether to standardize error handling across endpoints.
 
-## 8. Change control
+## 8. Planned analytics contract
 
-Update this document when the team agrees on a contract change. The implementation, OpenAPI schema (`/docs`) and this document should describe the same behaviour. Station and zone routes marked implemented describe the current branch; analytics, optimisation, export and the proposed error envelope are not live API guarantees.
+The analytics schemas in `services/api/app/schemas/analytics.py` define a provisional contract only. None of the endpoints in this section is implemented or registered. The examples below are synthetic and illustrative; they are not project measurements or verified data.
+
+### 8.1 Planned endpoints
+
+| Method and path | Request | Proposed response |
+|---|---|---|
+| `POST /api/v1/analytics/runs` | `AnalyticsRunRequest` JSON body. | `AnalyticsRunResponse` JSON. |
+| `GET /api/v1/analytics/runs/{run_id}` | Required nonblank `run_id` path value. | `AnalyticsRunResponse` JSON if retrieval is supported. |
+| `GET /api/v1/zones/metrics` | Query parameters are not yet defined by the schema. | `PaginatedZoneAnalyticsMetricsResponse` JSON. |
+
+These are planned interfaces, not live API guarantees. In particular, the run-creation response, retrieval behaviour, query filters and pagination query defaults still require implementation and team agreement.
+
+Because `/api/v1/zones/metrics` shares a prefix with the existing `/api/v1/zones/{zone_code}` route, route registration must ensure the fixed `metrics` path is matched as the metrics endpoint, not as a zone code.
+
+### 8.2 Run request
+
+`AnalyticsRunRequest` has no required fields:
+
+| Field | Type | Required | Nullable | Validation / meaning |
+|---|---|---:|---:|---|
+| `zone_codes` | array of strings | No | Yes | Optional public zone filter. When supplied, it must contain at least one nonblank, unique identifier; values are trimmed. |
+| `include_synthetic` | boolean | No | Yes | Optional inclusion preference. `null` or omission leaves the choice unspecified; the policy is unresolved. |
+
+Synthetic illustrative request:
+
+```json
+{
+  "zone_codes": ["PNQ-PAZ-01", "PNQ-PAZ-02"],
+  "include_synthetic": true
+}
+```
+
+### 8.3 Run response and status semantics
+
+`AnalyticsRunResponse` requires `run_id`, `calculation_status`, `model_version` and `zones`. `run_id` and `model_version` must be nonblank after trimming. The schema does not define ID generation, uniqueness scope, persistence, or retention. The same `model_version` field is present on each zone result; the schema does not enforce equality between the run and zone values.
+
+Calculation status describes GAI completeness only. It does not certify the underlying data or independently verify its quality.
+
+| Status | Zone-level meaning | Run-level meaning |
+|---|---|---|
+| `complete` | All four normalized component scores and the final GAI score are available. | Every returned zone is `complete`. |
+| `incomplete` | At least one component score is available and at least one is missing; final `gai_score` is `null`. | Results are mixed, or at least one zone is incomplete and not all zones are unavailable. |
+| `unavailable` | All four component scores and final `gai_score` are `null`. | Every returned zone is unavailable, or the run has no zones. An empty run must use this status. |
+
+`missing_components` must exactly name the component scores that are `null`. The schema validates consistency; it does not calculate the component scores or final GAI.
+
+### 8.4 Zone metrics and nullability
+
+Each `zones` entry and each item in a paginated metrics response uses `ZoneAnalyticsMetrics`. Required fields are `zone_code`, `data_status`, `gai_components`, `calculation_status` and `model_version`. All other fields below are nullable and default to `null` unless noted. Required does not imply non-null for fields listed as nullable.
+
+| Field | Type | Nullable | Units / contract |
+|---|---|---:|---|
+| `zone_code` | string | No | Nonblank public API zone identifier. |
+| `data_status` | string enum | No | One of `verified`, `provisional`, `curated_seed`, `synthetic`, `unknown`. This is a data classification, separate from GAI calculation status. |
+| `demand_kwh_day` | number | Yes | Non-negative daily energy demand in kWh/day. |
+| `supply_kwh_day` | number | Yes | Non-negative daily energy supply in kWh/day. |
+| `deficit_kwh_day` | number | Yes | Non-negative daily energy deficit in kWh/day. |
+| `ev_count` | integer | Yes | Non-negative vehicle count; fractional values and booleans are rejected. |
+| `charger_count` | integer | Yes | Non-negative charger count; fractional values and booleans are rejected. |
+| `ev_to_charger_ratio` | number | Yes | Non-negative EVs-per-charger ratio. Requires known counts. If `charger_count` is zero, the ratio must be `null`; no substitute value is invented. |
+| `traffic_throughput` | number | Yes | Non-negative raw value; units and definition are source-specific and not yet calibrated. |
+| `traffic_metric` | string | Yes | Source-specific traffic metric definition and units; required with a non-null `traffic_throughput`. |
+| `traffic_source` | string | Yes | Provenance; required with a non-null `traffic_throughput`. |
+| `grid_risk` | number | Yes | Finite raw value; no unit, scale or range is assumed. |
+| `grid_risk_metric` | string | Yes | Source-specific grid-risk definition and units; required with a non-null `grid_risk`. |
+| `grid_risk_source` | string | Yes | Provenance; required with a non-null `grid_risk`. |
+| `gai_components` | object | No | Required component-score object, described below. |
+| `gai_score` | number | Yes | Final GAI on a 0–100 scale. |
+| `missing_components` | array of strings | No | Defaults to `[]`; allowed names are `energy_deficit`, `ev_to_charger_ratio`, `traffic_throughput`, `grid_risk`. Must match the null component scores exactly. |
+| `calculation_status` | string enum | No | `complete`, `incomplete` or `unavailable`, with semantics above. |
+| `model_version` | string | No | Nonblank version label. |
+| `source_ids` | array of strings | Yes | Source identifiers, when known. |
+| `source_names` | array of strings | Yes | Source names, when known. |
+| `is_synthetic` | boolean | Yes | Synthetic/sample indicator when known; nullable and independent of `data_status`. |
+| `qa_flags` | array of strings | Yes | Data-quality flags, when known. |
+
+Unknown metrics and provenance remain `null`; they must not be represented as zero or fabricated. Numeric metrics reject booleans, NaN and infinity. Counts reject negative, fractional and boolean values.
+
+### 8.5 GAI components and proposed weights
+
+`gai_components` is required. Its four normalized scores are individually nullable numbers in the inclusive range 0–1. Its `weights` object defaults to the following proposed weights and currently rejects alternatives:
+
+| Component | Score field | Proposed weight |
+|---|---|---:|
+| Energy deficit | `energy_deficit_score` | 0.35 |
+| EV-to-charger ratio | `ev_to_charger_ratio_score` | 0.25 |
+| Traffic throughput | `traffic_throughput_score` | 0.25 |
+| Grid risk | `grid_risk_score` | 0.15 |
+
+These weights and calibration are provisional. The Pydantic schemas validate ranges and completeness, but do not perform normalization or GAI arithmetic. The scoring policy when there are zero chargers is unresolved; the current contract requires a null ratio and does not invent a numeric score.
+
+### 8.6 Data quality and provenance
+
+`data_status` is required and classifies data as `verified`, `provisional`, `curated_seed`, `synthetic` or `unknown`. It is not derived from `is_synthetic`: in particular, `is_synthetic: false` does not mean data is verified. `is_synthetic`, source identifiers/names and QA flags can each be null when unknown.
+
+When raw traffic throughput or grid risk is present, the corresponding source and metric description are required so consumers can interpret its provenance and source-specific units. The synthetic examples below set `data_status` to `synthetic`, `is_synthetic` to `true`, and include an illustrative QA flag. Their source labels are placeholders, not actual source records. Whether run requests should include synthetic data by default remains undecided.
+
+### 8.7 Zone identifiers and engine mapping
+
+Requests and responses use the public `zone_code` identifier. The existing zone contract maps source GeoJSON `zone_id` to public `zone_code`; the analytics engine may use a different identifier. An integration adapter must map public zone codes to the engine's identifiers using an agreed, stable mapping and map results back to `zone_code`. Do not assume the identifiers are equal, expose engine-only identifiers as public codes, silently drop unmapped zones, or treat missing zone data as zero. Tanveer must confirm the mapping and available inputs.
+
+### 8.8 Paginated zone metrics
+
+`PaginatedZoneAnalyticsMetricsResponse` contains required `zones` and `pagination` fields. `pagination` reuses the existing top-level `PaginationMeta` convention: `limit` is an integer of at least 1; `offset`, `returned` and `total` are non-negative integers; `returned` must equal the number of entries in `zones`. The schema does not set a maximum limit or define the analytics endpoint's query parameter defaults. Existing list routes use `limit` and `offset`, with a default limit of 100 and maximum 500; whether analytics metrics should use the same query rules remains to be confirmed.
+
+Synthetic illustrative paginated response (the zone entry uses schema defaults for omitted nullable metrics and default GAI weights):
+
+```json
+{
+  "zones": [
+    {
+      "zone_code": "PNQ-PAZ-01",
+      "data_status": "synthetic",
+      "gai_components": {
+        "energy_deficit_score": 0.8,
+        "ev_to_charger_ratio_score": 0.6,
+        "traffic_throughput_score": 0.4,
+        "grid_risk_score": 0.2
+      },
+      "gai_score": 56.0,
+      "missing_components": [],
+      "calculation_status": "complete",
+      "model_version": "synthetic-example-0.1",
+      "is_synthetic": true,
+      "qa_flags": ["synthetic_example"]
+    }
+  ],
+  "pagination": {
+    "limit": 10,
+    "offset": 0,
+    "returned": 1,
+    "total": 1
+  }
+}
+```
+
+### 8.9 Synthetic analytics result examples
+
+The following complete, incomplete and unavailable run responses all use synthetic illustrative values and are shaped to `AnalyticsRunResponse`.
+
+Synthetic complete result:
+
+```json
+{
+  "run_id": "synthetic-run-001",
+  "calculation_status": "complete",
+  "model_version": "synthetic-example-0.1",
+  "zones": [
+    {
+      "zone_code": "PNQ-PAZ-01",
+      "data_status": "synthetic",
+      "demand_kwh_day": 120.5,
+      "supply_kwh_day": 80.0,
+      "deficit_kwh_day": 40.5,
+      "ev_count": 1200,
+      "charger_count": 12,
+      "ev_to_charger_ratio": 100.0,
+      "traffic_throughput": 2400.0,
+      "traffic_metric": "synthetic vehicles per day",
+      "traffic_source": "synthetic-traffic-fixture",
+      "grid_risk": 0.25,
+      "grid_risk_metric": "synthetic feeder-risk index",
+      "grid_risk_source": "synthetic-grid-fixture",
+      "gai_components": {
+        "energy_deficit_score": 0.8,
+        "ev_to_charger_ratio_score": 0.6,
+        "traffic_throughput_score": 0.4,
+        "grid_risk_score": 0.2,
+        "weights": {
+          "energy_deficit": 0.35,
+          "ev_to_charger_ratio": 0.25,
+          "traffic_throughput": 0.25,
+          "grid_risk": 0.15
+        }
+      },
+      "gai_score": 56.0,
+      "missing_components": [],
+      "calculation_status": "complete",
+      "model_version": "synthetic-example-0.1",
+      "source_ids": ["SYNTHETIC-DEMAND", "SYNTHETIC-SUPPLY"],
+      "source_names": ["Synthetic demand", "Synthetic supply"],
+      "is_synthetic": true,
+      "qa_flags": ["synthetic_example"]
+    }
+  ]
+}
+```
+
+Synthetic incomplete result:
+
+```json
+{
+  "run_id": "synthetic-run-002",
+  "calculation_status": "incomplete",
+  "model_version": "synthetic-example-0.1",
+  "zones": [
+    {
+      "zone_code": "PNQ-PAZ-01",
+      "data_status": "synthetic",
+      "demand_kwh_day": 120.5,
+      "supply_kwh_day": 80.0,
+      "deficit_kwh_day": 40.5,
+      "ev_count": 1200,
+      "charger_count": 12,
+      "ev_to_charger_ratio": 100.0,
+      "traffic_throughput": 2400.0,
+      "traffic_metric": "synthetic vehicles per day",
+      "traffic_source": "synthetic-traffic-fixture",
+      "gai_components": {
+        "energy_deficit_score": 0.8,
+        "ev_to_charger_ratio_score": 0.6,
+        "traffic_throughput_score": 0.4,
+        "grid_risk_score": null
+      },
+      "gai_score": null,
+      "missing_components": ["grid_risk"],
+      "calculation_status": "incomplete",
+      "model_version": "synthetic-example-0.1",
+      "is_synthetic": true,
+      "qa_flags": ["synthetic_example", "grid_risk_missing"]
+    }
+  ]
+}
+```
+
+Synthetic unavailable result:
+
+```json
+{
+  "run_id": "synthetic-run-003",
+  "calculation_status": "unavailable",
+  "model_version": "synthetic-example-0.1",
+  "zones": [
+    {
+      "zone_code": "PNQ-PAZ-01",
+      "data_status": "synthetic",
+      "gai_components": {
+        "energy_deficit_score": null,
+        "ev_to_charger_ratio_score": null,
+        "traffic_throughput_score": null,
+        "grid_risk_score": null
+      },
+      "gai_score": null,
+      "missing_components": [
+        "energy_deficit",
+        "ev_to_charger_ratio",
+        "traffic_throughput",
+        "grid_risk"
+      ],
+      "calculation_status": "unavailable",
+      "model_version": "synthetic-example-0.1",
+      "is_synthetic": true,
+      "qa_flags": ["synthetic_example", "analytics_inputs_unavailable"]
+    }
+  ]
+}
+```
+
+### 8.10 Errors and unresolved integration dependencies
+
+Planned analytics routes should follow the existing FastAPI `{"detail": ...}` error format unless the API error contract changes. Existing conventions include HTTP 422 for request validation, HTTP 404 for missing station/zone resources and HTTP 503 when the health database check is unavailable. Analytics-specific error mapping is not implemented: in particular, the response for an unknown `run_id` and unavailable engine or required datasets must be agreed before these routes ship. Do not present a proposed error envelope as current behaviour.
+
+Before implementation, resolve:
+
+- **Dhruv's analytics engine interface:** final inputs, output types, status signalling and error behaviour.
+- **Tanveer's zone mapping and data availability:** stable `zone_code` to engine identifier mapping and which zone-level inputs are available.
+- **Traffic and grid-risk calibration:** definitions, units, source provenance and calibration ranges.
+- **Run persistence and retrieval:** ID generation, storage, lifecycle and retrieval behaviour for `GET /analytics/runs/{run_id}`.
+- **Synthetic-data inclusion policy:** default behaviour and meaning of `include_synthetic`.
+- **Normalization and zero-charger scoring policy:** component normalization and scoring when the EV-to-charger ratio is undefined.
+
+## 9. Change control
+
+Update this document when the team agrees on a contract change. The implementation, OpenAPI schema (`/docs`) and this document should describe the same behaviour. Station, zone, optimisation and export routes marked implemented describe the current branch. Analytics endpoints and the proposed error envelope are not live API guarantees.

@@ -26,6 +26,18 @@ data/raw/*
 *.osrm*
 *.zip
 
+# Local Valhalla extracts and generated routing data
+infra/valhalla/data/
+infra/valhalla/custom_files/
+infra/valhalla/valhalla_tiles/
+infra/valhalla/valhalla_tiles.tar
+infra/valhalla/admins.sqlite
+infra/valhalla/timezones.sqlite
+infra/valhalla/elevation_data/
+infra/valhalla/default_speeds.json
+infra/valhalla/valhalla.json
+infra/valhalla/file_hashes.txt
+
 # OS & Editor junk
 .DS_Store
 Thumbs.db
