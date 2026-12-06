@@ -3,6 +3,7 @@
 import io
 import json
 from unittest.mock import patch
+from urllib.error import URLError
 
 import pytest
 
@@ -67,25 +68,35 @@ def test_build_coverage_matrix_uses_valhalla_when_available() -> None:
 
 def test_build_coverage_matrix_falls_back_when_valhalla_offline() -> None:
     zones, centroids, candidates = _sample_inputs()
-    matrix, method = build_coverage_matrix_with_routing(
-        zones=zones,
-        zone_centroids=centroids,
-        candidates=candidates,
-        max_travel_minutes=15.0,
-        valhalla_url="http://127.0.0.1:59999",
-        allow_haversine_fallback=True,
-    )
+    with patch(
+        "services.analytics.routing.valhalla.fetch_valhalla_time_distance_matrix",
+        side_effect=URLError("Valhalla unavailable"),
+    ):
+        matrix, method = build_coverage_matrix_with_routing(
+            zones=zones,
+            zone_centroids=centroids,
+            candidates=candidates,
+            max_travel_minutes=15.0,
+            valhalla_url="http://valhalla.test",
+            allow_haversine_fallback=True,
+        )
     assert method == "haversine_circuity_estimate"
     assert matrix == [[1]]
 
 
 def test_build_coverage_matrix_raises_when_fallback_disabled() -> None:
     zones, centroids, candidates = _sample_inputs()
-    with pytest.raises(OSError):
+    with (
+        patch(
+            "services.analytics.routing.valhalla.fetch_valhalla_time_distance_matrix",
+            side_effect=URLError("Valhalla unavailable"),
+        ),
+        pytest.raises(URLError),
+    ):
         build_coverage_matrix_with_routing(
             zones=zones,
             zone_centroids=centroids,
             candidates=candidates,
-            valhalla_url="http://127.0.0.1:59999",
+            valhalla_url="http://valhalla.test",
             allow_haversine_fallback=False,
         )
