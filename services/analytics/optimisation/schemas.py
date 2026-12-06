@@ -14,7 +14,7 @@ class CandidateSite(BaseModel):
     candidate_name: str = Field(
         ..., min_length=2, description="Human-readable location name"
     )
-    zone_id: str = Field(..., description="Pilot analysis zone ID, e.g., ZONE_01")
+    zone_id: str = Field(..., description="Pilot analysis zone ID, e.g., PNQ-PAZ-01")
     site_type: Literal[
         "toll_plaza",
         "bus_depot",

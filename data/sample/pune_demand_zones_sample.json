@@ -1,74 +1,74 @@
 {
-  "dataset_version": "0.1.0-demo",
+  "dataset_version": "0.2.0-canonical-paz",
   "pilot_geography": "Pune District, Maharashtra",
   "crs": "EPSG:4326",
   "zones": [
     {
-      "zone_id": "ZONE_01",
-      "zone_name": "Swargate Central Urban Core",
-      "priority_weight": 92.0,
-      "latitude": 18.5018,
-      "longitude": 73.8636
-    },
-    {
-      "zone_id": "ZONE_02",
-      "zone_name": "Nigdi PCMC North Corridor",
-      "priority_weight": 84.0,
-      "latitude": 18.6515,
-      "longitude": 73.7706
-    },
-    {
-      "zone_id": "ZONE_03",
-      "zone_name": "Hinjawadi IT Park Cluster",
+      "zone_id": "PNQ-PAZ-01",
+      "zone_name": "Hinjewadi IT Corridor",
       "priority_weight": 96.0,
       "latitude": 18.5913,
       "longitude": 73.7389
     },
     {
-      "zone_id": "ZONE_04",
-      "zone_name": "Baramati MIDC Industrial Belt",
-      "priority_weight": 72.0,
-      "latitude": 18.1514,
-      "longitude": 74.5777
+      "zone_id": "PNQ-PAZ-02",
+      "zone_name": "Wakad - Baner - Balewadi",
+      "priority_weight": 89.0,
+      "latitude": 18.575,
+      "longitude": 73.785
     },
     {
-      "zone_id": "ZONE_05",
-      "zone_name": "Chakan Automobile MIDC",
-      "priority_weight": 86.0,
-      "latitude": 18.7582,
-      "longitude": 73.8543
+      "zone_id": "PNQ-PAZ-03",
+      "zone_name": "Pimpri - Chinchwad Industrial Belt",
+      "priority_weight": 84.0,
+      "latitude": 18.6515,
+      "longitude": 73.7706
     },
     {
-      "zone_id": "ZONE_06",
-      "zone_name": "Kharadi Eastern IT Corridor",
+      "zone_id": "PNQ-PAZ-04",
+      "zone_name": "Shivajinagar - Deccan Central",
+      "priority_weight": 88.0,
+      "latitude": 18.525,
+      "longitude": 73.845
+    },
+    {
+      "zone_id": "PNQ-PAZ-05",
+      "zone_name": "Kothrud - Karve Nagar",
+      "priority_weight": 82.0,
+      "latitude": 18.505,
+      "longitude": 73.8125
+    },
+    {
+      "zone_id": "PNQ-PAZ-06",
+      "zone_name": "Koregaon Park - Kalyani Nagar - Viman Nagar",
+      "priority_weight": 87.0,
+      "latitude": 18.5525,
+      "longitude": 73.9075
+    },
+    {
+      "zone_id": "PNQ-PAZ-07",
+      "zone_name": "Hadapsar - Magarpatta - Kharadi",
       "priority_weight": 90.0,
       "latitude": 18.5515,
       "longitude": 73.9477
     },
     {
-      "zone_id": "ZONE_07",
-      "zone_name": "Ranjangaon Industrial Zone",
-      "priority_weight": 75.0,
-      "latitude": 18.7541,
-      "longitude": 74.2465
+      "zone_id": "PNQ-PAZ-08",
+      "zone_name": "Swargate - Katraj South Corridor",
+      "priority_weight": 92.0,
+      "latitude": 18.5018,
+      "longitude": 73.8636
     },
     {
-      "zone_id": "ZONE_08",
-      "zone_name": "Urse Mumbai-Pune Expressway Gate",
-      "priority_weight": 81.0,
-      "latitude": 18.7295,
-      "longitude": 73.6584
+      "zone_id": "PNQ-PAZ-09",
+      "zone_name": "Chakan - Talegaon Highway Belt",
+      "priority_weight": 83.5,
+      "latitude": 18.7582,
+      "longitude": 73.8543
     },
     {
-      "zone_id": "ZONE_09",
-      "zone_name": "Saswad Purandar Transit Zone",
-      "priority_weight": 68.0,
-      "latitude": 18.3472,
-      "longitude": 74.0315
-    },
-    {
-      "zone_id": "ZONE_10",
-      "zone_name": "Lonavala Khandala Ghat Corridor",
+      "zone_id": "PNQ-PAZ-10",
+      "zone_name": "Lonavala - Mumbai-Pune Expressway Gateway",
       "priority_weight": 79.0,
       "latitude": 18.7557,
       "longitude": 73.4091

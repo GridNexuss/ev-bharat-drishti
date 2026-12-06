@@ -15,22 +15,22 @@ def test_export_pune_optimisation_artifacts_geojson_and_csv() -> None:
 
     assert geojson["type"] == "FeatureCollection"
     assert geojson["metadata"]["crs"] == "EPSG:4326"
-    assert len(geojson["features"]) == 4
+    assert len(geojson["features"]) == 3
 
     # Verify WGS84 [longitude, latitude] coordinate order (Pune lon ~73.x, lat ~18.x)
     first_coords = geojson["features"][0]["geometry"]["coordinates"]
     assert 73.0 <= first_coords[0] <= 75.2
     assert 17.5 <= first_coords[1] <= 19.5
 
-    # Verify CSV rows match selected hubs
+    # Verify CSV rows match selected hubs and canonical PNQ-PAZ zone IDs
     rows = list(csv.DictReader(io.StringIO(artifacts["csv"])))
-    assert len(rows) == 4
+    assert len(rows) == 3
     assert {row["candidate_id"] for row in rows} == {
         "CAND_001",
-        "CAND_003",
         "CAND_004",
-        "CAND_006",
+        "CAND_007",
     }
+    assert all(row["zone_id"].startswith("PNQ-PAZ-") for row in rows)
 
 
 def test_execute_pune_budget_scenarios_monotonic_coverage() -> None:
@@ -41,4 +41,4 @@ def test_execute_pune_budget_scenarios_monotonic_coverage() -> None:
     coverages = [item["coverage_percentage"] for item in scenarios]
     assert coverages == sorted(coverages)
     assert scenarios[-1]["coverage_percentage"] > scenarios[0]["coverage_percentage"]
-    assert scenarios[-1]["coverage_percentage"] == 81.41
+    assert scenarios[-1]["coverage_percentage"] == 100.0

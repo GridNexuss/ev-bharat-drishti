@@ -1,4 +1,4 @@
-"""Unit tests for the analytics service interface."""
+"""Unit tests for the analytics service façade."""
 
 import pytest
 from pydantic import ValidationError
@@ -54,12 +54,11 @@ def test_execute_pune_optimisation_dict_success() -> None:
         }
     )
     assert response["solver_status"] == "optimal"
-    assert response["total_cost_inr"] == 25_000_000.0
+    assert response["total_cost_inr"] == 20_500_000.0
     assert set(response["selected_candidate_ids"]) == {
         "CAND_001",
-        "CAND_003",
         "CAND_004",
-        "CAND_006",
+        "CAND_007",
     }
 
 

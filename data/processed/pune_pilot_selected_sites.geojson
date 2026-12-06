@@ -5,16 +5,18 @@
     "crs": "EPSG:4326",
     "solver_status": "optimal",
     "budget_inr": 25000000.0,
-    "total_cost_inr": 25000000.0,
-    "remaining_budget_inr": 0.0,
-    "coverage_percentage": 42.53,
+    "total_cost_inr": 20500000.0,
+    "remaining_budget_inr": 4500000.0,
+    "coverage_percentage": 61.46,
     "covered_zone_ids": [
-      "ZONE_01",
-      "ZONE_03",
-      "ZONE_04",
-      "ZONE_06"
+      "PNQ-PAZ-01",
+      "PNQ-PAZ-04",
+      "PNQ-PAZ-05",
+      "PNQ-PAZ-06",
+      "PNQ-PAZ-07",
+      "PNQ-PAZ-08"
     ],
-    "routing_method": "haversine_urban_speed_estimate",
+    "routing_method": "haversine_circuity_estimate",
     "max_travel_minutes": 15.0,
     "data_provenance_note": "Candidate costs and sites are synthetic demo assumptions; travel time uses Haversine urban-speed estimate unless Valhalla is active."
   },
@@ -25,40 +27,14 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          73.8636,
-          18.5018
-        ]
-      },
-      "properties": {
-        "candidate_id": "CAND_001",
-        "candidate_name": "Swargate Multimodal Transit Hub",
-        "zone_id": "ZONE_01",
-        "site_type": "bus_depot",
-        "latitude": 18.5018,
-        "longitude": 73.8636,
-        "capex_inr": 6500000.0,
-        "capacity_kw": 240.0,
-        "charger_count": 4,
-        "data_status": "synthetic_demo",
-        "cost_basis": "assumption_pm_edrive_fast_hub_benchmark",
-        "grid_feasibility": "unknown",
-        "is_selected": true
-      }
-    },
-    {
-      "type": "Feature",
-      "id": "CAND_003",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
           73.7389,
           18.5913
         ]
       },
       "properties": {
-        "candidate_id": "CAND_003",
+        "candidate_id": "CAND_001",
         "candidate_name": "Hinjawadi Phase 1 Park-and-Ride Plaza",
-        "zone_id": "ZONE_03",
+        "zone_id": "PNQ-PAZ-01",
         "site_type": "it_park",
         "latitude": 18.5913,
         "longitude": 73.7389,
@@ -77,29 +53,29 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          74.5777,
-          18.1514
+          73.845,
+          18.525
         ]
       },
       "properties": {
         "candidate_id": "CAND_004",
-        "candidate_name": "Baramati MIDC Highway Fuel Outlet",
-        "zone_id": "ZONE_04",
-        "site_type": "fuel_outlet",
-        "latitude": 18.1514,
-        "longitude": 74.5777,
-        "capex_inr": 4500000.0,
-        "capacity_kw": 120.0,
-        "charger_count": 2,
+        "candidate_name": "Shivajinagar PMPML Central Hub",
+        "zone_id": "PNQ-PAZ-04",
+        "site_type": "bus_depot",
+        "latitude": 18.525,
+        "longitude": 73.845,
+        "capex_inr": 6500000.0,
+        "capacity_kw": 240.0,
+        "charger_count": 4,
         "data_status": "synthetic_demo",
-        "cost_basis": "assumption_omc_corridor_charger_estimate",
+        "cost_basis": "assumption_pm_edrive_fast_hub_benchmark",
         "grid_feasibility": "unknown",
         "is_selected": true
       }
     },
     {
       "type": "Feature",
-      "id": "CAND_006",
+      "id": "CAND_007",
       "geometry": {
         "type": "Point",
         "coordinates": [
@@ -108,9 +84,9 @@
         ]
       },
       "properties": {
-        "candidate_id": "CAND_006",
+        "candidate_id": "CAND_007",
         "candidate_name": "Kharadi EON IT Corridor Commercial Hub",
-        "zone_id": "ZONE_06",
+        "zone_id": "PNQ-PAZ-07",
         "site_type": "mall_commercial",
         "latitude": 18.5515,
         "longitude": 73.9477,
