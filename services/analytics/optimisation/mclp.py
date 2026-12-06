@@ -77,6 +77,7 @@ def solve_mclp(
         integrality=integrality,
         bounds=bounds,
         constraints=constraints,
+        options={"threads": 1},
     )
 
     if not res.success or res.x is None:

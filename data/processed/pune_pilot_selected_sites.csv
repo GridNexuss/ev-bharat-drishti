@@ -1,0 +1,4 @@
+candidate_id,candidate_name,zone_id,site_type,latitude,longitude,capex_inr,capacity_kw,charger_count,data_status,cost_basis,grid_feasibility,routing_method,run_budget_inr,run_coverage_percentage
+CAND_001,Hinjawadi Phase 1 Park-and-Ride Plaza,PNQ-PAZ-01,it_park,18.5913,73.7389,7500000.0,300.0,5,synthetic_demo,assumption_pm_edrive_fast_hub_benchmark,unknown,haversine_circuity_estimate,25000000.0,61.46
+CAND_004,Shivajinagar PMPML Central Hub,PNQ-PAZ-04,bus_depot,18.525,73.845,6500000.0,240.0,4,synthetic_demo,assumption_pm_edrive_fast_hub_benchmark,unknown,haversine_circuity_estimate,25000000.0,61.46
+CAND_007,Kharadi EON IT Corridor Commercial Hub,PNQ-PAZ-07,mall_commercial,18.5515,73.9477,6500000.0,240.0,4,synthetic_demo,assumption_pm_edrive_fast_hub_benchmark,unknown,haversine_circuity_estimate,25000000.0,61.46
