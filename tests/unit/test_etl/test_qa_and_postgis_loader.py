@@ -71,6 +71,37 @@ def test_prepare_station_load_rows_populates_source_qa_flags_and_raw_payload() -
     assert raw_payload["custom_extra"] == "abc"
 
 
+def test_station_accessibility_and_sample_status_are_persisted_in_nested_geojson() -> None:
+    record = {
+        "source_name": "OpenStreetMap Overpass",
+        "source_record_id": "OSM-NODE-123",
+        "station_name": "Example Charger",
+        "latitude": 18.5204,
+        "longitude": 73.8567,
+        "qa_status": "passed",
+        "access_classification": "OPEN",
+        "station_accessibility": "customers",
+        "data_status": "unverified_sample_seed",
+        "raw_payload": {
+            "type": "Feature",
+            "properties": {
+                "station_code": "OSM-NODE-123",
+                "raw_tags": {"access": "customers"},
+            },
+            "geometry": {"type": "Point", "coordinates": [73.8567, 18.5204]},
+        },
+    }
+
+    ready, skipped = prepare_station_load_rows([record])
+
+    assert skipped == []
+    payload = json.loads(ready[0]["raw_payload"])
+    properties = payload["properties"]
+    assert properties["raw_tags"]["access"] == "customers"
+    assert properties["station_accessibility"] == "customers"
+    assert properties["data_status"] == "unverified_sample_seed"
+
+
 def test_prepare_station_load_rows_does_not_default_missing_qa_status_to_passed() -> None:
     records = [
         {

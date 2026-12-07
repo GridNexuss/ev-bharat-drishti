@@ -32,6 +32,26 @@ def evaluate_station_qa(record: dict[str, Any]) -> dict[str, Any]:
         adapted["reported_status"] = adapted.get("status")
     if "access_classification" not in adapted and "access_type" in adapted:
         adapted["access_classification"] = adapted.get("access_type")
+    if "station_accessibility" not in adapted:
+        raw_payload = adapted.get("raw_payload")
+        if isinstance(raw_payload, dict) and raw_payload.get("type") == "Feature":
+            properties = raw_payload.get("properties") or {}
+            raw_tags = properties.get("raw_tags") or {}
+            adapted["station_accessibility"] = (
+                properties.get("station_accessibility")
+                or properties.get("access_raw")
+                or raw_tags.get("access")
+            )
+    if "data_status" not in adapted:
+        raw_payload = adapted.get("raw_payload")
+        if isinstance(raw_payload, dict):
+            properties = raw_payload.get("properties") or {}
+            adapted["data_status"] = properties.get("data_status") or raw_payload.get(
+                "data_status"
+            )
+    adapted["station_accessibility"] = (
+        adapted.get("station_accessibility") or "unknown"
+    )
 
     raw_connectors = adapted.get("connectors")
     if isinstance(raw_connectors, list):
@@ -103,6 +123,8 @@ def evaluate_station_qa(record: dict[str, Any]) -> dict[str, Any]:
         **validated,
         "total_power_kw": power_val,
         "effective_date": record.get("effective_date"),
+        "station_accessibility": validated.get("station_accessibility") or "unknown",
+        "data_status": validated.get("data_status"),
         "raw_payload": record.get("raw_payload"),
         "is_synthetic": is_synthetic,
         "qa_status": qa_status,
