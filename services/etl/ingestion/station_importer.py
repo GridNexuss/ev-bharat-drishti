@@ -198,11 +198,14 @@ def ingest_stations_geojson(
                 ),
                 "access_type": str(
                     _normalize_access_classification(
-                        props.get("access_classification")
-                        or props.get("access_type")
-                        or props.get("access_raw")
+                        props.get("access_classification") or "OPEN"
                     )
                 ),
+                "station_accessibility": str(
+                    props.get("access_raw")
+                    or props.get("access_type")
+                    or "unknown"
+                ).strip(),
                 "connectors": _parse_connectors(props.get("connectors")),
                 "total_power_kw": _to_float_or_none(
                     props.get("total_power_kw")
