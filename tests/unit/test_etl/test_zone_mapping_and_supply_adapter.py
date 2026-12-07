@@ -64,11 +64,20 @@ def test_supply_eligibility_separates_licensing_from_physical_access_and_exclude
     }
     assert is_eligible_public_supply_station(base) is True
     assert is_eligible_public_supply_station({**base, "station_accessibility": "private"}) is False
-    assert is_eligible_public_supply_station({**base, "station_accessibility": "customers"}) is False
+    assert (
+        is_eligible_public_supply_station({**base, "station_accessibility": "customers"})
+        is False
+    )
     assert is_eligible_public_supply_station({**base, "station_accessibility": "unknown"}) is False
-    assert is_eligible_public_supply_station({**base, "reported_status": "under_construction"}) is False
+    assert (
+        is_eligible_public_supply_station({**base, "reported_status": "under_construction"})
+        is False
+    )
     assert is_eligible_public_supply_station({**base, "qa_status": "rejected"}) is False
-    assert is_eligible_public_supply_station({**base, "access_classification": "RESTRICTED"}) is False
+    assert (
+        is_eligible_public_supply_station({**base, "access_classification": "RESTRICTED"})
+        is False
+    )
     assert (
         is_eligible_public_supply_station(
             {**base, "raw_payload": {"data_status": "unverified_sample_seed"}}
