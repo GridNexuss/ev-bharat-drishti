@@ -8,6 +8,40 @@ auditable charger registry, assess spatial coverage, and support evidence-based
 site selection. The project is an MVP and research prototype; planned analyses
 must not be mistaken for verified policy or investment recommendations.
 
+## Supported local development environments
+
+The backend requires **Python 3.13** (`>=3.13,<3.14`); Python 3.14 is not
+officially supported. Local development is supported from Windows PowerShell
+with Docker Desktop, or from Linux/WSL2 with Docker Engine and the Docker Compose
+v2 plugin. For WSL2, either enable Docker Desktop integration for the chosen
+distribution or configure a Linux Docker Engine that `docker compose` can reach.
+
+From the repository root, create a local environment and install development
+dependencies:
+
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+python -m pip install -e ".[dev]"
+```
+
+```bash
+python3.13 -m venv .venv
+source .venv/bin/activate
+if [ ! -f .env ]; then cp .env.example .env; fi
+python -m pip install -e ".[dev]"
+```
+
+Review `.env` locally before starting services; do not overwrite an existing
+file or commit credentials. Start PostGIS, run migrations, and launch the API
+using the [backend setup guide](docs/development-guide.md). Database-backed
+endpoints return HTTP 503 when PostGIS/database connectivity is unavailable.
+Valhalla is optional; the optimisation pipeline supports a Haversine estimate
+when road routing is unavailable. Follow the setup guide's routing-test
+instructions, which depend on whether [PR #38](https://github.com/GridNexuss/ev-bharat-drishti/pull/38)
+has merged.
+
 ## Project objectives
 
 The proposed product aims to:

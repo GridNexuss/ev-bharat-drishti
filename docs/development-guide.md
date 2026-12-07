@@ -1,14 +1,38 @@
 # Backend Setup and Development Guide
 
-This guide covers the implemented backend MVP on Windows using PowerShell. Run
-commands from the repository root unless noted otherwise.
+This guide covers the implemented backend MVP on Windows PowerShell and
+Linux/WSL2. Run commands from the repository root unless noted otherwise.
 
 ## Prerequisites
 
 - Git
-- Python 3.13 (`pyproject.toml` requires `>=3.13,<3.14`)
-- Docker Desktop with Docker Compose v2
-- PowerShell (Windows PowerShell 5.1 or later)
+- **Python 3.13**. `pyproject.toml` requires `>=3.13,<3.14`; Python 3.14 is
+  not officially supported.
+- Docker with Docker Compose v2.
+- Windows PowerShell 5.1 or later on Windows; a POSIX-compatible shell such as
+  Bash on Linux/WSL2.
+
+On Windows, install Docker Desktop and confirm its Linux container engine is
+running. In WSL2, either enable Docker Desktop's integration for the Linux
+distribution you use, or install/configure Docker Engine and the Compose v2
+plugin inside that Linux environment. The `docker` CLI must reach a healthy
+engine from the same shell where you run the commands below. On native Linux,
+configure Docker Engine and Compose v2 and ensure your user can access the
+daemon.
+
+Verify Python and Docker before proceeding:
+
+```powershell
+py -3.13 --version
+docker version
+docker compose version
+```
+
+```bash
+python3.13 --version
+docker version
+docker compose version
+```
 
 Node.js is not needed for the current backend. `apps/web` has no frontend
 dependencies, scripts, or runnable UI yet.
@@ -18,10 +42,17 @@ dependencies, scripts, or runnable UI yet.
 ```powershell
 git clone https://github.com/GridNexuss/ev-bharat-drishti.git
 Set-Location ev-bharat-drishti
-
 if (-not (Test-Path .env)) {
     Copy-Item .env.example .env
 }
+```
+
+```bash
+git clone https://github.com/GridNexuss/ev-bharat-drishti.git
+cd ev-bharat-drishti
+if [ ! -f .env ]; then
+    cp .env.example .env
+fi
 ```
 
 `.env` is local-only and must not be committed or shared. Review it locally:
@@ -29,11 +60,19 @@ set a development password and keep `POSTGRES_DB`, `POSTGRES_USER`,
 `POSTGRES_PASSWORD`, and `DATABASE_URL` consistent. Do not replace an existing
 `.env` automatically.
 
-Create and install the project environment:
+Create and activate the project environment, then install the declared
+development dependencies:
 
 ```powershell
 py -3.13 -m venv .venv
 .\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip setuptools wheel
+python -m pip install -e ".[dev]"
+```
+
+```bash
+python3.13 -m venv .venv
+source .venv/bin/activate
 python -m pip install --upgrade pip setuptools wheel
 python -m pip install -e ".[dev]"
 ```
@@ -45,11 +84,19 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 .\.venv\Scripts\Activate.ps1
 ```
 
-Verify the interpreter and Compose configuration without printing environment
-values:
+Verify the active Python environment, dependency consistency, and both Compose
+configurations without printing environment values:
 
 ```powershell
 python --version
+python -m pip check
+docker compose --env-file .env -f infra/docker-compose.yml config --quiet
+docker compose --env-file .env -f infra/docker-compose.yml --profile routing config --quiet
+```
+
+```bash
+python --version
+python -m pip check
 docker compose --env-file .env -f infra/docker-compose.yml config --quiet
 docker compose --env-file .env -f infra/docker-compose.yml --profile routing config --quiet
 ```
@@ -67,6 +114,9 @@ docker exec evbharat-postgis pg_isready -U evbharat -d evbharat
 The Compose service uses the `postgis/postgis:16-3.7` image and preserves its
 database in the named `postgres_data` volume. Adjust the readiness command's
 user and database if you changed the example values in `.env`.
+PostGIS is required for database-backed endpoints. If the database is missing
+or cannot be reached, those endpoints return HTTP 503; start and verify `db`
+before relying on them.
 
 The initial Alembic migration creates the application tables and enables
 PostGIS. Run it from the repository root after the database is healthy:
@@ -96,12 +146,18 @@ Invoke-RestMethod -Uri "http://localhost:8002/status"
 $env:VALHALLA_URL = "http://localhost:8002"
 ```
 
+```bash
+docker compose --env-file .env -f infra/docker-compose.yml --profile routing up -d valhalla
+curl --fail http://localhost:8002/status
+export VALHALLA_URL=http://localhost:8002
+```
+
 `VALHALLA_URL` is read from the process environment when the routing module is
 imported; a `.env` entry alone does not set it. If Valhalla is not running, leave
 the variable unset (clear an inherited value with
-`Remove-Item Env:VALHALLA_URL -ErrorAction SilentlyContinue`) and the routing
-integration can use its Haversine fallback. That fallback is an estimate, not
-road-network routing.
+`Remove-Item Env:VALHALLA_URL -ErrorAction SilentlyContinue` in PowerShell or
+`unset VALHALLA_URL` in Bash) and the routing integration can use its Haversine
+fallback. That fallback is an estimate, not road-network routing.
 
 ## Start the API
 
@@ -275,16 +331,27 @@ Apply the same database-target and source foreign-key checks before calling
 ## Regression tests and routing isolation
 
 Ordinary regression testing must keep the opt-in PostGIS write test disabled.
-The following process-local wrapper explicitly removes
-`RUN_POSTGIS_DETAIL_VERIFICATION`, temporarily isolates routing for
-deterministic fixture expectations, runs pytest, and restores both environment
-variables:
+Check the state of [PR #38](https://github.com/GridNexuss/ev-bharat-drishti/pull/38)
+before running pytest:
+
+- **If PR #38 has merged:** its tests isolate routing dependencies, so run the
+  suite without changing `VALHALLA_URL`.
+- **If PR #38 has not merged:** some fixture expectations depend on
+  Haversine-based results. Temporarily point `VALHALLA_URL` at an unavailable
+  loopback port for this test process only.
+
+On Windows PowerShell, this wrapper removes the opt-in PostGIS flag and restores
+the prior process environment afterward. Set `$isolateRouting` to `$false`
+after PR #38 has merged:
 
 ```powershell
+$isolateRouting = $true
 $previousPostgisFlag = $env:RUN_POSTGIS_DETAIL_VERIFICATION
 $previousValhallaUrl = $env:VALHALLA_URL
 Remove-Item Env:RUN_POSTGIS_DETAIL_VERIFICATION -ErrorAction SilentlyContinue
-$env:VALHALLA_URL = "http://127.0.0.1:59999"
+if ($isolateRouting) {
+    $env:VALHALLA_URL = "http://127.0.0.1:59999"
+}
 $testExitCode = 0
 try {
     .\.venv\Scripts\python.exe -m pytest -v
@@ -306,18 +373,51 @@ if ($testExitCode -ne 0) {
 }
 ```
 
-**Known limitation:** routing-dependent regression expectations currently use
-the Haversine fallback. With a live Valhalla service, actual road-network times
-can change selected sites and cause those fixed fixture assertions to differ.
-The unavailable loopback URL above is a temporary test-only workaround; it is
-restored immediately and must never be saved in `.env`. This documentation
-work does not change routing algorithms or tests.
+On Linux/WSL2, environment changes apply to the test process only. Use the
+unavailable endpoint only while PR #38 remains unmerged; after merge, omit the
+`VALHALLA_URL` assignment:
+
+```bash
+# Before PR #38 merges:
+env -u RUN_POSTGIS_DETAIL_VERIFICATION \
+  VALHALLA_URL=http://127.0.0.1:59999 \
+  .venv/bin/python -m pytest -v
+
+# After PR #38 merges:
+env -u RUN_POSTGIS_DETAIL_VERIFICATION .venv/bin/python -m pytest -v
+```
+
+Never save the test-only unavailable URL in `.env`. The pre-merge workaround
+exists because road-network times can change candidate selection in tests with
+fixed Haversine expectations; it is not needed once PR #38's deterministic
+routing mocks are merged.
 
 Run Ruff after pytest:
 
 ```powershell
 .\.venv\Scripts\python.exe -m ruff check .
 ```
+
+```bash
+.venv/bin/python -m ruff check .
+```
+
+### Known dependency warnings
+
+The MCLP solver passes `threads=1` to `scipy.optimize.milp`. SciPy currently
+warns that `threads` is not one of its recognized option names, then forwards
+the option to HiGHS, where it controls solver threading. This warning is
+diagnostic rather than a failed solve; tests and solver status should still be
+checked. No solver behavior or dependency version is changed to hide it.
+
+The test client can emit a `StarletteDeprecationWarning` because
+`starlette.testclient` currently uses `httpx`; Starlette recommends its
+`httpx2` integration instead. The warning concerns the test-client integration,
+not serving API requests. Tests continue to run with the declared `httpx`
+dependency today, but future Starlette releases may remove this compatibility.
+Revisit the test-client dependency only when supported FastAPI/Starlette
+versions and the replacement integration are confirmed; do not suppress the
+warning indiscriminately.
 
 ### Isolated PostGIS verification (separate opt-in workflow)
 
