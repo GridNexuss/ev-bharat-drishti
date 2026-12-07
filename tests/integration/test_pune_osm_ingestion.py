@@ -51,15 +51,18 @@ def test_pune_osm_ingestion_registers_source_and_reports_api_counts() -> None:
         _insert_curated_seeds(test_session)
 
         result = ingest_pune_osm_stations(database_engine, OSM_GEOJSON)
+        second_result = ingest_pune_osm_stations(database_engine, OSM_GEOJSON)
 
         assert result["load_summary"]["loaded_count"] == 38
         assert result["load_summary"]["skipped_count"] == 0
+        assert second_result["load_summary"]["loaded_count"] == 38
+        assert second_result["load_summary"]["skipped_count"] == 0
         with test_session() as db:
             assert db.get(DataSource, SOURCE_ID) is not None
             assert db.scalar(
                 text(
                     "SELECT count(*) FROM stations "
-                    "WHERE raw_payload->>'data_status' = 'curated_seed'"
+                    "WHERE raw_payload->>'data_status' = 'unverified_sample_seed'"
                 )
             ) == 3
             assert db.scalar(
@@ -101,7 +104,7 @@ def _insert_curated_seeds(
             record_id = record["source_record_id"]
             raw_payload = {
                 **record,
-                "data_status": "curated_seed",
+                "data_status": "unverified_sample_seed",
             }
             db.add(
                 Station(

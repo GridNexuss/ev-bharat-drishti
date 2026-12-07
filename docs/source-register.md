@@ -38,11 +38,11 @@
 
 ## Pune OSM Stations (PR #33)
 - **Extraction Date:** 2026-03-15
-- **Geographic Scope:** Pune administrative boundary (`data/processed/pune_osm_stations_raw.geojson`, SRID 4326)
-- **Dataset Breakdown:** 38 OSM stations (`SRC-OSM-01`: 16 `access=yes`, 4 `customers-only`, 1 `private`, 17 `unknown-access`) + 3 curated seed records = 41 total stations. Do not count all 38 OSM stations as operational public chargers.
+- **Geographic Scope:** Pune city / urban core administrative boundary (`data/processed/pune_osm_stations_raw.geojson`, SRID 4326; verified bounding box `18.457177?N?18.634795?N`, `73.734433?E?73.999057?E`; does not cover rural Pune District)
+- **Dataset Breakdown:** 38 OSM stations (`SRC-OSM-01`, source licence `OPEN` under ODbL; physical station accessibility: 16 `access=yes`, 4 `customers-only`, 1 `private`, 17 `unknown-access`) + 3 unverified sample seeds = 41 total stations. Keep source licensing (`OPEN` / ODbL) separate from physical station accessibility, and do not count all 38 OSM stations as operational public chargers.
 - **Overpass Query:** `[out:json][timeout:60]; area["name"="Pune"]["boundary"="administrative"]->.searchArea; (node["amenity"="charging_station"](area.searchArea); way["amenity"="charging_station"](area.searchArea); relation["amenity"="charging_station"](area.searchArea);); out center tags;`
 - **Ingestion:** Run `python -m scripts.ingest_pune_osm_stations` after configuring `DATABASE_URL` for the intended database and applying the Alembic schema. The command registers `SRC-OSM-01`, imports the GeoJSON through `ingest_stations_geojson()`, applies `run_station_qa_pipeline()`, and loads `qa_result["records"]` (including records needing review).
-- **Counts:** The OSM import contains 38 source records. The three curated seed records are separate and are not included in or relabelled as OSM records; an environment containing those three records should report 41 stations overall through `/api/v1/stations`.
+- **Counts:** The OSM import contains 38 source records. The three unverified sample seeds are separate and are not included in or relabelled as OSM records; an environment containing those three records should report 41 stations overall through `/api/v1/stations`.
 - **Isolated verification:** Point both variables at an empty, isolated PostGIS test database before migrating and running the focused test:
 
   ```powershell
@@ -52,4 +52,4 @@
   python -m pytest -q tests/integration/test_pune_osm_ingestion.py
   ```
 
-  The test adds three clearly tagged curated seeds, runs the idempotent OSM import, checks source registration and the 41-record API total, and removes its records.
+  The test adds three clearly tagged unverified sample seeds, runs the idempotent OSM import, checks source registration and the 41-record API total, and removes its records.
