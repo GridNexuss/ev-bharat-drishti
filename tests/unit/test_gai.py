@@ -129,12 +129,15 @@ def test_all_missing_values_remain_missing():
 
 @pytest.mark.parametrize(
     "invalid_value",
-    [-1, float("nan"), float("inf"), True, "100"],
+    [float("nan"), float("inf"), True, "100"],
 )
 def test_normalization_rejects_invalid_values(invalid_value):
     with pytest.raises(ValueError):
-        normalize_values([10, invalid_value, 20])
+        normalize_values([invalid_value])
 
+
+def test_normalization_accepts_negative_values():
+    assert normalize_values([-10, 0, 10]) == [0.0, 0.5, 1.0]
 
 def make_gai_zone(zone_id, demand, supply, evs, chargers, traffic, grid):
     return {

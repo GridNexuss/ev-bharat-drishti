@@ -13,12 +13,10 @@ def normalize_values(
     values: Sequence[float | None],
 ) -> list[float | None]:
     """
-    Min-max normalise comparable zone values to the range [0, 1].
+    Min-max normalise comparable values to [0, 1].
 
-    Missing values remain None and are excluded from min/max calculation.
-
-    Equal values receive the configured neutral score of 0.5.
-    No missing values are imputed.
+    Missing values remain None. Finite negative values are accepted.
+    Equal available values receive the neutral score of 0.5.
     """
     if isinstance(values, (str, bytes)) or not isinstance(values, Sequence):
         raise ValueError("values must be a sequence of numbers or None.")
@@ -31,10 +29,9 @@ def normalize_values(
             isinstance(value, bool)
             or not isinstance(value, (int, float))
             or not math.isfinite(value)
-            or value < 0
         ):
             raise ValueError(
-                f"Normalisation values must be finite and non-negative: {value}"
+                f"Normalisation values must be finite numbers: {value}"
             )
 
     available_values = [
