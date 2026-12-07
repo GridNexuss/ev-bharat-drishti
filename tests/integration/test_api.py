@@ -174,7 +174,7 @@ def test_unexpected_runtime_error_returns_generic_500(
     non_raising_client, monkeypatch
 ):
     monkeypatch.setattr(
-        "app.api.v1.endpoints.optimisation.execute_pune_optimisation",
+        "app.api.v1.endpoints.optimisation.execute_pune_optimisation_with_routing",
         _raise_unexpected_runtime_error,
     )
 
@@ -192,7 +192,7 @@ def test_unexpected_500_has_cors_headers_for_allowed_origin(
     non_raising_client, monkeypatch
 ):
     monkeypatch.setattr(
-        "app.api.v1.endpoints.optimisation.execute_pune_optimisation",
+        "app.api.v1.endpoints.optimisation.execute_pune_optimisation_with_routing",
         _raise_unexpected_runtime_error,
     )
 
@@ -211,7 +211,7 @@ def test_unexpected_500_has_no_cors_header_for_untrusted_origin(
     non_raising_client, monkeypatch
 ):
     monkeypatch.setattr(
-        "app.api.v1.endpoints.optimisation.execute_pune_optimisation",
+        "app.api.v1.endpoints.optimisation.execute_pune_optimisation_with_routing",
         _raise_unexpected_runtime_error,
     )
 
@@ -229,7 +229,7 @@ def test_unexpected_500_without_origin_has_no_cors_headers(
     non_raising_client, monkeypatch
 ):
     monkeypatch.setattr(
-        "app.api.v1.endpoints.optimisation.execute_pune_optimisation",
+        "app.api.v1.endpoints.optimisation.execute_pune_optimisation_with_routing",
         _raise_unexpected_runtime_error,
     )
 
