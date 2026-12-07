@@ -193,6 +193,11 @@ Invoke-RestMethod -Uri "http://127.0.0.1:8000/"
 Invoke-RestMethod -Uri "http://127.0.0.1:8000/health"
 ```
 
+```bash
+curl --fail --show-error http://127.0.0.1:8000/
+curl --fail --show-error http://127.0.0.1:8000/health
+```
+
 `/health` runs `SELECT 1`; it returns HTTP 503 when the configured database is
 unavailable. The CORS defaults permit `http://localhost:5173` and
 `http://127.0.0.1:5173`; configure `CORS_ALLOWED_ORIGINS` as a JSON string
@@ -330,38 +335,19 @@ Apply the same database-target and source foreign-key checks before calling
 
 ## Regression tests and routing isolation
 
-Ordinary regression testing must keep the opt-in PostGIS write test disabled.
-Check the state of [PR #38](https://github.com/GridNexuss/ev-bharat-drishti/pull/38)
-before running pytest:
-
-- **If PR #38 has merged:** its tests isolate routing dependencies, so run the
-  suite without changing `VALHALLA_URL`.
-- **If PR #38 has not merged:** some fixture expectations depend on
-  Haversine-based results. Temporarily point `VALHALLA_URL` at an unavailable
-  loopback port for this test process only.
-
-On Windows PowerShell, this wrapper removes the opt-in PostGIS flag and restores
-the prior process environment afterward. Set `$isolateRouting` to `$false`
-after PR #38 has merged:
+Ordinary regression testing uses deterministic routing isolation and does not
+require a running Valhalla service or changes to `VALHALLA_URL`. Keep the
+opt-in PostGIS write test disabled. On Windows PowerShell, this wrapper removes
+that flag for the test process and restores its previous value afterward:
 
 ```powershell
-$isolateRouting = $true
 $previousPostgisFlag = $env:RUN_POSTGIS_DETAIL_VERIFICATION
-$previousValhallaUrl = $env:VALHALLA_URL
 Remove-Item Env:RUN_POSTGIS_DETAIL_VERIFICATION -ErrorAction SilentlyContinue
-if ($isolateRouting) {
-    $env:VALHALLA_URL = "http://127.0.0.1:59999"
-}
 $testExitCode = 0
 try {
     .\.venv\Scripts\python.exe -m pytest -v
     $testExitCode = $LASTEXITCODE
 } finally {
-    if ($null -eq $previousValhallaUrl) {
-        Remove-Item Env:VALHALLA_URL -ErrorAction SilentlyContinue
-    } else {
-        $env:VALHALLA_URL = $previousValhallaUrl
-    }
     if ($null -eq $previousPostgisFlag) {
         Remove-Item Env:RUN_POSTGIS_DETAIL_VERIFICATION -ErrorAction SilentlyContinue
     } else {
@@ -373,24 +359,12 @@ if ($testExitCode -ne 0) {
 }
 ```
 
-On Linux/WSL2, environment changes apply to the test process only. Use the
-unavailable endpoint only while PR #38 remains unmerged; after merge, omit the
-`VALHALLA_URL` assignment:
+On Linux/WSL2, remove the opt-in flag for the test process. Routing isolation is
+provided by the test suite:
 
 ```bash
-# Before PR #38 merges:
-env -u RUN_POSTGIS_DETAIL_VERIFICATION \
-  VALHALLA_URL=http://127.0.0.1:59999 \
-  .venv/bin/python -m pytest -v
-
-# After PR #38 merges:
 env -u RUN_POSTGIS_DETAIL_VERIFICATION .venv/bin/python -m pytest -v
 ```
-
-Never save the test-only unavailable URL in `.env`. The pre-merge workaround
-exists because road-network times can change candidate selection in tests with
-fixed Haversine expectations; it is not needed once PR #38's deterministic
-routing mocks are merged.
 
 Run Ruff after pytest:
 
