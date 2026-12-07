@@ -1,336 +1,446 @@
-# EV-Bharat Drishti Backend Development Guide
+# Backend Setup and Development Guide
 
-This guide describes how to set up and run the backend on Windows using PowerShell.
+This guide covers the implemented backend MVP on Windows using PowerShell. Run
+commands from the repository root unless noted otherwise.
 
-## 1. Prerequisites
-
-Install the following before starting:
+## Prerequisites
 
 - Git
-- Python 3.13
-- Docker Desktop with Docker Compose
-- PowerShell 7 or Windows PowerShell
-- PostgreSQL client tools (optional, for direct SQL checks)
+- Python 3.13 (`pyproject.toml` requires `>=3.13,<3.14`)
+- Docker Desktop with Docker Compose v2
+- PowerShell (Windows PowerShell 5.1 or later)
 
-Confirm the key tools:
+Node.js is not needed for the current backend. `apps/web` has no frontend
+dependencies, scripts, or runnable UI yet.
 
-```powershell
-git --version
-py -3.13 --version
-docker --version
-```
-
-PowerShell will be run from the repository root unless a command says otherwise.
-
-## 2. Clone the repository
-
-Clone the GridNexus repository and enter it:
+## Clone and configure
 
 ```powershell
 git clone https://github.com/GridNexuss/ev-bharat-drishti.git
 Set-Location ev-bharat-drishti
-```
 
-If you already cloned the repository, switch to its local directory:
-
-```powershell
-Set-Location C:\path\to\ev-bharat-drishti
-```
-
-Verify that Git points to the expected repository:
-
-```powershell
-git remote -v
-git status --short --branch
-```
-
-## 3. Create the local environment file
-
-Create `.env` from the tracked example only if it does not already exist. This preserves any local configuration:
-
-```powershell
 if (-not (Test-Path .env)) {
     Copy-Item .env.example .env
-} else {
-    Write-Host ".env already exists; leaving it unchanged."
 }
 ```
 
-`.env` is local-only and is excluded by `.gitignore`. Review its values locally and change development credentials if needed. Do not commit `.env` or share its contents.
+`.env` is local-only and must not be committed or shared. Review it locally:
+set a development password and keep `POSTGRES_DB`, `POSTGRES_USER`,
+`POSTGRES_PASSWORD`, and `DATABASE_URL` consistent. Do not replace an existing
+`.env` automatically.
 
-The project loads `.env` for database configuration, including `DATABASE_URL`. The Docker Compose PostgreSQL service also reads its database settings from the root `.env` file. Keep the PostgreSQL user, password, and database name in the Compose settings consistent with the credentials and database in `DATABASE_URL`; both configurations must connect to the same database.
-
-Verify Docker Compose is available:
-
-```powershell
-docker compose --env-file .env -f infra/docker-compose.yml version
-```
-
-## 4. Create a Python 3.13 virtual environment
-
-Create the environment in the repository:
+Create and install the project environment:
 
 ```powershell
 py -3.13 -m venv .venv
-```
-
-Activate it in PowerShell:
-
-```powershell
 .\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip setuptools wheel
+python -m pip install -e ".[dev]"
 ```
 
-If PowerShell blocks activation, allow scripts for the current process and retry:
+If PowerShell blocks activation, allow scripts for this process only and retry:
 
 ```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 .\.venv\Scripts\Activate.ps1
 ```
 
-Verify the interpreter and environment:
+Verify the interpreter and Compose configuration without printing environment
+values:
 
 ```powershell
 python --version
-python -c "import sys; print(sys.executable)"
+docker compose --env-file .env -f infra/docker-compose.yml config --quiet
+docker compose --env-file .env -f infra/docker-compose.yml --profile routing config --quiet
 ```
 
-The reported Python version must be 3.13.x. Keep the virtual environment activated for dependency installation and backend commands.
+## PostgreSQL, PostGIS, and migrations
 
-## 5. Install project dependencies
-
-Upgrade the packaging tools, then install the project in editable mode with development dependencies:
-
-```powershell
-python -m pip install --upgrade pip setuptools wheel
-python -m pip install -e ".[dev]"
-```
-
-Do not install dependencies with a globally active, unrelated Python environment.
-
-## 6. Start PostgreSQL and PostGIS
-
-Start Docker Desktop, then start the database from the repository root:
+Start only the PostGIS service:
 
 ```powershell
 docker compose --env-file .env -f infra/docker-compose.yml up -d db
-```
-
-This uses the existing `postgis/postgis:16-3.7` service named `db`. It maps PostgreSQL to port `5432` and persists data in the Compose-managed `postgres_data` volume.
-
-If Docker reports that required environment values are missing, make sure `.env` exists and contains matching local database settings.
-
-## 7. Check database health
-
-Watch container status:
-
-```powershell
 docker compose --env-file .env -f infra/docker-compose.yml ps
-```
-
-The `db` service should become `healthy`.
-
-Run PostgreSQL readiness explicitly:
-
-```powershell
 docker exec evbharat-postgis pg_isready -U evbharat -d evbharat
 ```
 
-You may replace the example database name and user locally if you changed `.env`. Do not use or print credentials in shared command output.
+The Compose service uses the `postgis/postgis:16-3.7` image and preserves its
+database in the named `postgres_data` volume. Adjust the readiness command's
+user and database if you changed the example values in `.env`.
 
-Follow startup logs if the service is not ready:
-
-```powershell
-docker compose --env-file .env -f infra/docker-compose.yml logs -f db
-```
-
-Press `Ctrl+C` to stop following logs.
-
-## 8. Enable and verify PostGIS
-
-Create the extension if it is not already present:
+The initial Alembic migration creates the application tables and enables
+PostGIS. Run it from the repository root after the database is healthy:
 
 ```powershell
-docker exec evbharat-postgis psql -U evbharat -d evbharat -c "CREATE EXTENSION IF NOT EXISTS postgis;"
+python -m alembic upgrade head
+python -m alembic current
 ```
 
-Verify the installed PostGIS version:
+`upgrade head` changes the database selected by `DATABASE_URL`; verify that
+target before running it. It does not create the PostgreSQL database itself:
+Compose creates the configured database when initializing a new data volume.
+
+## Optional Valhalla routing
+
+Valhalla is an optional Compose service under the `routing` profile. The image,
+dataset provenance, graph preparation, health checks, and safe volume handling
+are documented in [infra/valhalla/README.md](../infra/valhalla/README.md).
+Do not download the PBF into the repository or remove the persistent routing
+volume when stopping the service.
+
+Once Valhalla is prepared, start it independently:
 
 ```powershell
-docker exec evbharat-postgis psql -U evbharat -d evbharat -c "SELECT PostGIS_Full_Version();"
+docker compose --env-file .env -f infra/docker-compose.yml --profile routing up -d valhalla
+Invoke-RestMethod -Uri "http://localhost:8002/status"
+$env:VALHALLA_URL = "http://localhost:8002"
 ```
 
-You can also list available extension details:
+`VALHALLA_URL` is read from the process environment when the routing module is
+imported; a `.env` entry alone does not set it. If Valhalla is not running, leave
+the variable unset (clear an inherited value with
+`Remove-Item Env:VALHALLA_URL -ErrorAction SilentlyContinue`) and the routing
+integration can use its Haversine fallback. That fallback is an estimate, not
+road-network routing.
 
-```powershell
-docker exec evbharat-postgis psql -U evbharat -d evbharat -c "SELECT extname, extversion FROM pg_extension WHERE extname = 'postgis';"
-```
+## Start the API
 
-The final command should show `postgis` and an installed version.
-
-## 9. Start the FastAPI server
-
-With the virtual environment activated and PostgreSQL running, start the API from the repository root:
+Start the server from the repository root with the virtual environment active:
 
 ```powershell
 python -m uvicorn app.main:app --app-dir services/api --reload --reload-dir services/api
 ```
 
-The server normally listens on `http://127.0.0.1:8000`.
+The local API listens on `http://127.0.0.1:8000`. Keep the terminal open and
+stop the server with `Ctrl+C`.
 
-Keep this terminal open. Stop the server with `Ctrl+C`.
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/` | Service name, version, and docs path |
+| `GET` | `/health` | Database-backed health check |
+| `GET` | `/docs` | Swagger UI |
+| `GET` | `/openapi.json` | Registered routes and schemas |
+| `GET` | `/api/v1/stations` | Paginated station GeoJSON |
+| `GET` | `/api/v1/zones` | Paginated zone GeoJSON |
+| `POST` | `/api/v1/optimisation/run` | Run the Pune pilot optimisation |
+| `POST` | `/api/v1/exports/optimisation/geojson` | Download optimisation results as GeoJSON |
+| `POST` | `/api/v1/exports/optimisation/csv` | Download optimisation results as CSV |
 
-## 10. Available API endpoints
+Station and zone detail routes are also registered. See
+[api-contract.md](api-contract.md) for filters, payloads, and response schemas.
+Analytics routes remain planned and are not registered.
 
-With the server running, open these URLs:
-
-| URL | Purpose |
-|---|---|
-| `http://127.0.0.1:8000/` | Service name and API version |
-| `http://127.0.0.1:8000/health` | Database-backed health check |
-| `http://127.0.0.1:8000/docs` | Swagger UI and interactive API documentation |
-
-You can verify the endpoints with PowerShell:
+Check the service and database:
 
 ```powershell
 Invoke-RestMethod -Uri "http://127.0.0.1:8000/"
 Invoke-RestMethod -Uri "http://127.0.0.1:8000/health"
 ```
 
-The `/health` endpoint performs `SELECT 1` against the configured database. It returns HTTP 503 if the database is unavailable.
+`/health` runs `SELECT 1`; it returns HTTP 503 when the configured database is
+unavailable. The CORS defaults permit `http://localhost:5173` and
+`http://127.0.0.1:5173`; configure `CORS_ALLOWED_ORIGINS` as a JSON string
+array if the local browser origin differs. Wildcard origins are rejected.
 
-## 11. Run backend integration tests
+## Data status and ingestion
 
-Run the integration test module with the virtual environment activated:
+The tracked pilot inputs are for development and demonstration only:
 
-```powershell
-python -m pytest tests/integration/test_api.py
+- `data/sample/pune_pilot_zones.geojson` labels its boundaries
+  `synthetic_pilot_boundary`.
+- `data/candidates/pune_candidate_sites_sample.json` labels sites
+  `synthetic_demo`.
+- `data/sample/pune_stations_sample.json` is a sample file, not a verified
+  current charger inventory.
+- Existing optimisation outputs are illustrative when produced from these
+  inputs. Confirm upstream provenance, access terms, freshness, and QA before
+  using any real records for planning.
+
+There is no standalone ingestion CLI or automatic source download. The
+implemented station workflow is `ingest_stations_csv` or
+`ingest_stations_geojson` → `run_station_qa_pipeline` →
+`load_stations_to_postgis`. Zone GeoJSON can be loaded with
+`load_zones_to_postgis`. These functions are in
+[station_importer.py](../services/etl/ingestion/station_importer.py),
+[qa_checks.py](../services/etl/validation/qa_checks.py), and
+[postgis_loader.py](../services/etl/loading/postgis_loader.py).
+The repository-relative
+[source catalog](../services/etl/sources/source_register.yaml) is a reference;
+it is not automatically imported into the `data_sources` table and does not
+grant permission to use a listed source.
+
+First parse and preview a locally obtained CSV. This block does not write to the
+database:
+
+```python
+from pathlib import Path
+
+from services.etl.ingestion.station_importer import ingest_stations_csv
+from services.etl.validation.qa_checks import run_station_qa_pipeline
+
+source_id = "your-source-id"  # Keep within the data_sources.source_id limit.
+source_name = "Your documented source"
+source_url = "https://example.invalid/replace-with-source"
+
+records = ingest_stations_csv(
+    Path("data/raw/your-source.csv"),
+    source_name=source_name,
+    source_url=source_url,
+    source_id=source_id,
+)
+if any(record.get("source_id") not in (None, source_id) for record in records):
+    raise ValueError("The CSV contains a different source_id; review it before QA.")
+qa_result = run_station_qa_pipeline(records)
+print(qa_result["summary"])
+print(qa_result["duplicate_candidates"])
+for record in qa_result["records"]:
+    print(record["source_record_id"], record["qa_status"], record["qa_flags"])
 ```
 
-To run the complete configured test suite:
+Review the summary, each record's flags, and duplicate candidates before
+proceeding. Duplicate detection reports candidates; it does not remove or merge
+them automatically. QA-passed records are not thereby proven current or
+authorized.
 
-```powershell
-python -m pytest
+Before any database write, verify the intended database without exposing the
+connection string:
+
+```python
+from sqlalchemy import text
+
+from app.database.session import engine
+
+expected_database = "evbharat"  # Set this to the database you intend to write.
+with engine.connect() as connection:
+    actual_database = connection.scalar(text("SELECT current_database()"))
+if actual_database != expected_database:
+    raise RuntimeError(f"Refusing unexpected database: {actual_database}")
+print(f"Verified target: {engine.url.host}:{engine.url.port}/{actual_database}")
 ```
 
-The integration tests use FastAPI's test client and replace the database dependency with an isolated stub, so they do not require a live database query.
+`stations.source_id` and `zones.source_id` are nullable foreign keys to
+`data_sources.source_id`. The loaders do not register sources. If a non-null
+`source_id` is present in an input record, a matching `DataSource` row must
+already exist before loading. Register it with accurate source URL, access
+classification, licence/access basis, and retrieval metadata; valid access
+classifications are `OPEN`, `CONDITIONAL`, `RESTRICTED`, and `UNVERIFIED`.
+Station CSV/GeoJSON `source_id` values take precedence over the importer's
+fallback argument, so check that every non-null value is registered and correct.
+If no source is registered, ensure the input has no `source_id` values and leave
+the foreign key null. If an ID is already registered, confirm its source name,
+URL, access classification, and licence/access basis; do not reuse an ID for a
+different source.
 
-## 12. Run Ruff checks
+Only after reviewing the preview, verifying the target, and registering or
+confirming its source record, continue in the same Python process with:
 
-Check the project with Ruff:
+```python
+from app.database.models import DataSource
+from app.database.session import SessionLocal, engine
+from services.etl.loading.postgis_loader import load_stations_to_postgis
 
-```powershell
-python -m ruff check .
+with SessionLocal() as session:
+    registered_source = session.get(DataSource, source_id)
+    if registered_source is None:
+        session.add(
+            DataSource(
+                source_id=source_id,
+                source_name=source_name,
+                official_url=source_url,
+                access_classification="UNVERIFIED",
+                licence_or_access_basis="Unverified; confirm source terms",
+            )
+        )
+        session.commit()
+    elif (
+        registered_source.source_name != source_name
+        or registered_source.official_url != source_url
+    ):
+        raise RuntimeError("Review existing source metadata before loading.")
+
+load_result = load_stations_to_postgis(
+    engine,
+    qa_result["records"],
+    source_id=source_id,
+)
+print(load_result)
 ```
 
-To show which files Ruff would reformat:
+Replace the example access classification only after checking the applicable
+terms. By default, the station loader writes only `qa_status == "passed"` rows;
+it upserts records and does not automatically discard duplicate candidates.
+Apply the same database-target and source foreign-key checks before calling
+`load_zones_to_postgis`.
+
+## Regression tests and routing isolation
+
+Ordinary regression testing must keep the opt-in PostGIS write test disabled.
+The following process-local wrapper explicitly removes
+`RUN_POSTGIS_DETAIL_VERIFICATION`, temporarily isolates routing for
+deterministic fixture expectations, runs pytest, and restores both environment
+variables:
 
 ```powershell
-python -m ruff format --check .
+$previousPostgisFlag = $env:RUN_POSTGIS_DETAIL_VERIFICATION
+$previousValhallaUrl = $env:VALHALLA_URL
+Remove-Item Env:RUN_POSTGIS_DETAIL_VERIFICATION -ErrorAction SilentlyContinue
+$env:VALHALLA_URL = "http://127.0.0.1:59999"
+$testExitCode = 0
+try {
+    .\.venv\Scripts\python.exe -m pytest -v
+    $testExitCode = $LASTEXITCODE
+} finally {
+    if ($null -eq $previousValhallaUrl) {
+        Remove-Item Env:VALHALLA_URL -ErrorAction SilentlyContinue
+    } else {
+        $env:VALHALLA_URL = $previousValhallaUrl
+    }
+    if ($null -eq $previousPostgisFlag) {
+        Remove-Item Env:RUN_POSTGIS_DETAIL_VERIFICATION -ErrorAction SilentlyContinue
+    } else {
+        $env:RUN_POSTGIS_DETAIL_VERIFICATION = $previousPostgisFlag
+    }
+}
+if ($testExitCode -ne 0) {
+    throw "Pytest failed with exit code $testExitCode"
+}
 ```
 
-Apply Ruff formatting only after reviewing the proposed formatting scope:
+**Known limitation:** routing-dependent regression expectations currently use
+the Haversine fallback. With a live Valhalla service, actual road-network times
+can change selected sites and cause those fixed fixture assertions to differ.
+The unavailable loopback URL above is a temporary test-only workaround; it is
+restored immediately and must never be saved in `.env`. This documentation
+work does not change routing algorithms or tests.
+
+Run Ruff after pytest:
 
 ```powershell
-python -m ruff format .
+.\.venv\Scripts\python.exe -m ruff check .
 ```
 
-## 13. Stop and restart services safely
+### Isolated PostGIS verification (separate opt-in workflow)
 
-Stop FastAPI with `Ctrl+C` in the server terminal.
+The PostGIS detail test writes temporary records and removes them in a
+`finally` block. Run it only against the isolated `evbharat_test` database,
+never the development database. Do not combine this workflow with ordinary
+regression testing. If the test database does not exist, create it once using
+the configured local PostgreSQL role (the example configuration uses
+`evbharat`):
 
-Stop the PostgreSQL container without deleting its data:
+```powershell
+docker exec evbharat-postgis psql -U evbharat -d postgres -c "CREATE DATABASE evbharat_test;"
+```
+
+The following process-local wrapper reads credentials from `.env` without
+printing them, verifies the connected database name, applies migrations only
+to `evbharat_test`, then runs the opt-in test:
+
+```powershell
+@'
+import os
+import subprocess
+import sys
+from dotenv import dotenv_values
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import URL
+
+config = dotenv_values(".env")
+url = URL.create(
+    "postgresql+psycopg",
+    username=config["POSTGRES_USER"],
+    password=config["POSTGRES_PASSWORD"],
+    host="localhost",
+    port=5432,
+    database="evbharat_test",
+)
+with create_engine(url).connect() as connection:
+    target = connection.scalar(text("SELECT current_database()"))
+if target != "evbharat_test":
+    raise SystemExit(f"Refusing unexpected database target: {target}")
+print(f"Verified isolated database: {target}")
+
+env = os.environ.copy()
+env["DATABASE_URL"] = url.render_as_string(hide_password=False)
+env["RUN_POSTGIS_DETAIL_VERIFICATION"] = "1"
+for args in (
+    ["-m", "alembic", "upgrade", "head"],
+    [
+        "-m",
+        "pytest",
+        "-v",
+        "tests/integration/test_api.py::test_detail_endpoints_against_postgis",
+    ],
+):
+    subprocess.run([sys.executable, *args], env=env, check=True)
+'@ | .\.venv\Scripts\python.exe -
+```
+
+The wrapper verifies `SELECT current_database()` before running Alembic or the
+opt-in test and supplies the test-only environment variables to child
+processes. It does not print credentials.
+
+## Frontend status
+
+`apps/web` is not a runnable React application yet: its `package.json` is empty,
+and the Vite config, entry points, and API module are empty placeholders. There
+is no `npm install` or `npm run dev` command to use. Do not treat the planned
+browser interface as implemented.
+
+## Safe shutdown and troubleshooting
+
+Stop the API with `Ctrl+C`. Stop containers without removing persistent data:
 
 ```powershell
 docker compose --env-file .env -f infra/docker-compose.yml stop db
+docker compose --env-file .env -f infra/docker-compose.yml --profile routing stop valhalla
 ```
 
-Restart the stopped container:
+Do not use `docker compose down -v` or remove named volumes to stop the
+services. For startup diagnostics:
 
 ```powershell
-docker compose --env-file .env -f infra/docker-compose.yml start db
+docker compose --env-file .env -f infra/docker-compose.yml ps
+docker compose --env-file .env -f infra/docker-compose.yml logs --tail 100 db
+docker compose --env-file .env -f infra/docker-compose.yml --profile routing logs --tail 100 valhalla
 ```
 
-To remove the container and network while preserving the named database volume:
+If `/health` fails, confirm that PostGIS is healthy and `DATABASE_URL` matches
+the Compose database configuration. If road routing is unavailable, check the
+Valhalla health endpoint and the process-local `VALHALLA_URL`; optimisation can
+fall back to Haversine estimates.
+
+## GitHub contribution and branch workflow
+
+Start from an up-to-date `main` branch and create a uniquely named feature
+branch. Do not work directly on `main`:
 
 ```powershell
-docker compose --env-file .env -f infra/docker-compose.yml down
+git status --short --branch
+git fetch origin
+git switch main
+git pull --ff-only origin main
+git switch -c feature/your-name-task
 ```
 
-To remove the database data as well, only perform this intentionally destructive reset:
+Review and stage only the intended repository-relative paths:
 
 ```powershell
-docker compose --env-file .env -f infra/docker-compose.yml down -v
-```
-
-After the reset, start the database again and enable PostGIS as described above.
-
-When finished, deactivate the Python environment:
-
-```powershell
-deactivate
-```
-
-## 14. GitHub branch, commit, push, and Pull Request workflow
-
-Before starting work, confirm the repository and current branch:
-
-```powershell
-git rev-parse --show-toplevel
-git branch --show-current
+git diff --check
+git diff
+git add README.md docs/development-guide.md docs/demo-runbook.md
+git diff --cached --check
+git diff --cached
 git status --short --branch
 ```
 
-Update your local `main` branch before starting work:
+After tests pass, commit and push the feature branch normally, then open a pull
+request targeting `main` and follow repository review and branch-protection
+checks:
 
 ```powershell
-git switch main
-git pull --ff-only origin main
+git commit -m "docs: describe your change"
+git push -u origin feature/your-name-task
 ```
 
-Each teammate should create their own uniquely named feature branch from `main`. Replace `your-name` with a unique identifier:
-
-```powershell
-git switch -c docs/your-name-backend-setup
-```
-
-Review changes before staging:
-
-```powershell
-git diff
-git diff --check
-```
-
-Stage only the documentation or source files intended for the task:
-
-```powershell
-git add docs/development-guide.md
-```
-
-Before committing, verify staged files and exclude local secrets and generated paths:
-
-```powershell
-git status
-git diff --cached
-git diff --cached --stat
-```
-
-Create a commit only after the user approves the final changes:
-
-```powershell
-git commit -m "docs: complete backend development guide"
-```
-
-Push your feature branch only after approval:
-
-```powershell
-git push -u origin docs/your-name-backend-setup
-```
-
-After pushing, create a Pull Request through GitHub's website:
-
-1. Open the repository on GitHub.
-2. Select **Pull requests** → **New pull request**.
-3. Select `main` as the base branch and your feature branch as the head branch.
-4. Review the changes, enter a title and description, and create the Pull Request.
-
-Do not commit or stage `.env`, `.venv`, or generated artifacts. `.env`, `.venv`, caches, and common Python build outputs are excluded by `.gitignore`.
+Never force-push, commit `.env` or credentials, or bypass required review.

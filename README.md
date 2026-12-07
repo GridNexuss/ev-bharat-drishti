@@ -2,186 +2,164 @@
 
 **Spatial EV Infrastructure Planning Engine**
 
-EV-Bharat Drishti is an open-source, evidence-based spatial decision-support platform for identifying charging gaps and prioritising public EV charging locations in India. It combines EV registration data, charger listings, road-network accessibility and grid constraints into one auditable planning view.
+EV-Bharat Drishti is a spatial decision-support project for planning public EV
+charging infrastructure in India. Its long-term objectives are to maintain an
+auditable charger registry, assess spatial coverage, and support evidence-based
+site selection. The project is an MVP and research prototype; planned analyses
+must not be mistaken for verified policy or investment recommendations.
 
-> **Status:** Concept and prototype roadmap for Techfest 2026-27, Challenge 1: EV Infra Map India. The Pune pilot figures in this repository concept are prototype outputs and are **not validated results**.
+## Project objectives
 
-## Project Objectives
+The proposed product aims to:
 
-- Create a unified, deduplicated public-charging station registry.
-- Estimate daily charging demand using vehicle-segment duty cycles.
-- Identify EV charging gaps with a 0-100 Gap Assessment Index (GAI).
-- Recommend charging hubs using a budget-constrained Maximal Covering Location Problem (MCLP).
-- Use real road-network isochrones instead of straight-line buffers.
-- Provide PM E-DRIVE what-if analysis and exportable planning outputs.
+- Consolidate public charger records with source, access, date, and QA provenance.
+- Estimate public charging demand from vehicle-segment activity and assumptions.
+- Identify potential charging gaps using a Gap Assessment Index (GAI).
+- Select candidate sites with a budget-constrained Maximal Covering Location
+  Problem (MCLP).
+- Compare straight-line estimates with road-network accessibility.
+- Provide budget scenarios and shareable spatial exports.
 
-## Pune District Pilot
+The repository currently implements station and zone API/ETL foundations,
+Pune-pilot MCLP optimisation, and GeoJSON/CSV exports. Demand estimation, GAI
+calculation, analytics API routes, and an interactive decision GIS remain
+planned.
 
-The initial pilot geography is Pune District, Maharashtra. Pune is representative of varied EV infrastructure needs:
+| Status label | Meaning here |
+|---|---|
+| Implemented | Backend routes, database schema, ETL functions, optimisation, and exports exist. |
+| Locally verified | Startup, API responses, exports, and optional Valhalla routing were exercised in the documented local setup; this is not production certification. |
+| Synthetic/sample | Pilot zone and candidate fixtures are explicitly synthetic; station fixture is sample-only. |
+| Provisional | Proposed GAI weights, analytics schemas, and source-access assumptions are not validated calculations or permissions. |
+| Planned | Demand estimation, GAI calculations and routes, production data refresh, and a working web GIS. |
 
-- Urban and suburban two-wheeler demand
-- Last-mile three-wheeler and cargo activity
-- Municipal bus operations
-- IT and commercial centres
-- Industrial corridors
-- Expressway and intercity travel
-- Rural and agro-industrial areas
+## Pune District pilot
 
-Prototype pilot outputs include 10 planning zones, 243 deduplicated active chargers and 6 recommended candidate hubs. These values require source reconciliation and independent validation.
+The pilot scope is Pune District, Maharashtra, including urban neighborhoods,
+industrial areas, and the Mumbai-Pune corridor. The tracked zone fixture contains
+ten canonical `PNQ-PAZ` examples explicitly labelled
+`synthetic_pilot_boundary`; the candidate-site fixture is labelled
+`synthetic_demo`. The station fixture is a sample and is not a verified current
+charger inventory. These files support software demonstrations only.
 
-## Key Features
+## Planned demand and GAI methodology
 
-### Unified Charger Registry
-
-Merge charger listings from EV Yatra, OpenStreetMap and participating operators into a canonical station table. Spatial deduplication uses DBSCAN with a 50-metre radius to prevent duplicate listings from inflating charging capacity.
-
-### Segmented Energy-Demand Model
-
-Estimate public-charging demand from registered fleet counts and segment-specific vehicle movement, energy intensity and public-charging dependency:
+The proposed demand model is intended to estimate public charging need by
+vehicle segment:
 
 ```text
-Demand = sum over vehicle segments of
-registered EVs x daily kilometres x kWh per kilometre x public-charging share
+Estimated demand = sum over segments of:
+registered EVs x daily kilometres x energy per kilometre x public-charging share
 ```
 
-The duty-cycle assumptions are proposed and must be calibrated with ICAT/ARAI test data, operator telemetry and fleet information.
+The activity and charging-share assumptions require calibration and the demand
+model is not currently implemented.
 
-### Gap Assessment Index
+The following weights are a planning proposal, not an implemented or validated
+model:
 
-The proposed GAI combines normalised:
-
-| Component | Weight | Meaning |
+| Component | Proposed weight | Intended signal |
 |---|---:|---|
-| Public-energy deficit | 35% | Estimated unmet daily public-charging demand |
+| Public-energy deficit | 35% | Estimated unmet public charging demand |
 | EV-to-charger ratio | 25% | Relative charging scarcity |
-| Traffic | 25% | Road and transit throughput |
-| Grid risk | 15% | Substation distance or capacity constraint |
+| Traffic | 25% | Road and transit activity |
+| Grid risk | 15% | Substation distance or capacity constraints |
 
-GAI ranges from 0 (saturated) to 100 (critical charging desert). Weights and thresholds are proposal assumptions and will require sensitivity testing.
+Weights, thresholds, source availability, normalization, and validation against
+observed utilization remain to be agreed and tested. No current API returns a
+GAI score. The implemented MCLP consumes `priority_weight` values from its input
+zone data; it does not calculate GAI component scores.
 
-### MCLP Siting Optimiser
-
-An integer linear programme selects candidate locations that maximise weighted demand coverage under a budget:
-
-- 5 km drive-time radius for urban locations
-- 25 km drive-time radius for expressway locations
-- Candidate sites include fuel outlets, toll plazas and multimodal transport hubs
-- PuLP and COIN-OR CBC are the proposed optimisation tools
-
-### Interactive Decision GIS
-
-The planned interface is based on MapLibre or Leaflet and will support:
-
-- GAI choropleth and charger layers
-- Drive-time catchments
-- Proposed hub locations
-- Vehicle-segment filters
-- PM E-DRIVE budget scenarios
-- GeoJSON and policy brief exports
-
-## Proposed System Architecture
+## System architecture and implementation status
 
 ```text
-Data ingestion -> Cleaning and deduplication -> Spatial analytics -> Decision GIS
+Reviewed CSV / GeoJSON
+        |
+        v
+Python import -> normalization, QA and duplicate review -> PostgreSQL / PostGIS
+                                                           |
+                                                           v
+                                                  FastAPI stations / zones
 
-VAHAN 4, EV Yatra, OSM, operator feeds
-                    |
-                    v
-       CRS standardisation + PostGIS
-                    |
-                    v
-  Demand model + GAI + MCLP optimisation
-                    |
-                    v
-    Map, what-if simulator, briefs/export
+Synthetic Pune candidate + zone inputs
+        |
+        v
+Optional Valhalla road matrix (Haversine fallback)
+        |
+        v
+SciPy / HiGHS budget-constrained MCLP -> API result, GeoJSON and CSV
 ```
 
-**Planned data and application stack**
+The current backend stack is Python 3.13, FastAPI/Pydantic served with Uvicorn,
+SQLAlchemy/GeoAlchemy2, Alembic, PostgreSQL/PostGIS, NumPy, and SciPy's HiGHS
+mixed-integer solver. Pandas is declared in the dependency manifest but is not
+currently part of the described optimisation pipeline. Optional local routing
+uses the pinned Valhalla 3.9.3 container. When routing is unavailable, the
+optimiser can use a Haversine-based estimate; that estimate is not road routing.
+The `apps/web` files are empty placeholders with no runnable frontend package
+or scripts.
 
-- Python, Pandas, NumPy and scikit-learn
-- PostgreSQL/PostGIS
-- GeoPandas, Shapely and NetworkX
-- OSRM road routing
-- PuLP and COIN-OR CBC
-- FastAPI or Streamlit
-- Leaflet or MapLibre GL
+The API currently registers root and health routes, station and zone list/detail
+routes, optimisation, and optimisation GeoJSON/CSV exports. See the
+[API contract](docs/api-contract.md) for implemented routes and explicitly
+planned analytics interfaces.
 
-## Data Sources
+## Data sources and provenance
 
-| Source | Status | Intended use |
+The `data_sources` schema and ETL modules can retain source URLs, access
+classification, retrieval/effective dates, raw payloads, and QA results.
+Presence of a source name in a fixture does not establish that its contents are
+current, authorized, or independently verified.
+
+The candidate source catalog in
+[source_register.yaml](services/etl/sources/source_register.yaml) records
+proposed source identifiers and access/provenance notes. It is not a live feed,
+does not automatically register rows in PostGIS, and does not grant data access.
+
+| Potential source | Access/provenance status | Intended use |
 |---|---|---|
-| VAHAN 4 dashboard | Conditional | EV registrations by RTO and vehicle class |
-| BEE EV Yatra | Conditional | Public charger directory |
-| OpenStreetMap, Overpass, Geofabrik | Open | Roads and points of interest |
-| OGD Platform India | Open, licence varies | Supplementary spatial and mobility datasets |
-| CEA / Ministry of Power | Open | Grid statistics and policy guidance |
-| MSEDCL / DISCOM | Restricted | Feeder headroom and grid constraints |
-| Operator apps/APIs | Restricted | Charger listings and live availability |
-| PM Gati Shakti | Unverified | Logistics and freight spatial layers |
-| ICAT / ARAI | Unverified | Validation benchmarks and duty-cycle calibration |
-| PMPML | Unverified | Depot, bus and operating-data reconciliation |
+| VAHAN 4 dashboard | Conditional; access and terms require confirmation | EV registrations by RTO and vehicle class |
+| BEE EV Yatra | Conditional; source records require reconciliation | Public charger directory |
+| OpenStreetMap / Geofabrik | Open data subject to ODbL attribution | Road network and points of interest |
+| OGD Platform India | Dataset-specific; licence varies | Supplementary spatial and mobility data |
+| CEA / Ministry of Power | Dataset-specific | Grid statistics and policy context |
+| MSEDCL / DISCOM | Restricted unless permission is granted | Feeder headroom and grid constraints |
+| Charging-operator feeds | Restricted unless terms permit access | Charger records and availability |
+| PM Gati Shakti | Unverified access for this project | Logistics and freight layers |
+| ICAT / ARAI | Unverified access for this project | Duty-cycle and model validation |
+| PMPML | Unverified access for this project | Depot, bus, and operations data |
 
-Before any production use, teams must verify source terms, document licences and obtain the permissions needed for restricted or conditional datasets.
+The optional Valhalla graph was built from a dated Geofabrik Western Zone OSM
+snapshot; its checksum, retrieval details, and ODbL attribution are recorded in
+the [Valhalla setup guide](infra/valhalla/README.md). This verifies the routing
+dataset provenance only; it does not verify charger records, current traffic,
+or site/grid feasibility. Confirm source terms and record provenance before
+loading or redistributing other data.
 
-## Validation and Reconciliation
+## Scalability roadmap
 
-The concept explicitly distinguishes completed arithmetic checks from future data validation:
+This is an aspirational sequence, contingent on validated data, permissions,
+and independent evaluation:
 
-- [x] Prototype EV-to-charger ratio arithmetic
-- [x] Candidate-hub capex total
-- [x] GAI weight total
-- [ ] Calibrate VMT, energy intensity and public-charging share
-- [ ] Reconcile charger records across independent sources
-- [ ] Back-test demand against operator utilisation
-- [ ] Test GAI weight sensitivity
-- [ ] Report MCLP optimality and budget stability
-- [ ] Confirm PMPML e-bus count with the operator
-- [ ] Obtain grid headroom data
+1. Validate the synthetic Pune pilot workflow against authorized local data.
+2. Expand to Maharashtra districts and RTO regions.
+3. Assess priority freight and highway corridors.
+4. Evaluate coverage across India's States and Union Territories.
 
-## Prototype Notes
+## Startup and contribution
 
-Several figures in the original concept document are illustrative:
+- [Backend setup and development guide](docs/development-guide.md)
+- [MVP demo runbook](docs/demo-runbook.md)
+- [API contract](docs/api-contract.md)
+- [Optional Valhalla setup and provenance](infra/valhalla/README.md)
 
-- 186,907 registered EVs
-- 243 active deduplicated chargers
-- 769:1 EV-to-charger ratio
-- 145.3 MWh modelled daily deficit
-- Six MCLP candidate hubs
-- Six hub capex estimate of INR 4.73 crore
+The project is associated with **GridNexus** (Team ID `TM-65D8DD15DAF`),
+**Techfest 2026-27, IIT Bombay**, Challenge 1: EV Infra Map India. The listed
+institution is Hindi Seva Mandal's Shri Sant Gadge Baba College of Engineering
+and Technology, Bhusawal.
 
-These values are not independently verified. The prototype dashboard layout and schematic Pune map are conceptual designs.
+## Licensing
 
-## Scalability Roadmap
-
-1. Pune District: 10 prototype zones and 3 RTO regions
-2. Maharashtra: all state districts and RTO regions
-3. Priority freight and highway corridors
-4. All 36 States and Union Territories
-
-Nationwide deployment depends on data-sharing arrangements, source validation and an independently auditable update process.
-
-## Development Status
-
-This repository currently contains the project concept and README. The ETL pipeline, spatial database, optimisation engine and interactive UI have been proposed but are not yet included as an implemented application.
-
-To contribute:
-
-1. Add data ingestion scripts and source documentation.
-2. Define schemas and provenance for the canonical charger registry.
-3. Implement and test the segmented demand model.
-4. Implement GAI calculation and sensitivity analysis.
-5. Add MCLP with fixed, documented assumptions.
-6. Build and validate the Pune web GIS prototype.
-
-## Repository
-
-- **Team:** GridNexus
-- **Team ID:** TM-65D8DD15DAF
-- **Competition:** Techfest 2026-27, IIT Bombay
-- **Challenge:** Challenge 1 - EV Infra Map India
-- **Institution:** Hindi Seva Mandal's Shri Sant Gadge Baba College of Engineering and Technology, Bhusawal
-
-
-## License
-
-The project is described as 100% open-source. A repository license has not yet been selected or added. Add an appropriate `LICENSE` file before distributing implementation code or datasets.
+A [`LICENSE` file](LICENSE) is present but currently says "License to be
+determined." It does not grant an open-source licence. Do not assume the code
+or datasets may be redistributed; data can also have separate source terms.

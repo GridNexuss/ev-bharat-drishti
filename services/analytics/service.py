@@ -73,6 +73,21 @@ def execute_pune_optimisation(
     )
 
 
+def execute_pune_optimisation_with_routing(
+    request: PuneOptimisationRequest,
+    candidates_path: Path = DEFAULT_CANDIDATES_PATH,
+    zones_path: Path = DEFAULT_ZONES_PATH,
+) -> tuple[MCLPResult, str]:
+    """Run Pune pilot optimisation and return the routing method used."""
+    return run_pune_pilot_optimisation_with_routing(
+        budget_inr=request.budget_inr,
+        max_travel_minutes=request.max_travel_minutes,
+        avg_speed_kmph=request.avg_speed_kmph,
+        candidates_path=candidates_path,
+        zones_path=zones_path,
+    )
+
+
 def execute_pune_optimisation_dict(payload: dict[str, Any]) -> dict[str, Any]:
     """Accept raw JSON-like dict payload and return serialized JSON-safe dict result."""
     req = PuneOptimisationRequest.model_validate(payload)
