@@ -33,9 +33,14 @@ import {
   getZoneDailyDemand,
   getZoneTotalEvs,
 } from '../data/puneData';
-import { fetchStationsGeoJson, fetchZonesGeoJson } from '../services/api';
+import {
+  fetchRecommendedHubsGeoJson,
+  fetchStationsGeoJson,
+  fetchZonesGeoJson,
+} from '../services/api';
 import {
   GeoJSONFeatureCollection,
+  RecommendedHubsCollection,
   StationFeature,
   ZoneFeature,
 } from '../types/api';
@@ -127,19 +132,49 @@ export const MapsView: React.FC<MapsViewProps> = ({
   const [apiStations, setApiStations] = useState<GeoJSONFeatureCollection<StationFeature> | null>(
     null
   );
+  const [apiHubs, setApiHubs] = useState<RecommendedHubsCollection | null>(null);
+  const [apiLoading, setApiLoading] = useState<boolean>(true);
+  const [apiError, setApiError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    Promise.all([fetchZonesGeoJson(), fetchStationsGeoJson()]).then(([zonesRes, stationsRes]) => {
-      if (!active) return;
-      if (zonesRes?.features?.length) setApiZones(zonesRes);
-      if (stationsRes?.features?.length) setApiStations(stationsRes);
-    });
+    setApiLoading(true);
+    setApiError(null);
+    const defaultOptPayload = {
+      budget_inr: 25000000,
+      max_travel_minutes: 15.0,
+      avg_speed_kmph: 25.0,
+    };
+
+    Promise.all([
+      fetchZonesGeoJson(),
+      fetchStationsGeoJson(),
+      fetchRecommendedHubsGeoJson(defaultOptPayload),
+    ])
+      .then(([zonesRes, stationsRes, hubsRes]) => {
+        if (!active) return;
+        if (zonesRes?.features?.length) setApiZones(zonesRes);
+        if (stationsRes?.features?.length) setApiStations(stationsRes);
+        if (hubsRes?.features?.length) setApiHubs(hubsRes);
+        if (!zonesRes && !stationsRes && !hubsRes) {
+          setApiError('Backend offline — displaying local Pune pilot fixtures');
+        }
+      })
+      .finally(() => {
+        if (active) setApiLoading(false);
+      });
 
     return () => {
       active = false;
     };
   }, []);
+
+  const isBackendConnected = Boolean(apiZones || apiStations || apiHubs);
+  const routingMethod = apiHubs?.metadata?.routing_method ?? 'haversine_circuity_estimate';
+  const recommendedCandidateIds = useMemo(
+    () => new Set((apiHubs?.features ?? []).map((f) => f.properties.candidate_id)),
+    [apiHubs]
+  );
 
   const filteredProposedSites = useMemo(
     () =>
@@ -603,6 +638,10 @@ export const MapsView: React.FC<MapsViewProps> = ({
                 <div><span style="color:#64748b;">Power:</span> <b style="color:#0f2d63;">${p.powerKw} kW</b></div>
                 <div><span style="color:#64748b;">Ports:</span> <b style="color:#0b1f44;">${p.connectors}</b></div>
                 <div><span style="color:#64748b;">Source:</span> <b style="color:#059669;">${p.source}</b></div>
+                <div><span style="color:#64748b;">Access:</span> <b style="color:#0b1f44;">access=${p.access ?? 'yes'}</b></div>
+              </div>
+              <div style="font-size:10px;color:#64748b;line-height:1.35;">
+                Note: <b>access=yes</b> indicates public access, not confirmed operational charging capacity.
               </div>
             </div>
           `)
@@ -708,6 +747,9 @@ export const MapsView: React.FC<MapsViewProps> = ({
               <div><span style="color:#64748b;">Spec:</span> <b style="color:#0b1f44;">${site.suggestedCharger}</b></div>
               <div><span style="color:#64748b;">Ports:</span> <b style="color:#059669;">${site.connectors} bays</b></div>
             </div>
+            <div style="font-size:10px;color:#475569;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:6px;padding:4px 6px;margin-bottom:8px;">
+              ${recommendedCandidateIds.has(site.id) ? '<b style="color:#059669;">MCLP Recommended</b> · ' : ''}Routing: <b>${routingMethod}</b> · Fixture: <b>synthetic_demo</b> · Grid: <b>unknown</b>
+            </div>
             <div style="display:flex;gap:6px;">
               <button data-sim-site="${site.id}" style="flex:1;padding:6px 8px;border-radius:8px;font-size:11px;font-weight:600;cursor:pointer;border:none;background:${
                 isSim ? '#e11d48' : '#059669'
@@ -736,6 +778,8 @@ export const MapsView: React.FC<MapsViewProps> = ({
     selectedZoneId,
     simulatedHubIds,
     filteredProposedSites,
+    recommendedCandidateIds,
+    routingMethod,
     onSelectZone,
   ]);
 
@@ -792,14 +836,26 @@ export const MapsView: React.FC<MapsViewProps> = ({
                 <Radio className="h-3 w-3 animate-pulse text-emerald-400" />
                 Live Spatial Planning · Pune District
               </div>
+              <span className="inline-flex items-center rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[10px] font-medium text-slate-200">
+                {apiLoading
+                  ? 'Syncing FastAPI...'
+                  : isBackendConnected
+                  ? `API Live · ${routingMethod}`
+                  : 'Pilot Fallback'}
+              </span>
               <DataInfoTooltip compact align="left" />
             </div>
             <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-white">
               Pune Charging Infrastructure &amp; Gap Map
             </h1>
             <p className="text-xs text-slate-200 max-w-2xl">
-              10 pilot zones (PNQ-PAZ-01..10), MapLibre vector layers, road corridors &amp; MCLP candidate hubs. Click any zone or diamond pin to inspect or simulate capacity.
+              10 pilot zones (PNQ-PAZ-01..10), MapLibre vector layers, road corridors &amp; MCLP candidate hubs. Priority weights are provisional; candidate sites are synthetic_demo.
             </p>
+            {apiError && (
+              <p className="text-[11px] text-amber-200">
+                {apiError}
+              </p>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

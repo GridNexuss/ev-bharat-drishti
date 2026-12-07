@@ -16,6 +16,10 @@ import {
   getZoneDailyDemand,
   getZoneTotalEvs,
 } from '../data/puneData';
+import {
+  downloadOptimisationCsv,
+  fetchRecommendedHubsGeoJson,
+} from '../services/api';
 
 interface ReportsViewProps {
   weights: { deficit: number; ratio: number; traffic: number; grid: number };
@@ -35,6 +39,8 @@ function downloadBlob(filename: string, content: string, mime: string) {
 
 export const ReportsView: React.FC<ReportsViewProps> = ({ weights }) => {
   const [downloadedKey, setDownloadedKey] = useState<string | null>(null);
+  const [exportingKey, setExportingKey] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const zoneRows = useMemo(() => {
     return PUNE_ZONES.map((z) => {
@@ -93,6 +99,47 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ weights }) => {
     window.print();
   };
 
+  const defaultOptRequest = {
+    budget_inr: 25000000,
+    max_travel_minutes: 15.0,
+    avg_speed_kmph: 25.0,
+  };
+
+  const exportBackendGeoJson = async () => {
+    setExportError(null);
+    setExportingKey('backend-geojson');
+    try {
+      const fc = await fetchRecommendedHubsGeoJson(defaultOptRequest);
+      if (!fc) {
+        setExportError('Backend API unavailable at http://localhost:8000 for GeoJSON export.');
+        return;
+      }
+      downloadBlob(
+        'pune_pilot_selected_sites.geojson',
+        JSON.stringify(fc, null, 2),
+        'application/geo+json;charset=utf-8;'
+      );
+      markDownloaded('backend-geojson');
+    } finally {
+      setExportingKey(null);
+    }
+  };
+
+  const exportBackendCsv = async () => {
+    setExportError(null);
+    setExportingKey('backend-csv');
+    try {
+      const ok = await downloadOptimisationCsv(defaultOptRequest);
+      if (!ok) {
+        setExportError('Backend API unavailable at http://localhost:8000 for CSV export.');
+        return;
+      }
+      markDownloaded('backend-csv');
+    } finally {
+      setExportingKey(null);
+    }
+  };
+
   const exportCards = [
     {
       key: 'exec-pdf',
@@ -133,6 +180,22 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ weights }) => {
       btnLabel: 'Export CSV',
       icon: Download,
       action: exportSitesCsv,
+    },
+    {
+      key: 'backend-geojson',
+      title: 'Backend MCLP GeoJSON Export',
+      desc: 'Live POST /api/v1/exports/optimisation/geojson with routing & provenance metadata.',
+      btnLabel: exportingKey === 'backend-geojson' ? 'Exporting...' : 'Export GeoJSON',
+      icon: Download,
+      action: exportBackendGeoJson,
+    },
+    {
+      key: 'backend-csv',
+      title: 'Backend MCLP CSV Export',
+      desc: 'Live POST /api/v1/exports/optimisation/csv for ₹2.5 Cr Pune pilot optimisation.',
+      btnLabel: exportingKey === 'backend-csv' ? 'Exporting...' : 'Export API CSV',
+      icon: FileSpreadsheet,
+      action: exportBackendCsv,
     },
   ];
 
@@ -176,6 +239,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ weights }) => {
           </div>
         </div>
       </section>
+
+      {exportError && (
+        <div className="no-print rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+          {exportError}
+        </div>
+      )}
 
       {/* Export Action Cards */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 no-print">

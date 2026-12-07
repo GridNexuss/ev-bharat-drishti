@@ -14,6 +14,8 @@ import {
   SiteRecommendation,
   VehicleCategory,
 } from '../data/puneData';
+import { runOptimisation } from '../services/api';
+import { MCLPResult } from '../types/api';
 
 interface SitesViewProps {
   selectedVehicle: VehicleCategory;
@@ -30,6 +32,33 @@ export const SitesView: React.FC<SitesViewProps> = ({
   const [districtBudget, setDistrictBudget] = useState<number>(280);
   const [budgetViewFilter, setBudgetViewFilter] = useState<'all' | 'funded' | 'deferred'>('all');
   const [activeSite, setActiveSite] = useState<SiteRecommendation | null>(null);
+  const [liveOptResult, setLiveOptResult] = useState<MCLPResult | null>(null);
+  const [optLoading, setOptLoading] = useState<boolean>(false);
+  const [optError, setOptError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setOptLoading(true);
+    setOptError(null);
+    runOptimisation({
+      budget_inr: districtBudget * 100000,
+      max_travel_minutes: 15.0,
+      avg_speed_kmph: 25.0,
+    })
+      .then((res) => {
+        if (!active) return;
+        setLiveOptResult(res);
+        if (!res) {
+          setOptError('Backend solver offline — showing local MCLP budget simulation');
+        }
+      })
+      .finally(() => {
+        if (active) setOptLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [districtBudget]);
 
   useEffect(() => {
     setVehicleFilter(selectedVehicle);
@@ -125,8 +154,13 @@ export const SitesView: React.FC<SitesViewProps> = ({
             Smart Site Recommendations &amp; Budget Optimizer
           </h1>
           <p className="text-xs sm:text-sm text-slate-200">
-            Select candidate hubs within a district capital budget using 10-min urban and 20-min corridor road catchments.
+            Select candidate hubs within a district capital budget. Routing:{' '}
+            <span className="font-mono text-emerald-200">
+              {liveOptResult?.routing_method ?? 'haversine_circuity_estimate'}
+            </span>{' '}
+            · Candidates: <span className="font-mono text-amber-200">synthetic_demo</span> · Priority weights: provisional.
           </p>
+          {optError && <p className="text-[11px] text-amber-200 mt-1">{optError}</p>}
         </div>
 
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-white/20 bg-white/10 px-4 py-3 backdrop-blur-sm">
@@ -141,10 +175,12 @@ export const SitesView: React.FC<SitesViewProps> = ({
           <div className="h-8 w-px bg-white/20" />
           <div>
             <div className="text-[10px] uppercase tracking-wider text-emerald-300">
-              MCLP Funded
+              {optLoading ? 'Solving MCLP...' : liveOptResult ? 'Backend MCLP' : 'Local MCLP'}
             </div>
             <div className="text-sm font-bold text-emerald-300">
-              {mclpSolution.count} hubs · {mclpSolution.coveragePct}% demand
+              {liveOptResult
+                ? `${liveOptResult.selected_candidates.length} hubs · ${liveOptResult.coverage_percentage.toFixed(1)}% zone coverage`
+                : `${mclpSolution.count} hubs · ${mclpSolution.coveragePct}% demand`}
             </div>
           </div>
         </div>
