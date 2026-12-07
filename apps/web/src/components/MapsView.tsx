@@ -33,14 +33,9 @@ import {
   getZoneDailyDemand,
   getZoneTotalEvs,
 } from '../data/puneData';
-import {
-  fetchRecommendedHubsGeoJson,
-  fetchStationsGeoJson,
-  fetchZonesGeoJson,
-} from '../services/api';
+import { fetchStationsGeoJson, fetchZonesGeoJson } from '../services/api';
 import {
   GeoJSONFeatureCollection,
-  RecommendedHubsCollection,
   StationFeature,
   ZoneFeature,
 } from '../types/api';
@@ -132,34 +127,19 @@ export const MapsView: React.FC<MapsViewProps> = ({
   const [apiStations, setApiStations] = useState<GeoJSONFeatureCollection<StationFeature> | null>(
     null
   );
-  const [apiHubs, setApiHubs] = useState<RecommendedHubsCollection | null>(null);
 
   useEffect(() => {
     let active = true;
-    const defaultOptPayload = {
-      budget_inr: 25000000,
-      max_travel_minutes: 15.0,
-      avg_speed_kmph: 25.0,
-    };
-
-    Promise.all([
-      fetchZonesGeoJson(),
-      fetchStationsGeoJson(),
-      fetchRecommendedHubsGeoJson(defaultOptPayload),
-    ]).then(([zonesRes, stationsRes, hubsRes]) => {
+    Promise.all([fetchZonesGeoJson(), fetchStationsGeoJson()]).then(([zonesRes, stationsRes]) => {
       if (!active) return;
       if (zonesRes?.features?.length) setApiZones(zonesRes);
       if (stationsRes?.features?.length) setApiStations(stationsRes);
-      if (hubsRes?.features?.length) setApiHubs(hubsRes);
     });
 
     return () => {
       active = false;
     };
   }, []);
-
-  const isBackendConnected = Boolean(apiZones || apiStations || apiHubs);
-  const routingMethod = apiHubs?.metadata?.routing_method ?? 'haversine_circuity_estimate';
 
   const filteredProposedSites = useMemo(
     () =>
@@ -622,10 +602,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                 <div><span style="color:#64748b;">Type:</span> <b style="color:#0b1f44;">${p.chargerType}</b></div>
                 <div><span style="color:#64748b;">Power:</span> <b style="color:#0f2d63;">${p.powerKw} kW</b></div>
                 <div><span style="color:#64748b;">Ports:</span> <b style="color:#0b1f44;">${p.connectors}</b></div>
-                <div><span style="color:#64748b;">Access:</span> <b style="color:#059669;">access=${p.access}</b></div>
-              </div>
-              <div style="font-size:10px;color:#64748b;line-height:1.35;">
-                Note: <b>access=yes</b> indicates public access, not confirmed live operational capacity.
+                <div><span style="color:#64748b;">Source:</span> <b style="color:#059669;">${p.source}</b></div>
               </div>
             </div>
           `)
@@ -731,12 +708,6 @@ export const MapsView: React.FC<MapsViewProps> = ({
               <div><span style="color:#64748b;">Spec:</span> <b style="color:#0b1f44;">${site.suggestedCharger}</b></div>
               <div><span style="color:#64748b;">Ports:</span> <b style="color:#059669;">${site.connectors} bays</b></div>
             </div>
-            <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;font-size:9.5px;font-family:monospace;">
-              <span style="padding:2px 6px;border-radius:6px;background:#fef3c7;color:#92400e;border:1px solid #fde68a;">data_status: synthetic_demo</span>
-              <span style="padding:2px 6px;border-radius:6px;background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;">grid_feasibility: unknown</span>
-              <span style="padding:2px 6px;border-radius:6px;background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;">routing: ${routingMethod}</span>
-              <span style="padding:2px 6px;border-radius:6px;background:#eff6ff;color:#1e3a8a;border:1px solid #bfdbfe;">cost_basis: assumption_pm_edrive_fast_hub_benchmark</span>
-            </div>
             <div style="display:flex;gap:6px;">
               <button data-sim-site="${site.id}" style="flex:1;padding:6px 8px;border-radius:8px;font-size:11px;font-weight:600;cursor:pointer;border:none;background:${
                 isSim ? '#e11d48' : '#059669'
@@ -765,7 +736,6 @@ export const MapsView: React.FC<MapsViewProps> = ({
     selectedZoneId,
     simulatedHubIds,
     filteredProposedSites,
-    routingMethod,
     onSelectZone,
   ]);
 
@@ -820,17 +790,8 @@ export const MapsView: React.FC<MapsViewProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-200">
                 <Radio className="h-3 w-3 animate-pulse text-emerald-400" />
-                Live MapLibre GIS · Pune District
+                Live Spatial Planning · Pune District
               </div>
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-mono font-semibold ${
-                  isBackendConnected
-                    ? 'border-emerald-400/40 bg-emerald-500/20 text-emerald-200'
-                    : 'border-white/20 bg-white/10 text-slate-200'
-                }`}
-              >
-                {isBackendConnected ? 'FastAPI Connected' : 'Pilot Fallback Data'}
-              </span>
               <DataInfoTooltip compact align="left" />
             </div>
             <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-white">
@@ -885,22 +846,6 @@ export const MapsView: React.FC<MapsViewProps> = ({
               <ArrowUpRight className="h-3.5 w-3.5" />
             </button>
           </div>
-        </div>
-
-        {/* Required Provenance & Assumption Badges Strip */}
-        <div className="mt-3 pt-2.5 border-t border-white/15 flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
-          <span className="rounded-md bg-white/10 border border-white/20 px-2 py-0.5 text-emerald-200">
-            routing_method: {routingMethod}
-          </span>
-          <span className="rounded-md bg-amber-500/20 border border-amber-300/35 px-2 py-0.5 text-amber-100">
-            data_status: synthetic_demo
-          </span>
-          <span className="rounded-md bg-white/10 border border-white/20 px-2 py-0.5 text-slate-200">
-            cost_basis: assumption_pm_edrive_fast_hub_benchmark
-          </span>
-          <span className="rounded-md bg-white/10 border border-white/20 px-2 py-0.5 text-slate-200">
-            grid_feasibility: unknown
-          </span>
         </div>
       </section>
 
