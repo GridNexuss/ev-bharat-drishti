@@ -23,9 +23,6 @@ LEGACY_ZONE_ID_MAP: dict[str, str] = {
     **{zone_id: zone_id for zone_id in CANONICAL_ZONE_IDS},
 }
 
-DEFAULT_UTILISATION = 0.25
-DEFAULT_OPERATING_HOURS = 16.0
-
 
 def resolve_canonical_zone_id(raw_zone_id: str | None) -> str | None:
     """Map legacy or canonical zone IDs to PNQ-PAZ-01..PNQ-PAZ-10."""
@@ -37,7 +34,7 @@ def resolve_canonical_zone_id(raw_zone_id: str | None) -> str | None:
 
 def adapt_zone_record(record: dict[str, Any]) -> dict[str, Any]:
     """Return a copy of a zone/demand record with canonical zone_id."""
-    raw_id = record.get("zone_id") or record.get("id")
+    raw_id = record.get("zone_id") or record.get("zone_code") or record.get("id")
     canonical_id = resolve_canonical_zone_id(raw_id)
     adapted = dict(record)
     if canonical_id is not None:
@@ -101,37 +98,91 @@ def _point_in_geometry(lon: float, lat: float, geometry: dict[str, Any]) -> bool
     return False
 
 
-def assign_station_zone_from_geojson(
+def _extract_boundary_provenance(props: dict[str, Any]) -> dict[str, Any]:
+    data_status = props.get("data_status")
+    is_synthetic = props.get("is_synthetic")
+    if is_synthetic is None:
+        is_synthetic = str(data_status or "").strip().lower() == "synthetic_pilot_boundary"
+    return {
+        "zone_name": props.get("zone_name"),
+        "zone_type": props.get("zone_type"),
+        "data_status": data_status,
+        "source_name": props.get("source_name"),
+        "reference_date": props.get("reference_date"),
+        "is_synthetic": bool(is_synthetic),
+    }
+
+
+def _match_station_zones_from_geojson(
     station: dict[str, Any],
     zone_features: list[dict[str, Any]],
-) -> str | None:
-    """Assign canonical PNQ-PAZ-XX via point-in-polygon; return None if outside."""
+) -> list[tuple[str, dict[str, Any]]]:
     lat = station.get("latitude")
     lon = station.get("longitude")
     if lat is None or lon is None:
-        return None
+        return []
     lon_f, lat_f = float(lon), float(lat)
+    matches: list[tuple[str, dict[str, Any]]] = []
+    seen_ids: set[str] = set()
     for feature in zone_features:
         geometry = feature.get("geometry") or {}
         if _point_in_geometry(lon_f, lat_f, geometry):
             props = feature.get("properties") or {}
-            return resolve_canonical_zone_id(props.get("zone_id"))
-    return None
+            zone_id = resolve_canonical_zone_id(
+                props.get("zone_code") or props.get("zone_id")
+            )
+            if zone_id and zone_id not in seen_ids:
+                seen_ids.add(zone_id)
+                matches.append((zone_id, _extract_boundary_provenance(props)))
+    return sorted(matches, key=lambda item: item[0])
+
+
+def assign_station_zone_from_geojson(
+    station: dict[str, Any],
+    zone_features: list[dict[str, Any]],
+) -> str | None:
+    """Assign canonical PNQ-PAZ-XX only on a unique spatial match; None if outside/ambiguous."""
+    matches = _match_station_zones_from_geojson(station, zone_features)
+    return matches[0][0] if len(matches) == 1 else None
 
 
 def assign_zones_to_stations(
     stations: Iterable[dict[str, Any]],
     zone_features: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Attach canonical zone_id (or None) to each station record."""
+    """Spatially assign and validate canonical zone_id without double-counting."""
     features = zone_features if zone_features is not None else load_canonical_zone_polygons()
     enriched: list[dict[str, Any]] = []
     for station in stations:
         record = dict(station)
-        existing = resolve_canonical_zone_id(record.get("zone_id"))
-        record["zone_id"] = (
-            existing if existing is not None else assign_station_zone_from_geojson(record, features)
+        reported_zone_id = resolve_canonical_zone_id(
+            record.get("zone_id") or record.get("zone_code")
         )
+        matches = _match_station_zones_from_geojson(record, features)
+
+        if len(matches) == 1:
+            spatial_zone_id, provenance = matches[0]
+            record["zone_id"] = spatial_zone_id
+            record["zone_assignment_status"] = "assigned"
+            record["candidate_zone_ids"] = [spatial_zone_id]
+            record["zone_boundary_provenance"] = provenance
+        elif len(matches) > 1:
+            record["zone_id"] = None
+            record["zone_assignment_status"] = "ambiguous"
+            record["candidate_zone_ids"] = [m[0] for m in matches]
+            record["zone_boundary_provenance"] = [m[1] for m in matches]
+        else:
+            record["zone_id"] = None
+            record["zone_assignment_status"] = "outside"
+            record["candidate_zone_ids"] = []
+            record["zone_boundary_provenance"] = None
+
+        if reported_zone_id is not None and reported_zone_id != record["zone_id"]:
+            record["reported_zone_id"] = reported_zone_id
+            record["zone_assignment_mismatch"] = True
+        else:
+            record["zone_assignment_mismatch"] = False
+
         enriched.append(record)
     return enriched
 
@@ -139,53 +190,104 @@ def assign_zones_to_stations(
 def group_stations_by_zone(
     stations: Iterable[dict[str, Any]],
 ) -> dict[str, list[dict[str, Any]]]:
-    """Group stations by canonical zone_id (outside stations under 'UNASSIGNED')."""
+    """Group stations by canonical zone_id (outside/ambiguous under 'UNASSIGNED')."""
     grouped: dict[str, list[dict[str, Any]]] = {zone_id: [] for zone_id in CANONICAL_ZONE_IDS}
     grouped["UNASSIGNED"] = []
     for station in stations:
-        zone_id = resolve_canonical_zone_id(station.get("zone_id"))
+        status = station.get("zone_assignment_status")
+        zone_id = None if status == "ambiguous" else resolve_canonical_zone_id(
+            station.get("zone_id")
+        )
         grouped[zone_id if zone_id in grouped else "UNASSIGNED"].append(station)
     return grouped
 
 
 def assign_station_zones_postgis(engine: Engine) -> list[dict[str, Any]]:
-    """Run PostGIS ST_Intersects join between stations and canonical zones."""
+    """Run PostGIS ST_Intersects join using zones.zone_code without double-counting."""
     query = text(
         """
         SELECT
             s.source_record_id,
-            z.zone_id,
+            s.qa_status,
+            s.reported_status,
+            s.access_classification,
+            s.raw_payload,
+            s.is_synthetic,
+            COALESCE(
+                ARRAY_AGG(DISTINCT z.zone_code ORDER BY z.zone_code)
+                FILTER (WHERE z.zone_code IS NOT NULL),
+                ARRAY[]::text[]
+            ) AS candidate_zone_codes,
+            BOOL_OR(COALESCE(z.is_synthetic, FALSE)) AS zone_boundary_is_synthetic
+        FROM stations s
+        LEFT JOIN zones z
+            ON ST_Intersects(z.geom, s.geom)
+        GROUP BY
+            s.id,
+            s.source_record_id,
             s.qa_status,
             s.reported_status,
             s.access_classification,
             s.raw_payload,
             s.is_synthetic
-        FROM stations s
-        LEFT JOIN zones z
-            ON ST_Intersects(z.geom, s.geom)
         ORDER BY s.source_record_id
         """
     )
     with engine.connect() as conn:
         rows = conn.execute(query).mappings().all()
-    return [dict(row) for row in rows]
+
+    results: list[dict[str, Any]] = []
+    for row in rows:
+        item = dict(row)
+        raw_codes = list(item.pop("candidate_zone_codes") or [])
+        canonical_codes = [
+            c for c in (resolve_canonical_zone_id(code) for code in raw_codes) if c
+        ]
+        if len(canonical_codes) == 1:
+            item["zone_id"] = canonical_codes[0]
+            item["zone_assignment_status"] = "assigned"
+        elif len(canonical_codes) > 1:
+            item["zone_id"] = None
+            item["zone_assignment_status"] = "ambiguous"
+        else:
+            item["zone_id"] = None
+            item["zone_assignment_status"] = "outside"
+        item["candidate_zone_ids"] = canonical_codes
+        results.append(item)
+    return results
+
+
+def _nested_props(station: dict[str, Any]) -> list[dict[str, Any]]:
+    containers: list[dict[str, Any]] = [station]
+    for key in ("properties", "raw_payload"):
+        val = station.get(key)
+        if isinstance(val, dict):
+            containers.append(val)
+            nested = val.get("properties")
+            if isinstance(nested, dict):
+                containers.append(nested)
+    return containers
 
 
 def _extract_station_accessibility(station: dict[str, Any]) -> str:
-    raw_payload = station.get("raw_payload") if isinstance(station.get("raw_payload"), dict) else {}
-    value = (
-        station.get("station_accessibility")
-        or raw_payload.get("station_accessibility")
-        or raw_payload.get("access_raw")
-        or "unknown"
-    )
-    return str(value).strip().lower()
+    for container in _nested_props(station):
+        for key in ("station_accessibility", "access_raw", "access"):
+            val = container.get(key)
+            if val is not None and str(val).strip():
+                return str(val).strip().lower()
+    return "unknown"
 
 
-def _is_unverified_sample_seed(station: dict[str, Any]) -> bool:
-    raw_payload = station.get("raw_payload") if isinstance(station.get("raw_payload"), dict) else {}
-    status = station.get("data_status") or raw_payload.get("data_status")
-    return str(status or "").strip().lower() == "unverified_sample_seed"
+def _is_synthetic_or_unverified_seed(station: dict[str, Any]) -> bool:
+    if bool(station.get("is_synthetic", False)):
+        return True
+    for container in _nested_props(station):
+        if bool(container.get("is_synthetic", False)):
+            return True
+        status = str(container.get("data_status") or "").strip().lower()
+        if status == "unverified_sample_seed":
+            return True
+    return False
 
 
 def is_eligible_public_supply_station(
@@ -193,8 +295,8 @@ def is_eligible_public_supply_station(
     *,
     include_needs_review: bool = False,
 ) -> bool:
-    """Enforce project-wide public supply eligibility rules."""
-    if _is_unverified_sample_seed(station):
+    """Enforce project-wide real-data public supply eligibility rules."""
+    if _is_synthetic_or_unverified_seed(station):
         return False
 
     qa_status = str(station.get("qa_status") or "").strip().lower()
@@ -217,16 +319,32 @@ def is_eligible_public_supply_station(
     return _extract_station_accessibility(station) == "yes"
 
 
+def _validate_scenario_inputs(
+    utilisation_factor: float, operating_hours_per_day: float
+) -> tuple[float, float]:
+    util = float(utilisation_factor)
+    hours = float(operating_hours_per_day)
+    if not (0.0 < util <= 1.0):
+        raise ValueError("utilisation_factor must be in (0, 1].")
+    if not (0.0 < hours <= 24.0):
+        raise ValueError("operating_hours_per_day must be in (0, 24].")
+    return util, hours
+
+
 def build_supply_station_contract(
     station: dict[str, Any],
     *,
-    utilisation: float = DEFAULT_UTILISATION,
-    operating_hours: float = DEFAULT_OPERATING_HOURS,
+    utilisation_factor: float,
+    operating_hours_per_day: float,
 ) -> dict[str, Any]:
     """Produce the standardized station input contract for supply/GAI modules."""
+    util, hours = _validate_scenario_inputs(utilisation_factor, operating_hours_per_day)
     return {
         "source_record_id": station.get("source_record_id"),
         "zone_id": resolve_canonical_zone_id(station.get("zone_id")),
+        "zone_assignment_status": station.get("zone_assignment_status"),
+        "candidate_zone_ids": station.get("candidate_zone_ids") or [],
+        "zone_boundary_provenance": station.get("zone_boundary_provenance"),
         "qa_status": station.get("qa_status"),
         "reported_status": station.get("reported_status") or station.get("status"),
         "access_classification": str(
@@ -241,20 +359,21 @@ def build_supply_station_contract(
         "fetched_at": station.get("fetched_at"),
         "effective_date": station.get("effective_date"),
         "is_synthetic": bool(station.get("is_synthetic", False)),
-        "utilisation": float(utilisation),
-        "operating_hours": float(operating_hours),
+        "utilisation_factor": util,
+        "operating_hours_per_day": hours,
     }
 
 
 def prepare_zone_supply_inputs(
     stations: Iterable[dict[str, Any]],
     *,
+    utilisation_factor: float,
+    operating_hours_per_day: float,
     zone_features: list[dict[str, Any]] | None = None,
-    utilisation: float = DEFAULT_UTILISATION,
-    operating_hours: float = DEFAULT_OPERATING_HOURS,
     include_needs_review: bool = False,
 ) -> dict[str, Any]:
     """Assign canonical zones, filter eligible public stations, and group by zone."""
+    util, hours = _validate_scenario_inputs(utilisation_factor, operating_hours_per_day)
     mapped = assign_zones_to_stations(stations, zone_features=zone_features)
     eligible: list[dict[str, Any]] = []
     excluded: list[dict[str, Any]] = []
@@ -266,8 +385,8 @@ def prepare_zone_supply_inputs(
             eligible.append(
                 build_supply_station_contract(
                     station,
-                    utilisation=utilisation,
-                    operating_hours=operating_hours,
+                    utilisation_factor=util,
+                    operating_hours_per_day=hours,
                 )
             )
         else:

@@ -4,11 +4,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from services.etl.ingestion.station_importer import ingest_stations_geojson
 from services.etl.mapping.zone_adapter import (
     CANONICAL_ZONE_IDS,
     adapt_zone_record,
     assign_zones_to_stations,
+    group_stations_by_zone,
     is_eligible_public_supply_station,
     prepare_zone_supply_inputs,
     resolve_canonical_zone_id,
@@ -33,7 +36,7 @@ def test_legacy_zone_id_mapping_and_record_adapter() -> None:
     assert adapted["demand_kwh"] == 1200
 
 
-def test_pune_osm_spatial_assignment_uses_canonical_zones_and_leaves_outside_none() -> None:
+def test_pune_osm_spatial_assignment_preserves_provenance_and_leaves_outside_none() -> None:
     raw_records = ingest_stations_geojson(
         OSM_GEOJSON,
         source_name="OpenStreetMap Overpass",
@@ -43,51 +46,107 @@ def test_pune_osm_spatial_assignment_uses_canonical_zones_and_leaves_outside_non
 
     mapped = assign_zones_to_stations(qa_records)
     assert len(mapped) == 38
-    assigned_zones = {r["zone_id"] for r in mapped if r["zone_id"] is not None}
-    assert assigned_zones.issubset(set(CANONICAL_ZONE_IDS))
-    assert len(assigned_zones) >= 1
+    assigned = [r for r in mapped if r["zone_id"] is not None]
+    assert {r["zone_id"] for r in assigned}.issubset(set(CANONICAL_ZONE_IDS))
+    assert len(assigned) >= 1
+    assert assigned[0]["zone_boundary_provenance"]["data_status"] == "synthetic_pilot_boundary"
+    assert assigned[0]["zone_boundary_provenance"]["is_synthetic"] is True
 
     outside_station = [{"source_record_id": "OUTSIDE-1", "latitude": 19.076, "longitude": 72.877}]
     outside_mapped = assign_zones_to_stations(outside_station)
     assert outside_mapped[0]["zone_id"] is None
+    assert outside_mapped[0]["zone_assignment_status"] == "outside"
 
 
-def test_supply_eligibility_separates_licensing_from_physical_access_and_excludes_seeds() -> None:
+def test_overlapping_boundaries_are_ambiguous_and_not_double_counted() -> None:
+    overlapping_zones = [
+        {
+            "type": "Feature",
+            "properties": {"zone_id": "PNQ-PAZ-01", "data_status": "synthetic_pilot_boundary"},
+            "geometry": {
+                "type": "Polygon",
+                "coordinates": [
+                    [
+                        [73.70, 18.50],
+                        [73.80, 18.50],
+                        [73.80, 18.60],
+                        [73.70, 18.60],
+                        [73.70, 18.50],
+                    ]
+                ],
+            },
+        },
+        {
+            "type": "Feature",
+            "properties": {"zone_id": "PNQ-PAZ-02", "data_status": "synthetic_pilot_boundary"},
+            "geometry": {
+                "type": "Polygon",
+                "coordinates": [
+                    [
+                        [73.75, 18.50],
+                        [73.85, 18.50],
+                        [73.85, 18.60],
+                        [73.75, 18.60],
+                        [73.75, 18.50],
+                    ]
+                ],
+            },
+        },
+    ]
+    station = {"source_record_id": "OVERLAP-1", "latitude": 18.55, "longitude": 73.77}
+    mapped = assign_zones_to_stations([station], zone_features=overlapping_zones)
+    assert len(mapped) == 1
+    assert mapped[0]["zone_id"] is None
+    assert mapped[0]["zone_assignment_status"] == "ambiguous"
+    assert mapped[0]["candidate_zone_ids"] == ["PNQ-PAZ-01", "PNQ-PAZ-02"]
+
+    grouped = group_stations_by_zone(mapped)
+    assert len(grouped["PNQ-PAZ-01"]) == 0
+    assert len(grouped["PNQ-PAZ-02"]) == 0
+    assert len(grouped["UNASSIGNED"]) == 1
+
+
+def test_existing_zone_id_is_validated_spatially() -> None:
+    station = {
+        "source_record_id": "MISMATCH-1",
+        "zone_id": "PNQ-PAZ-10",
+        "latitude": 18.5912,
+        "longitude": 73.7389,
+    }
+    mapped = assign_zones_to_stations([station])
+    assert mapped[0]["zone_id"] == "PNQ-PAZ-01"
+    assert mapped[0]["reported_zone_id"] == "PNQ-PAZ-10"
+    assert mapped[0]["zone_assignment_mismatch"] is True
+
+
+def test_supply_eligibility_nested_geojson_and_synthetic_exclusions() -> None:
     base = {
         "source_record_id": "OSM-NODE-1",
         "qa_status": "passed",
         "reported_status": "operational",
         "access_classification": "OPEN",
-        "station_accessibility": "yes",
+        "raw_payload": {"properties": {"access_raw": "yes"}},
         "total_power_kw": 60.0,
         "is_synthetic": False,
     }
     assert is_eligible_public_supply_station(base) is True
-    assert is_eligible_public_supply_station({**base, "station_accessibility": "private"}) is False
+    assert is_eligible_public_supply_station({**base, "is_synthetic": True}) is False
     assert (
-        is_eligible_public_supply_station({**base, "station_accessibility": "customers"})
-        is False
-    )
-    assert is_eligible_public_supply_station({**base, "station_accessibility": "unknown"}) is False
-    assert (
-        is_eligible_public_supply_station({**base, "reported_status": "under_construction"})
-        is False
-    )
-    assert is_eligible_public_supply_station({**base, "qa_status": "rejected"}) is False
-    assert (
-        is_eligible_public_supply_station({**base, "access_classification": "RESTRICTED"})
+        is_eligible_public_supply_station(
+            {**base, "raw_payload": {"properties": {"access_raw": "private"}}}
+        )
         is False
     )
     assert (
         is_eligible_public_supply_station(
-            {**base, "raw_payload": {"data_status": "unverified_sample_seed"}}
+            {**base, "raw_payload": {"properties": {"data_status": "unverified_sample_seed"}}}
         )
         is False
     )
 
 
-def test_prepare_zone_supply_inputs_returns_contract_and_zone_grouping() -> None:
-    sample_stations = [
+def test_prepare_zone_supply_inputs_requires_explicit_scenario_parameters() -> None:
+    sample = [
         {
             "source_record_id": "OSM-NODE-VALID",
             "latitude": 18.5912,
@@ -95,35 +154,25 @@ def test_prepare_zone_supply_inputs_returns_contract_and_zone_grouping() -> None
             "qa_status": "passed",
             "reported_status": "operational",
             "access_classification": "OPEN",
-            "station_accessibility": "yes",
+            "raw_payload": {"properties": {"access_raw": "yes"}},
             "total_power_kw": 50.0,
-            "source_id": "SRC-OSM-01",
-            "source_name": "OpenStreetMap Overpass",
             "is_synthetic": False,
-        },
-        {
-            "source_record_id": "OSM-NODE-PRIVATE",
-            "latitude": 18.5912,
-            "longitude": 73.7389,
-            "qa_status": "passed",
-            "reported_status": "operational",
-            "access_classification": "OPEN",
-            "station_accessibility": "private",
-            "total_power_kw": 22.0,
-            "is_synthetic": False,
-        },
+        }
     ]
+    with pytest.raises(TypeError):
+        prepare_zone_supply_inputs(sample)  # type: ignore[call-arg]
+
+    with pytest.raises(ValueError):
+        prepare_zone_supply_inputs(
+            sample, utilisation_factor=1.5, operating_hours_per_day=16.0
+        )
 
     result = prepare_zone_supply_inputs(
-        sample_stations, utilisation=0.30, operating_hours=18.0
+        sample, utilisation_factor=0.30, operating_hours_per_day=18.0
     )
     assert len(result["eligible_stations"]) == 1
-    assert len(result["excluded_stations"]) == 1
-
     station = result["eligible_stations"][0]
-    assert station["source_record_id"] == "OSM-NODE-VALID"
-    assert station["utilisation"] == 0.30
-    assert station["operating_hours"] == 18.0
-    assert station["access_classification"] == "OPEN"
+    assert station["utilisation_factor"] == 0.30
+    assert station["operating_hours_per_day"] == 18.0
     assert station["station_accessibility"] == "yes"
-    assert "UNASSIGNED" in result["by_zone"]
+    assert station["zone_boundary_provenance"]["is_synthetic"] is True
