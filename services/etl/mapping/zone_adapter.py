@@ -106,7 +106,9 @@ def _point_in_geometry(lon: float, lat: float, geometry: dict[str, Any]) -> bool
 
 
 def _extract_boundary_provenance(props: dict[str, Any]) -> dict[str, Any]:
-    nested_props = props.get("properties") if isinstance(props.get("properties"), dict) else {}
+    nested_props = (
+        props.get("properties") if isinstance(props.get("properties"), dict) else {}
+    )
     data_status = props.get("data_status") or nested_props.get("data_status")
     is_synthetic = props.get("is_synthetic")
     if is_synthetic is None:
@@ -470,7 +472,7 @@ def build_supply_station_contract(
     operating_hours_per_day: float,
     include_needs_review: bool = False,
 ) -> dict[str, Any]:
-    """Produce standardized station contract aligned with PR #26 supply engine."""
+    """Produce standardized station input contract for the analytics supply engine."""
     util, hours = _validate_scenario_inputs(utilisation_factor, operating_hours_per_day)
     zone_code = resolve_canonical_zone_id(
         station.get("zone_code") or station.get("zone_id")
@@ -481,7 +483,7 @@ def build_supply_station_contract(
     station_id = station.get("station_id") or source_record_id
 
     return {
-        # PR #26 aligned supply fields
+        # Supply engine input fields (PR #26 contract)
         "station_id": station_id,
         "source_record_id": source_record_id,
         "zone_code": zone_code,
@@ -529,7 +531,10 @@ def prepare_zone_supply_inputs(
     include_needs_review: bool = False,
     pre_assigned: bool = False,
 ) -> dict[str, Any]:
-    """Assign canonical zones, filter eligible public stations, and preserve exclusion reasons."""
+    """Assign canonical zones, filter eligible public stations, and prepare engine inputs.
+
+    Note: Supply kWh/day calculations are owned by services/analytics/supply, not this adapter.
+    """
     util, hours = _validate_scenario_inputs(utilisation_factor, operating_hours_per_day)
     mapped = (
         list(stations)
@@ -559,32 +564,22 @@ def prepare_zone_supply_inputs(
             excluded.append(contract)
 
     by_zone = group_stations_by_zone(eligible)
-    zone_supply_summary: dict[str, dict[str, Any]] = {}
+    zone_input_summary: dict[str, dict[str, Any]] = {}
     for zone_code in CANONICAL_ZONE_IDS:
         zone_stations = by_zone[zone_code]
-        if not zone_stations:
-            zone_supply_summary[zone_code] = {
-                "zone_code": zone_code,
-                "eligible_station_count": 0,
-                "supply_kwh_day": None,
-                "supply_status": "unknown",
-            }
-        else:
-            total_kwh = sum(
-                s["rated_power_kw"] * util * hours for s in zone_stations
-            )
-            zone_supply_summary[zone_code] = {
-                "zone_code": zone_code,
-                "eligible_station_count": len(zone_stations),
-                "supply_kwh_day": round(total_kwh, 4),
-                "supply_status": "verified",
-            }
+        zone_input_summary[zone_code] = {
+            "zone_code": zone_code,
+            "eligible_station_count": len(zone_stations),
+            "supply_input_status": (
+                "scenario_inputs_ready" if zone_stations else "unknown"
+            ),
+        }
 
     return {
         "eligible_stations": eligible,
         "excluded_stations": excluded,
         "by_zone": by_zone,
-        "zone_supply_summary": zone_supply_summary,
+        "zone_input_summary": zone_input_summary,
         "scenario_provenance": {
             "utilisation_factor": util,
             "operating_hours_per_day": hours,
