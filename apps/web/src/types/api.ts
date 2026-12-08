@@ -38,12 +38,18 @@ export interface StationFeatureProperties {
   connectors: unknown[];
   total_power_kw?: number | null;
   reported_status?: string | null;
-  access?: 'yes' | 'customers_only' | 'private' | 'unknown' | string;
+  station_accessibility?: 'yes' | 'customers' | 'private' | 'unknown' | string;
+  access_classification?: 'OPEN' | 'RESTRICTED' | 'UNVERIFIED' | string;
+  access?: 'yes' | 'customers' | 'customers_only' | 'private' | 'unknown' | string;
   qa_status?: 'passed' | 'needs_review' | 'rejected' | string;
   qa_flags?: string[];
   source_id?: string | null;
   source_name?: string | null;
   source_record_id?: string | null;
+  source_url?: string | null;
+  fetched_at?: string | null;
+  effective_date?: string | null;
+  data_status?: string | null;
   is_synthetic?: boolean;
 }
 

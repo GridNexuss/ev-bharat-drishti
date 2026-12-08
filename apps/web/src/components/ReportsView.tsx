@@ -345,7 +345,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ weights }) => {
 
       <div className="no-print rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 flex items-center gap-2 text-xs text-emerald-900">
         <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
-        All CSV and PDF print exports are generated locally in your browser — no data leaves your device.
+        Standard CSV/PDF print reports are generated locally in your browser; the two Backend MCLP GeoJSON/CSV exports above call the FastAPI optimisation export endpoints.
       </div>
     </div>
   );

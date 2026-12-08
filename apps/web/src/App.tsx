@@ -42,6 +42,7 @@ export function App() {
   // First thing seen on open MUST be Maps
   const [activeTab, setActiveTab] = useState<TabId>('maps');
   const [selectedVehicle, setSelectedVehicle] = useState<VehicleCategory>('All');
+  // Canonical backend zone code for Hinjawadi is PNQ-PAZ-03
   const [selectedZoneId, setSelectedZoneId] = useState<string>('hinjawadi');
   const [focusSiteId, setFocusSiteId] = useState<string | null>(null);
   const [globalSearch, setGlobalSearch] = useState('');

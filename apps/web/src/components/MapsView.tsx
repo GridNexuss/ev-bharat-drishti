@@ -1,3 +1,4 @@
+import type * as GeoJSON from 'geojson';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
@@ -293,7 +294,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
           gridFeasibility: cand.grid_feasibility || 'unknown',
           isMclpSelected: cand.is_selected ?? true,
           priority: idx < 3 ? 'High' : 'Medium',
-          vehicleFocus: matchedPilot?.vehicleFocus ?? ['All', '2W', '3W', '4W', 'Fleet'],
+          vehicleFocus: (matchedPilot?.vehicleFocus ?? ['E-2W', 'E-3W', 'E-4W', 'E-Bus']) as VehicleCategory[],
         };
       });
     }
@@ -314,7 +315,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
       costBasis: 'assumption_pm_edrive_fast_hub_benchmark',
       gridFeasibility: 'unknown',
       isMclpSelected: true,
-      priority: site.priority,
+      priority: site.priority === 'High' ? 'High' : 'Medium',
       vehicleFocus: site.vehicleFocus,
     }));
   }, [apiOptimisation, apiHubs]);
@@ -333,7 +334,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
       ? apiStations.features.map((f) => {
           const powerKw = f.properties.total_power_kw ?? null;
           const status = f.properties.reported_status || 'unknown';
-          const access = f.properties.access || 'unknown';
+          const access = f.properties.station_accessibility || f.properties.access || 'unknown';
           const operator = f.properties.operator || 'unknown';
           const qaStatus = f.properties.qa_status || 'unknown';
           const sourceName = f.properties.source_name || 'FastAPI / OSM';
