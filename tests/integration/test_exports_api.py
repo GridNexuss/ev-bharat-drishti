@@ -4,12 +4,16 @@ import json
 
 import pytest
 from app.api.v1.endpoints import exports
+from app.api.v1.endpoints import optimisation as optimisation_endpoint
 from app.main import app
 from fastapi.testclient import TestClient
 
 from services.analytics.optimisation import pipeline
 from services.analytics.optimisation.pipeline import OptimisationDatasetError
-from services.analytics.service import export_pune_optimisation_artifacts
+from services.analytics.service import (
+    execute_pune_optimisation_with_routing,
+    export_pune_optimisation_artifacts,
+)
 
 
 @pytest.fixture
@@ -118,6 +122,7 @@ def deterministic_datasets(tmp_path, monkeypatch):
             zones_path=zones_path,
         ),
     )
+    return candidates_path, zones_path
 
 
 def test_geojson_download_has_correct_headers_and_features(
@@ -137,6 +142,9 @@ def test_geojson_download_has_correct_headers_and_features(
     geojson = response.json()
     assert geojson["type"] == "FeatureCollection"
     assert geojson["metadata"]["routing_method"] == "valhalla_road_network"
+    assert geojson["metadata"]["budget_inr"] == 200.0
+    assert geojson["metadata"]["max_travel_minutes"] == 15.0
+    assert geojson["metadata"]["avg_speed_kmph"] == 25.0
     assert {feature["id"] for feature in geojson["features"]} == {
         "CAND_001",
         "CAND_003",
@@ -168,9 +176,95 @@ def test_csv_download_has_correct_headers_and_candidate_data(
     rows = list(csv.DictReader(io.StringIO(response.text)))
     assert {row["candidate_id"] for row in rows} == {"CAND_001", "CAND_003"}
     assert {row["routing_method"] for row in rows} == {"valhalla_road_network"}
+    assert {row["run_budget_inr"] for row in rows} == {"200.0"}
+    assert {row["run_max_travel_minutes"] for row in rows} == {"15.0"}
+    assert {row["run_avg_speed_kmph"] for row in rows} == {"25.0"}
     assert all(row["data_status"] == "synthetic_demo" for row in rows)
     assert all(row["cost_basis"] == "test_assumption" for row in rows)
     assert all(row["grid_feasibility"] == "unknown" for row in rows)
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected"),
+    [
+        (
+            {"budget_inr": 200.0},
+            {"budget_inr": 200.0, "max_travel_minutes": 15.0, "avg_speed_kmph": 25.0},
+        ),
+        (
+            {"budget_inr": 200.0, "max_travel_minutes": 12.5, "avg_speed_kmph": 32.0},
+            {"budget_inr": 200.0, "max_travel_minutes": 12.5, "avg_speed_kmph": 32.0},
+        ),
+    ],
+)
+def test_scenario_metadata_matches_between_optimisation_and_exports(
+    client, deterministic_datasets, monkeypatch, payload, expected
+):
+    candidates_path, zones_path = deterministic_datasets
+    monkeypatch.setattr(
+        optimisation_endpoint,
+        "execute_pune_optimisation_with_routing",
+        lambda request: execute_pune_optimisation_with_routing(
+            request,
+            candidates_path=candidates_path,
+            zones_path=zones_path,
+        ),
+    )
+    optimisation = client.post("/api/v1/optimisation/run", json=payload)
+    geojson_response = client.post("/api/v1/exports/optimisation/geojson", json=payload)
+    csv_response = client.post("/api/v1/exports/optimisation/csv", json=payload)
+
+    assert optimisation.status_code == 200
+    assert geojson_response.status_code == 200
+    assert csv_response.status_code == 200
+
+    result = optimisation.json()
+    geojson = geojson_response.json()
+    rows = list(csv.DictReader(io.StringIO(csv_response.text)))
+    metadata = geojson["metadata"]
+    csv_parameters = {
+        "budget_inr": {float(row["run_budget_inr"]) for row in rows},
+        "max_travel_minutes": {float(row["run_max_travel_minutes"]) for row in rows},
+        "avg_speed_kmph": {float(row["run_avg_speed_kmph"]) for row in rows},
+    }
+
+    for parameter, expected_value in expected.items():
+        assert result[parameter] == expected_value
+        assert metadata[parameter] == expected_value
+        assert csv_parameters[parameter] == {expected_value}
+
+    assert result["routing_method"] == metadata["routing_method"]
+    assert {row["routing_method"] for row in rows} == {result["routing_method"]}
+    result_ids = set(result["selected_candidate_ids"])
+    geojson_ids = {feature["id"] for feature in geojson["features"]}
+    csv_ids = {row["candidate_id"] for row in rows}
+    assert result_ids == geojson_ids == csv_ids
+
+    result_provenance = {
+        candidate["candidate_id"]: (
+            candidate["data_status"],
+            candidate["cost_basis"],
+            candidate["grid_feasibility"],
+        )
+        for candidate in result["selected_candidates"]
+    }
+    geojson_provenance = {
+        feature["id"]: (
+            feature["properties"]["data_status"],
+            feature["properties"]["cost_basis"],
+            feature["properties"]["grid_feasibility"],
+        )
+        for feature in geojson["features"]
+    }
+    csv_provenance = {
+        row["candidate_id"]: (
+            row["data_status"],
+            row["cost_basis"],
+            row["grid_feasibility"],
+        )
+        for row in rows
+    }
+    assert result_provenance == geojson_provenance == csv_provenance
 
 
 @pytest.mark.parametrize(

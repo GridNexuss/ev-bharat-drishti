@@ -28,6 +28,9 @@ def test_optimisation_endpoint_returns_valid_result(client):
 
     data = response.json()
     assert data["solver_status"] == "optimal"
+    assert data["budget_inr"] == 25_000_000
+    assert data["max_travel_minutes"] == 15
+    assert data["avg_speed_kmph"] == 25
     assert data["total_cost_inr"] <= data["budget_inr"]
     assert 0 <= data["coverage_percentage"] <= 100
     assert len(data["selected_candidates"]) == len(
@@ -69,6 +72,8 @@ def test_optimisation_response_reports_routing_method_once(
     assert response.status_code == 200
     data = response.json()
     assert data["routing_method"] == routing_method
+    assert data["max_travel_minutes"] == 15
+    assert data["avg_speed_kmph"] == 25
     assert builder_calls == 1
     assert {
         "solver_status",
@@ -82,6 +87,8 @@ def test_optimisation_response_reports_routing_method_once(
         "selected_candidates",
         "covered_zone_ids",
         "model_note",
+        "max_travel_minutes",
+        "avg_speed_kmph",
     }.issubset(data)
 
 
@@ -99,6 +106,22 @@ def test_optimisation_openapi_documents_routing_method(client):
         "valhalla_road_network",
         "haversine_circuity_estimate",
     ]
+    assert {"budget_inr", "max_travel_minutes", "avg_speed_kmph"}.issubset(
+        response_schema["properties"]
+    )
+
+
+def test_optimisation_response_uses_effective_default_scenario_parameters(client):
+    response = client.post(
+        "/api/v1/optimisation/run",
+        json={"budget_inr": 25_000_000},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["budget_inr"] == 25_000_000
+    assert data["max_travel_minutes"] == 15
+    assert data["avg_speed_kmph"] == 25
 
 
 def test_optimisation_preserves_candidate_data_quality_labels(client):
