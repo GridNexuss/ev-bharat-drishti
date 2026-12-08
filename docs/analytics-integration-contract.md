@@ -1,11 +1,11 @@
 # Analytics API Integration Contract
 
-**Status:** implementation preparation; proposed contract, not a live API.
+**Status:** persistence and read APIs are implemented; POST run orchestration remains pending.
 
 **Scope:** zone analytics runs, persisted results, and frontend retrieval. This
 document complements the provisional schemas in
-`services/api/app/schemas/analytics.py` and does not claim that analytics routes
-or calculations are implemented.
+`services/api/app/schemas/analytics.py`. The implemented read routes return stored
+snapshots only and do not perform analytics calculations.
 
 ## Contract status
 
@@ -29,13 +29,25 @@ These are shape and framework conventions, not approval of analytics formulas,
 data quality, or synthetic policy. The schema's fixed GAI weights are still
 marked provisional in code and must not be treated as final product calibration.
 
+### Implemented persistence and read behavior
+
+- `analytics_runs` and `analytics_run_zone_metrics` persist validated immutable
+  snapshots atomically; persistence does not calculate metrics.
+- `GET /api/v1/analytics/runs/{run_id}` returns the stored request, scenario and
+  provenance snapshots, timestamps, and ordered zone metrics. UUIDs are required;
+  malformed IDs return 422 and unknown runs return 404.
+- `GET /api/v1/zones/metrics` requires `run_id` and supports exact `zone_code`,
+  `limit` (default 100, 1–500), and non-negative `offset`. Results are ordered by
+  `zone_code`; `pagination.total` is counted before pagination. Invalid parameters
+  return 422 and unknown runs return 404.
+- These retrieval endpoints preserve stored nulls and provenance and never
+  recalculate results. Unexpected server errors use sanitized error responses.
+
 ### Proposed decisions in this document
 
-The endpoint status codes, synchronous run response, `Location` header,
-`run_id` persistence shape, `GET /zones/metrics` query parameters, default
-pagination for metrics, and recommended synthetic-data default below are
-implementation proposals. They become contracts only after owner agreement and
-matching OpenAPI and tests.
+The synchronous POST response, `Location` header, scenario parameters, and
+recommended synthetic-data default below remain proposals. The implemented GET
+contracts above are backed by schemas and tests.
 
 ### Unresolved dependencies
 
@@ -46,17 +58,16 @@ not finalized. Do not implement or advertise them as settled behavior.
 
 ## Current backend state
 
-- `main.py` registers station, zone, optimisation, and export routers under
-  `/api/v1`. It does not register analytics routes.
+- `main.py` registers the analytics router before the zone router so the literal
+  `/zones/metrics` route cannot be captured by `/zones/{zone_code}`.
 - `AnalyticsRunRequest`, `AnalyticsRunResponse`,
   `PaginatedZoneAnalyticsMetricsResponse`, and `ZoneAnalyticsMetrics` exist.
   They validate shape, finite values, provenance fields, and GAI completeness;
   they do not calculate analytics.
-- `tests/unit/test_analytics_schemas.py` covers schema validation and null and
-  incomplete-result invariants. There are no analytics route or persistence
-  tests yet.
-- The SQLAlchemy models contain `data_sources`, `stations`, and `zones`. There
-  is no analytics-run table or result persistence model.
+- Unit route tests and an opt-in disposable PostGIS integration test cover stored
+  run reads, pagination, filtering, snapshots, nulls, provenance and errors.
+- Analytics persistence models and repository functions are implemented. The
+  repository stores validated results but does not calculate them.
 - `services/etl/loading/postgis_loader.py` maps the zone input's `zone_id` (or
   `zone_code`) to the public `zones.zone_code`. No shared analytics zone adapter
   or demand/supply/GAI engine interface is currently present.
@@ -108,12 +119,12 @@ finalized. The current schema's proposed weights (0.35, 0.25, 0.25, 0.15) are
 provisional and fixed by validation; they are not an approved calculation
 policy.
 
-## Proposed route contracts
+## Route contracts
 
-These are proposals that must be reflected in OpenAPI and agreed with the
-frontend before implementation.
+The two GET routes below are implemented. Run creation remains a proposal and
+must be agreed with the integration owners before implementation.
 
-### `POST /api/v1/analytics/runs`
+### Pending: `POST /api/v1/analytics/runs`
 
 Use the existing `AnalyticsRunRequest` filters: optional `zone_codes` and
 `include_synthetic`. `zone_codes` are trimmed, nonblank, and unique. Extend the
@@ -138,9 +149,11 @@ an implementation decision if engine latency requires it.
 
 ### `GET /api/v1/analytics/runs/{run_id}`
 
-Return the persisted run snapshot using `AnalyticsRunResponse`. A run ID must
-be opaque, stable, and unique (UUID is recommended). Return 404 for an unknown
-ID. Retrieval must not recalculate results from newer source data.
+Return the persisted run snapshot using `StoredAnalyticsRunResponse`, which
+extends `AnalyticsRunResponse` with request/scenario/provenance snapshots and
+persisted timestamps. `run_id` is a UUID. Return 404 for an unknown ID and 422
+for a malformed UUID. Retrieval does not recalculate results from newer source
+data.
 
 ### `GET /api/v1/zones/metrics`
 
@@ -210,14 +223,14 @@ decisions.
 
 ## Error handling proposal
 
-Use the existing `{"detail": ...}` envelope. Proposed behavior is 422 for
-invalid request, scenario, or unknown requested `zone_code`; 404 for an unknown
-run ID; and 503 when the adapter/engine or required dataset is unavailable for
-the whole request. Missing component data for an individual known zone is a successful
-incomplete/unavailable result with nulls, not a fabricated value or a failed
-whole-run response. Keep sensitive exception text out of responses. Confirm
-these status choices before implementation because no analytics route currently
-defines live error behavior.
+The implemented read routes use the existing `{"detail": ...}` envelope:
+invalid UUIDs and query parameters return 422, unknown run IDs return 404, and
+unexpected errors return a sanitized 500 or database-connectivity 503. POST
+orchestration still needs an agreed mapping for invalid requested zones and
+adapter/engine failures. Missing component data for an individual known zone
+must remain a successful incomplete/unavailable result with nulls, not a
+fabricated value or a failed whole-run response. Keep sensitive exception text
+out of responses.
 
 ## Portable local database connection
 
@@ -250,8 +263,9 @@ name and must not inherit the development loopback address blindly.
 
 ## Acceptance tests required before release
 
-1. OpenAPI registers all three routes and schemas after implementation; route
-   ordering returns metrics from `/api/v1/zones/metrics`.
+1. Implemented read routes are registered in OpenAPI; route-order tests ensure
+   `/api/v1/zones/metrics` is not captured by the dynamic zone detail route.
+   POST registration remains pending.
 2. Request validation covers blank/duplicate/unknown `zone_codes`, scenario
    bounds, booleans, NaN/infinity, and the agreed synthetic policy.
 3. Adapter tests prove every requested canonical `zone_code` maps explicitly
@@ -262,13 +276,14 @@ name and must not inherit the development loopback address blindly.
 5. Schema/API tests prove null preservation, exact `missing_components`, null
    `gai_score` for incomplete/unavailable zones, and that only complete scores
    can be ranked.
-6. Persistence integration tests use a uniquely named disposable PostGIS
-   database; verify atomic creation, scenario/provenance snapshots, stable GET
-   retrieval, unknown-run 404, and paginated per-run metrics. Never run these
-   tests against the development database.
-7. Frontend-facing tests verify stable `zone_code` results, pagination totals,
-   422/404/503 envelopes, CORS origins, and explicit synthetic/unavailable
-   fields.
+6. The opt-in persistence integration test uses a uniquely named disposable
+   PostGIS database and verifies atomic creation, scenario/provenance snapshots,
+   stable GET retrieval, unknown-run 404, and paginated per-run metrics. Never
+   run it against the development database.
+7. Read-route tests verify stable `zone_code` results, pagination totals,
+   422/404/sanitized error envelopes, CORS origins, and explicit
+   synthetic/unavailable fields. POST-specific frontend tests remain pending.
 
-Until these dependencies and acceptance tests are satisfied, the schemas remain
-provisional and the analytics routes must not be described as available.
+The read endpoints are available for stored runs. The POST route remains
+unimplemented until the unresolved adapter, engine, scenario and policy
+dependencies are agreed. Do not describe POST orchestration as available.
