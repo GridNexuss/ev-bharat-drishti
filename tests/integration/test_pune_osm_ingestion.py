@@ -17,12 +17,25 @@ from sqlalchemy import create_engine, delete, func, inspect, select, text, tuple
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 
+from scripts.correct_synthetic_station_provenance import (
+    DATA_STATUS as CORRECTION_DATA_STATUS,
+)
+from scripts.correct_synthetic_station_provenance import (
+    TARGET_SOURCE_NAME,
+    TARGET_SOURCE_RECORD_ID,
+    TARGET_STATION_ID,
+    TARGET_STATION_NAME,
+    CorrectionSafetyError,
+    correct_station_provenance,
+)
 from scripts.ingest_pune_osm_stations import (
     SOURCE_ID,
     SOURCE_METADATA,
     ingest_pune_osm_stations,
     register_osm_source,
 )
+from services.etl.ingestion.station_importer import ingest_stations_geojson
+from services.etl.loading.postgis_loader import load_stations_to_postgis
 from services.etl.validation.qa_checks import run_station_qa_pipeline
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -110,7 +123,7 @@ def _insert_curated_seeds(test_session: sessionmaker[Session]) -> list[tuple[str
                     qa_status=record["qa_status"],
                     qa_flags=record["qa_flags"],
                     raw_payload=raw_payload,
-                    is_synthetic=False,
+                    is_synthetic=bool(record.get("is_synthetic", False)),
                     geom=WKTElement(
                         f"POINT({record['longitude']} {record['latitude']})",
                         srid=4326,
@@ -290,6 +303,226 @@ def test_pune_osm_ingestion_registers_source_and_reports_api_counts() -> None:
         try:
             if writes_started:
                 _remove_test_records(test_session, osm_ids, seed_keys)
+        finally:
+            app.dependency_overrides.clear()
+            app.dependency_overrides.update(original_overrides)
+            database_engine.dispose()
+
+
+@pytest.mark.skipif(
+    not os.getenv("PUNE_OSM_TEST_DATABASE_URL"),
+    reason="Set PUNE_OSM_TEST_DATABASE_URL to a uniquely named disposable PostGIS database",
+)
+def test_synthetic_sample_ingestion_api_and_correction_safeguards(tmp_path: Path) -> None:
+    database_url = os.environ["PUNE_OSM_TEST_DATABASE_URL"]
+    expected_database = _validate_test_database_name(make_url(database_url).database)
+    database_engine = create_engine(database_url, pool_pre_ping=True)
+    test_session = sessionmaker(bind=database_engine, expire_on_commit=False)
+    original_overrides = app.dependency_overrides.copy()
+    seed_key = (TARGET_SOURCE_NAME, TARGET_SOURCE_RECORD_ID)
+    writes_started = False
+
+    def override_get_db():
+        with test_session() as db:
+            yield db
+
+    try:
+        snapshot = _verify_empty_test_database(database_engine, expected_database)
+        assert snapshot["stations"] == snapshot["zones"] == snapshot["data_sources"] == 0
+
+        sample_records = json.loads(SAMPLE_PATH.read_text(encoding="utf-8"))
+        sample = next(
+            row for row in sample_records if row["source_record_id"] == TARGET_SOURCE_RECORD_ID
+        )
+        feature = {
+            "type": "Feature",
+            "id": TARGET_SOURCE_RECORD_ID,
+            "is_synthetic": True,
+            "data_status": "unverified_sample_seed",
+            "properties": {key: value for key, value in sample.items() if key != "data_status"},
+            "geometry": {
+                "type": "Point",
+                "coordinates": [sample["longitude"], sample["latitude"]],
+            },
+        }
+        source_path = tmp_path / "synthetic_sample.geojson"
+        source_path.write_text(
+            json.dumps({"type": "FeatureCollection", "features": [feature]}),
+            encoding="utf-8",
+        )
+        imported = ingest_stations_geojson(
+            source_path,
+            source_name=sample["source_name"],
+            source_url=sample["source_url"],
+            fetched_at=None,
+        )
+        qa_records = run_station_qa_pipeline(imported)["records"]
+        assert qa_records[0]["is_synthetic"] is True
+        assert qa_records[0]["data_status"] == "unverified_sample_seed"
+        assert qa_records[0]["station_accessibility"] == "unknown"
+
+        writes_started = True
+        loaded = load_stations_to_postgis(
+            database_engine,
+            qa_records,
+            include_needs_review=True,
+            source_id=None,
+        )
+        assert loaded == {"loaded_count": 1, "skipped_count": 0}
+
+        with test_session() as db:
+            station = db.scalar(
+                select(Station).where(
+                    Station.source_name == TARGET_SOURCE_NAME,
+                    Station.source_record_id == TARGET_SOURCE_RECORD_ID,
+                )
+            )
+            assert station is not None
+            assert station.source_id is None
+            assert station.is_synthetic is True
+            assert station.raw_payload["properties"]["is_synthetic"] is True
+            assert station.raw_payload["properties"]["data_status"] == "unverified_sample_seed"
+            station_id = station.id
+
+        app.dependency_overrides[get_db] = override_get_db
+        with TestClient(app) as client:
+            listing = client.get("/api/v1/stations", params={"include_synthetic": "true"})
+            assert listing.status_code == 200
+            api_station = next(
+                feature["properties"]
+                for feature in listing.json()["features"]
+                if feature["properties"]["source_record_id"] == TARGET_SOURCE_RECORD_ID
+            )
+            assert api_station["is_synthetic"] is True
+            assert api_station["data_status"] == "unverified_sample_seed"
+            assert api_station["station_accessibility"] == "unknown"
+
+            detail = client.get(f"/api/v1/stations/{station_id}")
+            assert detail.status_code == 200
+            detail_payload = detail.json()
+            assert detail_payload["is_synthetic"] is True
+            assert detail_payload["data_status"] == "unverified_sample_seed"
+            assert detail_payload["station_accessibility"] == "unknown"
+
+        # Replace the disposable row with the exact legacy shape to exercise the
+        # correction script's dry-run, authorization, one-row update and idempotency.
+        with test_session.begin() as db:
+            db.execute(
+                delete(Station).where(
+                    Station.source_name == TARGET_SOURCE_NAME,
+                    Station.source_record_id == TARGET_SOURCE_RECORD_ID,
+                )
+            )
+            legacy_payload = {**sample, "is_synthetic": True}
+            legacy_payload.pop("data_status", None)
+            db.add(
+                Station(
+                    id=TARGET_STATION_ID,
+                    source_id=None,
+                    source_name=TARGET_SOURCE_NAME,
+                    source_record_id=TARGET_SOURCE_RECORD_ID,
+                    source_url=sample["source_url"],
+                    access_classification=sample["access_classification"],
+                    fetched_at=None,
+                    station_name=TARGET_STATION_NAME,
+                    operator=sample["operator"],
+                    connectors=sample["connectors"],
+                    reported_status=sample["reported_status"],
+                    qa_status="passed",
+                    qa_flags=[],
+                    raw_payload=legacy_payload,
+                    is_synthetic=True,
+                    geom=WKTElement(
+                        f"POINT({sample['longitude']} {sample['latitude']})",
+                        srid=4326,
+                    ),
+                )
+            )
+
+        with test_session() as db:
+            legacy_station = db.get(Station, TARGET_STATION_ID)
+            assert legacy_station is not None
+            before_payload = dict(legacy_station.raw_payload)
+            before_fields = {
+                "source_id": legacy_station.source_id,
+                "source_name": legacy_station.source_name,
+                "source_record_id": legacy_station.source_record_id,
+                "station_name": legacy_station.station_name,
+                "reported_status": legacy_station.reported_status,
+                "qa_status": legacy_station.qa_status,
+                "qa_flags": list(legacy_station.qa_flags),
+                "is_synthetic": legacy_station.is_synthetic,
+                "updated_at": legacy_station.updated_at,
+            }
+
+        with pytest.raises(CorrectionSafetyError, match="expected correction target"):
+            correct_station_provenance(
+                database_engine,
+                expected_database="evbharat_wrong_target",
+            )
+        with test_session() as db:
+            assert db.get(Station, TARGET_STATION_ID).raw_payload == before_payload
+
+        dry_run = correct_station_provenance(
+            database_engine,
+            expected_database=expected_database,
+        )
+        assert dry_run["status"] == "dry_run"
+        with test_session() as db:
+            assert db.get(Station, TARGET_STATION_ID).raw_payload == before_payload
+
+        with pytest.raises(CorrectionSafetyError, match="both --apply"):
+            correct_station_provenance(
+                database_engine,
+                expected_database=expected_database,
+                apply=True,
+            )
+
+        corrected = correct_station_provenance(
+            database_engine,
+            expected_database=expected_database,
+            apply=True,
+            authorize_write=True,
+        )
+        assert corrected["status"] == "corrected"
+        assert corrected["affected_rows"] == 1
+        with test_session() as db:
+            corrected_station = db.get(Station, TARGET_STATION_ID)
+            assert corrected_station is not None
+            assert corrected_station.raw_payload == {
+                **before_payload,
+                "data_status": CORRECTION_DATA_STATUS,
+            }
+            assert {
+                "source_id": corrected_station.source_id,
+                "source_name": corrected_station.source_name,
+                "source_record_id": corrected_station.source_record_id,
+                "station_name": corrected_station.station_name,
+                "reported_status": corrected_station.reported_status,
+                "qa_status": corrected_station.qa_status,
+                "qa_flags": list(corrected_station.qa_flags),
+                "is_synthetic": corrected_station.is_synthetic,
+                "updated_at": corrected_station.updated_at,
+            } == before_fields
+
+        repeated = correct_station_provenance(
+            database_engine,
+            expected_database=expected_database,
+            apply=True,
+            authorize_write=True,
+        )
+        assert repeated["status"] == "already_corrected"
+        assert repeated["affected_rows"] == 0
+    finally:
+        try:
+            if writes_started:
+                with test_session.begin() as db:
+                    db.execute(
+                        delete(Station).where(
+                            Station.source_name == seed_key[0],
+                            Station.source_record_id == seed_key[1],
+                        )
+                    )
         finally:
             app.dependency_overrides.clear()
             app.dependency_overrides.update(original_overrides)
