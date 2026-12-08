@@ -21,11 +21,18 @@ SOURCE_METADATA = {
     "official_url": "https://www.openstreetmap.org",
     "access_classification": "OPEN",
     "licence_or_access_basis": "ODbL (attribution and share-alike required)",
-    "geographic_coverage": "Pune District / Maharashtra / India",
+    "geographic_coverage": (
+        "Pune city administrative-boundary extract "
+        "(urban-core subset; not full Pune District)"
+    ),
     "update_frequency": "Continuous community updates",
     "retrieval_date": date(2026, 11, 27),
-    "data_used_for": "Roads, toll plazas, fuel outlets, POIs, and public charger records",
-    "limitations": "Community data may have missing tags or duplicates; requires validation.",
+    "data_used_for": "Pune city OpenStreetMap charging-station extract",
+    "limitations": (
+        "Urban-core subset, not full Pune District; community records may have "
+        "missing tags or duplicates. "
+        "Operational status is not independently verified."
+    ),
 }
 
 
@@ -53,7 +60,7 @@ def ingest_pune_osm_stations(
         source_id=SOURCE_ID,
         source_name="OpenStreetMap Overpass",
         source_url="https://www.openstreetmap.org",
-        effective_date="2026-03-15",
+        fetched_at=None,
     )
     qa_result = run_station_qa_pipeline(raw_records)
     load_result = load_stations_to_postgis(

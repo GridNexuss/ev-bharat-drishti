@@ -27,6 +27,9 @@ def test_qa_pipeline_flags_swapped_and_out_of_bounds_records() -> None:
     assert result["summary"]["duplicate_candidate_count"] == 1
 
     by_id = {row["source_record_id"]: row for row in result["records"]}
+    assert all(
+        row["data_status"] == "unverified_sample_seed" for row in result["records"]
+    )
     assert by_id["EVY-PUNE-2002"]["qa_status"] == "needs_review"
     assert "swapped_lat_lon_suspected" in by_id["EVY-PUNE-2002"]["qa_flags"]
     assert "outside_pune_district_bbox" in by_id["EVY-PUNE-2002"]["qa_flags"]
@@ -43,6 +46,10 @@ def test_prepare_station_load_rows_skips_needs_review_by_default() -> None:
     assert len(skipped) == 2
     assert all(row["srid"] == 4326 for row in ready)
     assert all(row["is_synthetic"] is False for row in ready)
+    assert all(
+        json.loads(row["raw_payload"])["data_status"] == "unverified_sample_seed"
+        for row in ready
+    )
 
 
 def test_prepare_station_load_rows_populates_source_qa_flags_and_raw_payload() -> None:
@@ -69,6 +76,37 @@ def test_prepare_station_load_rows_populates_source_qa_flags_and_raw_payload() -
     raw_payload = json.loads(row["raw_payload"])
     assert raw_payload["source_record_id"] == "OCM-101"
     assert raw_payload["custom_extra"] == "abc"
+
+
+def test_station_accessibility_and_sample_status_are_persisted_in_nested_geojson() -> None:
+    record = {
+        "source_name": "OpenStreetMap Overpass",
+        "source_record_id": "OSM-NODE-123",
+        "station_name": "Example Charger",
+        "latitude": 18.5204,
+        "longitude": 73.8567,
+        "qa_status": "passed",
+        "access_classification": "OPEN",
+        "station_accessibility": "customers",
+        "data_status": "unverified_sample_seed",
+        "raw_payload": {
+            "type": "Feature",
+            "properties": {
+                "station_code": "OSM-NODE-123",
+                "raw_tags": {"access": "customers"},
+            },
+            "geometry": {"type": "Point", "coordinates": [73.8567, 18.5204]},
+        },
+    }
+
+    ready, skipped = prepare_station_load_rows([record])
+
+    assert skipped == []
+    payload = json.loads(ready[0]["raw_payload"])
+    properties = payload["properties"]
+    assert properties["raw_tags"]["access"] == "customers"
+    assert properties["station_accessibility"] == "customers"
+    assert properties["data_status"] == "unverified_sample_seed"
 
 
 def test_prepare_station_load_rows_does_not_default_missing_qa_status_to_passed() -> None:
