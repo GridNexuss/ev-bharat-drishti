@@ -8,12 +8,13 @@ from uuid import UUID
 
 from app.database.models import AnalyticsRun, AnalyticsRunZoneMetric
 from app.schemas.analytics import (
+    AnalyticsRunRequest,
     AnalyticsRunResponse,
     PaginatedZoneAnalyticsMetricsResponse,
     ZoneAnalyticsMetrics,
 )
 from pydantic import ValidationError
-from sqlalchemy import Engine, insert, select
+from sqlalchemy import Engine, func, insert, select
 from sqlalchemy.exc import IntegrityError
 
 
@@ -38,6 +39,10 @@ def _json_snapshot(value: Any, name: str, *, required: bool = False) -> dict[str
 
 
 def _validated_response(response: AnalyticsRunResponse | dict[str, Any]) -> AnalyticsRunResponse:
+    # Pydantic does not revalidate an existing model instance by default. Dumping to
+    # plain data first catches post-construction mutation before it reaches JSONB.
+    if isinstance(response, AnalyticsRunResponse):
+        response = response.model_dump(mode="python")
     try:
         parsed = AnalyticsRunResponse.model_validate(response)
         UUID(parsed.run_id)
@@ -52,17 +57,35 @@ def _validated_response(response: AnalyticsRunResponse | dict[str, Any]) -> Anal
     return parsed
 
 
+def _validated_request_snapshot(
+    request_snapshot: AnalyticsRunRequest | dict[str, Any],
+    persisted_zone_codes: list[str],
+) -> dict[str, Any]:
+    if isinstance(request_snapshot, AnalyticsRunRequest):
+        request_snapshot = request_snapshot.model_dump(mode="python")
+    try:
+        request = AnalyticsRunRequest.model_validate(request_snapshot)
+    except ValidationError as exc:
+        raise ValueError("Analytics request snapshot is invalid.") from exc
+    if request.zone_codes is not None and set(request.zone_codes) != set(persisted_zone_codes):
+        raise ValueError("Requested zone_codes must match persisted result zone_codes.")
+    serialized = request.model_dump(mode="json")
+    return _json_snapshot(serialized, "request_snapshot", required=True) or {}
+
+
 def save_analytics_run(
     engine: Engine,
     response: AnalyticsRunResponse | dict[str, Any],
     *,
-    request_snapshot: dict[str, Any],
+    request_snapshot: AnalyticsRunRequest | dict[str, Any],
     scenario_snapshot: dict[str, Any] | None = None,
     provenance_snapshot: dict[str, Any] | None = None,
 ) -> UUID:
     """Save a complete result snapshot in one transaction; never calculate metrics."""
     run = _validated_response(response)
-    request_data = _json_snapshot(request_snapshot, "request_snapshot", required=True)
+    request_data = _validated_request_snapshot(
+        request_snapshot, [zone.zone_code for zone in run.zones]
+    )
     scenario_data = _json_snapshot(scenario_snapshot, "scenario_snapshot")
     provenance_data = _json_snapshot(provenance_snapshot, "provenance_snapshot")
     run_id = UUID(run.run_id)
@@ -153,9 +176,9 @@ def get_analytics_zone_metrics(
         parsed_id = UUID(str(run_id))
     except (TypeError, ValueError) as exc:
         raise ValueError("run_id must be a UUID.") from exc
-    if isinstance(limit, bool) or not 1 <= limit <= 500:
+    if type(limit) is not int or not 1 <= limit <= 500:
         raise ValueError("limit must be between 1 and 500.")
-    if isinstance(offset, bool) or offset < 0:
+    if type(offset) is not int or offset < 0:
         raise ValueError("offset must be non-negative.")
     if zone_code is not None and not zone_code.strip():
         raise ValueError("zone_code must not be blank.")
@@ -166,7 +189,7 @@ def get_analytics_zone_metrics(
         ).scalar_one_or_none()
         if exists is None:
             return None
-        count_query = select(AnalyticsRunZoneMetric.zone_code).where(
+        count_query = select(func.count()).select_from(AnalyticsRunZoneMetric).where(
             AnalyticsRunZoneMetric.run_id == parsed_id
         )
         page_query = select(AnalyticsRunZoneMetric.metrics).where(
@@ -175,7 +198,7 @@ def get_analytics_zone_metrics(
         if zone_code is not None:
             count_query = count_query.where(AnalyticsRunZoneMetric.zone_code == zone_code)
             page_query = page_query.where(AnalyticsRunZoneMetric.zone_code == zone_code)
-        total = len(connection.execute(count_query).all())
+        total = connection.execute(count_query).scalar_one()
         page = connection.execute(
             page_query.order_by(AnalyticsRunZoneMetric.zone_code)
             .limit(limit)
