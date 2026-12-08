@@ -82,13 +82,16 @@ def _insert_curated_seeds(test_session: sessionmaker[Session]) -> list[tuple[str
         if record["source_record_id"] in CURATED_SEED_IDS
     ]
     assert len(seeds) == 3
+    assert all(
+        record.get("data_status") == "unverified_sample_seed" for record in seeds
+    )
 
     qa_records = run_station_qa_pipeline(seeds)["records"]
     owned_keys: list[tuple[str, str]] = []
     with test_session.begin() as db:
         for record in qa_records:
             record_id = record["source_record_id"]
-            data_status = "unverified_sample_seed"
+            data_status = record["data_status"]
             raw_payload = {
                 **record,
                 "data_status": data_status,

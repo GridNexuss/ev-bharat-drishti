@@ -46,6 +46,8 @@
 - **Counts:** The OSM import contains 38 source records. The three unverified sample seeds are separate and are not included in or relabelled as OSM records; an environment containing those three records should report 41 stations overall through `/api/v1/stations`.
 - **Isolated verification:** Point both variables at an empty, isolated PostGIS test database before migrating and running the focused test:
 
+  Use a uniquely named database matching `evbharat_pune_osm_test_<12 lowercase hex characters>` (for example, `evbharat_pune_osm_test_0123456789ab`). The database name in `PUNE_OSM_TEST_DATABASE_URL` must match this pattern; the test rejects the development database, system databases, and other names.
+
   ```powershell
   $env:PUNE_OSM_TEST_DATABASE_URL = "<isolated PostGIS URL>"
   $env:DATABASE_URL = $env:PUNE_OSM_TEST_DATABASE_URL
