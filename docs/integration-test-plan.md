@@ -91,9 +91,10 @@ acceptance criterion is already covered.
    provenance, and parity among optimisation, GeoJSON, and CSV outputs.
 6. **Develop the frontend in parallel:** Ayesha may build against agreed API
    schemas, CORS, data-status, and error contracts using labelled fixtures while
-   backend work proceeds. Do not treat fixture-only or mocked integration as
-   final acceptance. Update documentation follow-ups from PR #39 after
-   synchronizing its target revision.
+   backend work proceeds. See the verified implemented routes in
+   [frontend-api-handoff.md](frontend-api-handoff.md). Do not treat fixture-only
+   or mocked integration as final acceptance. Update documentation follow-ups
+   from PR #39 after synchronizing its target revision.
 7. **Run final MVP acceptance:** execute E2E-01 with reviewed inputs, isolated
    PostGIS, the live backend, and the runnable MapLibre frontend. All P0
    scenarios, including live frontend/backend integration, must pass.
