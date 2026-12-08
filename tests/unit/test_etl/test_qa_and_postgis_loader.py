@@ -27,6 +27,9 @@ def test_qa_pipeline_flags_swapped_and_out_of_bounds_records() -> None:
     assert result["summary"]["duplicate_candidate_count"] == 1
 
     by_id = {row["source_record_id"]: row for row in result["records"]}
+    assert all(
+        row["data_status"] == "unverified_sample_seed" for row in result["records"]
+    )
     assert by_id["EVY-PUNE-2002"]["qa_status"] == "needs_review"
     assert "swapped_lat_lon_suspected" in by_id["EVY-PUNE-2002"]["qa_flags"]
     assert "outside_pune_district_bbox" in by_id["EVY-PUNE-2002"]["qa_flags"]
@@ -43,6 +46,10 @@ def test_prepare_station_load_rows_skips_needs_review_by_default() -> None:
     assert len(skipped) == 2
     assert all(row["srid"] == 4326 for row in ready)
     assert all(row["is_synthetic"] is False for row in ready)
+    assert all(
+        json.loads(row["raw_payload"])["data_status"] == "unverified_sample_seed"
+        for row in ready
+    )
 
 
 def test_prepare_station_load_rows_populates_source_qa_flags_and_raw_payload() -> None:

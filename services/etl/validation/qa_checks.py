@@ -16,10 +16,13 @@ def _infer_is_synthetic(record: dict[str, Any]) -> bool:
     source_name = str(record.get("source_name") or "").lower()
     source_id = str(record.get("source_record_id") or "").lower()
     data_status = str(record.get("data_status") or "").lower()
+    provenance_fields = (source_name, source_id)
+    if data_status != "unverified_sample_seed":
+        provenance_fields += (data_status,)
     return any(
         token in field
         for token in ("synthetic", "sample", "mock", "demo", "test")
-        for field in (source_name, source_id, data_status)
+        for field in provenance_fields
     )
 
 
