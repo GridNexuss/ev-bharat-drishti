@@ -261,8 +261,8 @@ def ingest_stations_geojson(
                 "source_url": props.get("source_url") or source_url,
                 "fetched_at": props.get("fetched_at") or retrieved_ts,
                 "effective_date": props.get("effective_date") or dataset_effective_date,
-                "is_synthetic": props.get("is_synthetic"),
-                "data_status": props.get("data_status"),
+                "is_synthetic": props.get("is_synthetic", feature.get("is_synthetic")),
+                "data_status": props.get("data_status", feature.get("data_status")),
                 "raw_payload": feature,
             }
         )
