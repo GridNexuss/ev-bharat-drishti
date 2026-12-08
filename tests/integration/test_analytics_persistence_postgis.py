@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import sys
+from ipaddress import ip_interface
 from uuid import uuid4
 
 import pytest
@@ -23,6 +24,16 @@ DATABASE_NAME_PATTERN = re.compile(r"^evbharat_analytics_test_[a-f0-9]{12}$")
 BASE_REVISION = "1a1f8a5fd382"
 
 
+def test_disposable_database_url_rejects_query_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(
+        TEST_URL_ENV,
+        "postgresql+psycopg://tester:secret@localhost:5432/"
+        "evbharat_analytics_test_0123456789ab?host=127.0.0.2",
+    )
+    with pytest.raises(pytest.fail.Exception, match="query parameters"):
+        _connection_url()
+
+
 def _connection_url() -> tuple[str, str]:
     value = os.environ.get(TEST_URL_ENV)
     if not value:
@@ -33,16 +44,18 @@ def _connection_url() -> tuple[str, str]:
         pytest.fail("Refusing database write: test database name fails the strict guard.")
     if url.host not in {"localhost", "127.0.0.1"} or url.port not in {None, 5432}:
         pytest.fail("Refusing database write: only local PostgreSQL on port 5432 is allowed.")
+    if url.query:
+        pytest.fail("Refusing database write: connection URL query parameters are not allowed.")
     admin_url = url.set(database="postgres")
     return url.render_as_string(hide_password=False), admin_url.render_as_string(
         hide_password=False
     )
 
 
-def _zone(zone_code: str, *, synthetic: bool = False) -> dict[str, object]:
+def _zone(zone_code: str) -> dict[str, object]:
     return {
         "zone_code": zone_code,
-        "data_status": "synthetic" if synthetic else "verified",
+        "data_status": "synthetic",
         "demand_kwh_day": None,
         "supply_kwh_day": None,
         "deficit_kwh_day": None,
@@ -59,10 +72,10 @@ def _zone(zone_code: str, *, synthetic: bool = False) -> dict[str, object]:
         "missing_components": [],
         "calculation_status": "complete",
         "model_version": "integration-test-v1",
-        "source_ids": ["SYNTHETIC-01"] if synthetic else ["TEST-SOURCE-01"],
-        "source_names": ["Disposable synthetic seed"] if synthetic else ["Test fixture"],
-        "is_synthetic": synthetic,
-        "qa_flags": ["unverified_sample_seed"] if synthetic else [],
+        "source_ids": ["SYNTHETIC-01"],
+        "source_names": ["Disposable synthetic test fixture"],
+        "is_synthetic": True,
+        "qa_flags": ["unverified_sample_seed"],
     }
 
 
@@ -85,6 +98,25 @@ def test_run_snapshot_is_atomic_retrievable_and_paginated() -> None:
             connection.execute(text(f'CREATE DATABASE "{database_name}"'))
             created = True
 
+        # Confirm actual connection identity before Alembic can run any DDL.
+        target_engine = create_engine(target_url)
+        with target_engine.connect() as connection:
+            current_database, server_address, server_port = connection.execute(
+                text(
+                    "SELECT current_database(), inet_server_addr()::text, inet_server_port()"
+                )
+            ).one()
+            if current_database != database_name:
+                pytest.fail("Refusing migration: connected database does not match test name.")
+            if server_address is None:
+                pytest.fail("Refusing migration: PostgreSQL did not report a server address.")
+            try:
+                ip_interface(server_address)
+            except ValueError:
+                pytest.fail("Refusing migration: PostgreSQL reported an invalid server address.")
+            if server_port != (make_url(target_url).port or 5432):
+                pytest.fail("Refusing migration: PostgreSQL server port does not match URL.")
+
         env = os.environ.copy()
         env["DATABASE_URL"] = target_url
         migration = subprocess.run(
@@ -98,7 +130,6 @@ def test_run_snapshot_is_atomic_retrievable_and_paginated() -> None:
         if migration.returncode:
             pytest.fail("Disposable database migration failed; command output suppressed.")
 
-        target_engine = create_engine(target_url)
         with target_engine.connect() as connection:
             assert connection.scalar(text("SELECT current_database()")) == database_name
             assert (
@@ -109,9 +140,11 @@ def test_run_snapshot_is_atomic_retrievable_and_paginated() -> None:
                 text(
                     "INSERT INTO zones (zone_code, zone_name, zone_type, source_name, "
                     "is_synthetic, properties, geom) VALUES "
-                    "('PNQ-PAZ-01', 'Test zone 1', 'test', 'fixture', false, '{}'::jsonb, "
+                    "('PNQ-PAZ-01', 'Synthetic test zone 1', 'test_fixture', "
+                    "'synthetic_test_fixture', true, '{\"unverified_sample_seed\": true}'::jsonb, "
                     "ST_GeomFromText('POLYGON((73 18,74 18,74 19,73 19,73 18))',4326)), "
-                    "('PNQ-PAZ-02', 'Test zone 2', 'test', 'fixture', false, '{}'::jsonb, "
+                    "('PNQ-PAZ-02', 'Synthetic test zone 2', 'test_fixture', "
+                    "'synthetic_test_fixture', true, '{\"unverified_sample_seed\": true}'::jsonb, "
                     "ST_GeomFromText('POLYGON((74 18,75 18,75 19,74 19,74 18))',4326))"
                 )
             )
@@ -122,9 +155,12 @@ def test_run_snapshot_is_atomic_retrievable_and_paginated() -> None:
             "run_id": str(run_id),
             "calculation_status": "complete",
             "model_version": "integration-test-v1",
-            "zones": [_zone("PNQ-PAZ-02", synthetic=True), _zone("PNQ-PAZ-01")],
+            "zones": [_zone("PNQ-PAZ-02"), _zone("PNQ-PAZ-01")],
         }
-        request_snapshot = {"zone_codes": None, "include_synthetic": None}
+        request_snapshot = {
+            "zone_codes": ["PNQ-PAZ-01", "PNQ-PAZ-02"],
+            "include_synthetic": True,
+        }
         saved = save_analytics_run(
             target_engine,
             response,
@@ -167,7 +203,10 @@ def test_run_snapshot_is_atomic_retrievable_and_paginated() -> None:
             save_analytics_run(
                 target_engine,
                 invalid_zone_response,
-                request_snapshot=request_snapshot,
+                request_snapshot={
+                    "zone_codes": ["PNQ-PAZ-01", "PNQ-PAZ-MISSING"],
+                    "include_synthetic": True,
+                },
             )
         assert get_analytics_run(target_engine, failed_id) is None
 

@@ -1,7 +1,13 @@
 from uuid import uuid4
 
 import pytest
-from app.database.analytics_runs import _json_snapshot, _validated_response
+from app.database.analytics_runs import (
+    _json_snapshot,
+    _validated_request_snapshot,
+    _validated_response,
+    get_analytics_zone_metrics,
+)
+from app.schemas.analytics import AnalyticsRunRequest, AnalyticsRunResponse
 
 
 def _zone(zone_code: str, **updates: object) -> dict[str, object]:
@@ -80,3 +86,42 @@ def test_response_schema_validation_errors_are_rejected() -> None:
     value = _response([_zone("PNQ-PAZ-01", traffic_throughput=12)])
     with pytest.raises(ValueError, match="response is invalid"):
         _validated_response(value)
+
+
+def test_request_snapshot_is_validated_and_requested_zones_must_match_results() -> None:
+    request = AnalyticsRunRequest(zone_codes=[" PNQ-PAZ-01 "])
+    assert _validated_request_snapshot(request, ["PNQ-PAZ-01"]) == {
+        "zone_codes": ["PNQ-PAZ-01"],
+        "include_synthetic": None,
+    }
+
+    with pytest.raises(ValueError, match="must match"):
+        _validated_request_snapshot({"zone_codes": ["PNQ-PAZ-01"]}, ["PNQ-PAZ-02"])
+
+
+def test_revalidates_mutated_analytics_response_model() -> None:
+    response = AnalyticsRunResponse.model_validate(_response([_zone("PNQ-PAZ-01")]))
+    response.zones[0].gai_score = 101
+
+    with pytest.raises(ValueError, match="response is invalid"):
+        _validated_response(response)
+
+
+def test_revalidates_mutated_request_model() -> None:
+    request = AnalyticsRunRequest(zone_codes=["PNQ-PAZ-01"])
+    request.zone_codes.append("PNQ-PAZ-01")
+
+    with pytest.raises(ValueError, match="request snapshot is invalid"):
+        _validated_request_snapshot(request, ["PNQ-PAZ-01"])
+
+
+@pytest.mark.parametrize("limit", [1.0, True, "2"])
+def test_rejects_non_integer_pagination_limits(limit: object) -> None:
+    with pytest.raises(ValueError, match="limit must be"):
+        get_analytics_zone_metrics(None, uuid4(), limit=limit)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("offset", [0.0, True, "2"])
+def test_rejects_non_integer_pagination_offsets(offset: object) -> None:
+    with pytest.raises(ValueError, match="offset must be"):
+        get_analytics_zone_metrics(None, uuid4(), offset=offset)  # type: ignore[arg-type]
