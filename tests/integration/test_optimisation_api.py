@@ -4,6 +4,7 @@ import pytest
 from app.main import app
 from fastapi.testclient import TestClient
 
+from services.analytics.optimisation import pipeline
 from services.analytics.optimisation.pipeline import OptimisationDatasetError
 
 
@@ -32,6 +33,72 @@ def test_optimisation_endpoint_returns_valid_result(client):
     assert len(data["selected_candidates"]) == len(
         data["selected_candidate_ids"]
     )
+    assert data["routing_method"] in {
+        "valhalla_road_network",
+        "haversine_circuity_estimate",
+    }
+
+
+@pytest.mark.parametrize(
+    "routing_method",
+    ["valhalla_road_network", "haversine_circuity_estimate"],
+)
+def test_optimisation_response_reports_routing_method_once(
+    client, monkeypatch, routing_method
+):
+    original_builder = pipeline.build_coverage_matrix_with_routing
+    builder_calls = 0
+
+    def build_with_routing_method(**kwargs):
+        nonlocal builder_calls
+        builder_calls += 1
+        matrix, _ = original_builder(**kwargs)
+        return matrix, routing_method
+
+    monkeypatch.setattr(
+        pipeline,
+        "build_coverage_matrix_with_routing",
+        build_with_routing_method,
+    )
+
+    response = client.post(
+        "/api/v1/optimisation/run",
+        json={"budget_inr": 25_000_000},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["routing_method"] == routing_method
+    assert builder_calls == 1
+    assert {
+        "solver_status",
+        "budget_inr",
+        "total_cost_inr",
+        "remaining_budget_inr",
+        "objective_value",
+        "total_possible_weight",
+        "coverage_percentage",
+        "selected_candidate_ids",
+        "selected_candidates",
+        "covered_zone_ids",
+        "model_note",
+    }.issubset(data)
+
+
+def test_optimisation_openapi_documents_routing_method(client):
+    response = client.get("/openapi.json")
+
+    assert response.status_code == 200
+    openapi = response.json()
+    schema_ref = openapi["paths"]["/api/v1/optimisation/run"]["post"][
+        "responses"
+    ]["200"]["content"]["application/json"]["schema"]["$ref"]
+    response_schema = openapi["components"]["schemas"][schema_ref.rsplit("/", 1)[1]]
+
+    assert response_schema["properties"]["routing_method"]["enum"] == [
+        "valhalla_road_network",
+        "haversine_circuity_estimate",
+    ]
 
 
 def test_optimisation_preserves_candidate_data_quality_labels(client):
@@ -88,7 +155,7 @@ def test_optimisation_returns_503_when_datasets_are_missing(
         raise FileNotFoundError("Dataset not found")
 
     monkeypatch.setattr(
-        "app.api.v1.endpoints.optimisation.execute_pune_optimisation",
+        "app.api.v1.endpoints.optimisation.execute_pune_optimisation_with_routing",
         raise_file_not_found,
     )
 
@@ -108,7 +175,7 @@ def test_optimisation_returns_503_for_invalid_datasets(client, monkeypatch):
         raise OptimisationDatasetError("sensitive dataset contents")
 
     monkeypatch.setattr(
-        "app.api.v1.endpoints.optimisation.execute_pune_optimisation",
+        "app.api.v1.endpoints.optimisation.execute_pune_optimisation_with_routing",
         raise_invalid_dataset,
     )
 

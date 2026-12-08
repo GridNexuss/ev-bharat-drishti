@@ -1,5 +1,5 @@
 import json
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from app.database.models import Station
 from app.database.session import get_db
@@ -22,6 +22,50 @@ def _parse_station_geometry(value: object, station_id: int) -> GeoJSONPoint:
             status_code=500,
             detail=f"Station {station_id} has invalid geometry",
         ) from exc
+
+
+def _raw_payload_values(value: object) -> tuple[dict[str, Any], dict[str, Any]]:
+    payload = value
+    if isinstance(payload, str):
+        try:
+            payload = json.loads(payload)
+        except json.JSONDecodeError:
+            payload = {}
+    if not isinstance(payload, dict):
+        return {}, {}
+    properties = payload.get("properties")
+    if not isinstance(properties, dict):
+        properties = {}
+    return payload, properties
+
+
+def _station_accessibility(value: object) -> str:
+    payload, properties = _raw_payload_values(value)
+    raw_tags = properties.get("raw_tags")
+    if not isinstance(raw_tags, dict):
+        raw_tags = payload.get("raw_tags") if isinstance(payload.get("raw_tags"), dict) else {}
+    accessibility = (
+        properties.get("station_accessibility")
+        or payload.get("station_accessibility")
+        or properties.get("access_raw")
+        or payload.get("access_raw")
+        or raw_tags.get("access")
+        or "unknown"
+    )
+    return str(accessibility).strip().lower() or "unknown"
+
+
+def _station_data_status(value: object) -> str | None:
+    payload, properties = _raw_payload_values(value)
+    data_status = properties.get("data_status") or payload.get("data_status")
+    return str(data_status).strip() if data_status is not None else None
+
+
+def _provenance_value(raw_payload: object, column_value: Any, key: str) -> Any:
+    if column_value is not None:
+        return column_value
+    payload, properties = _raw_payload_values(raw_payload)
+    return properties.get(key) or payload.get(key)
 
 
 def parse_bbox(value: str | None) -> tuple[float, float, float, float] | None:
@@ -144,7 +188,12 @@ def list_stations(
             Station.source_id,
             Station.source_name,
             Station.source_record_id,
+            Station.source_url,
+            Station.access_classification,
+            Station.fetched_at,
+            Station.effective_date,
             Station.is_synthetic,
+            Station.raw_payload,
             func.ST_AsGeoJSON(Station.geom).label("geometry"),
         )
         .where(*filters)
@@ -172,9 +221,23 @@ def list_stations(
                     reported_status=row["reported_status"],
                     qa_status=row["qa_status"],
                     qa_flags=row["qa_flags"] or [],
-                    source_id=row["source_id"],
-                    source_name=row["source_name"],
-                    source_record_id=row["source_record_id"],
+                    source_id=_provenance_value(
+                        row.get("raw_payload"), row["source_id"], "source_id"
+                    ),
+                    source_name=_provenance_value(
+                        row.get("raw_payload"), row["source_name"], "source_name"
+                    ),
+                    source_record_id=_provenance_value(
+                        row.get("raw_payload"), row["source_record_id"], "source_record_id"
+                    ),
+                    source_url=_provenance_value(
+                        row.get("raw_payload"), row.get("source_url"), "source_url"
+                    ),
+                    access_classification=row.get("access_classification"),
+                    station_accessibility=_station_accessibility(row.get("raw_payload")),
+                    fetched_at=row.get("fetched_at"),
+                    effective_date=row.get("effective_date"),
+                    data_status=_station_data_status(row.get("raw_payload")),
                     is_synthetic=row["is_synthetic"],
                 ),
             )
@@ -206,6 +269,7 @@ def get_station(
         Station.access_classification,
         Station.fetched_at,
         Station.effective_date,
+        Station.raw_payload,
         Station.station_name,
         Station.operator,
         Station.connectors,
@@ -225,4 +289,9 @@ def get_station(
 
     values = dict(row)
     values["geometry"] = _parse_station_geometry(values["geometry"], station_id)
+    for key in ("source_id", "source_name", "source_record_id", "source_url"):
+        values[key] = _provenance_value(values["raw_payload"], values[key], key)
+    values["station_accessibility"] = _station_accessibility(values["raw_payload"])
+    values["data_status"] = _station_data_status(values["raw_payload"])
+    values.pop("raw_payload", None)
     return StationRead.model_validate(values)

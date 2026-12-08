@@ -12,6 +12,9 @@ def test_sample_pipeline_end_to_end() -> None:
 
     normalized = normalize_station_records(raw)
     assert len(normalized) == 5
+    assert all(
+        record["data_status"] == "unverified_sample_seed" for record in normalized
+    )
 
     by_id_norm = {r["source_record_id"]: r for r in normalized}
     assert by_id_norm["OSM-NODE-1001"]["connectors"] == ["CCS2", "TYPE2"]
@@ -19,6 +22,9 @@ def test_sample_pipeline_end_to_end() -> None:
     assert by_id_norm["EVY-PUNE-2002"]["reported_status"] == "unknown"
 
     validated = validate_station_records(normalized)
+    assert all(
+        record["data_status"] == "unverified_sample_seed" for record in validated
+    )
     by_id_val = {r["source_record_id"]: r for r in validated}
     assert by_id_val["OSM-NODE-1001"]["coord_status"] == "valid_pune"
     assert "swapped_lat_lon_suspected" in by_id_val["EVY-PUNE-2002"]["coord_flags"]

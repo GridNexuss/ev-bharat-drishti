@@ -232,7 +232,7 @@ The station name, source and coordinates above are illustrative only and must no
 
 ## 5. Implemented optimisation request/response
 
-The implemented route is `POST /api/v1/optimisation/run`. It accepts the validated service request below and returns an `MCLPResult` JSON response.
+The implemented route is `POST /api/v1/optimisation/run`. It accepts the validated service request below and returns an `OptimisationResponse` JSON response. This includes all `MCLPResult` fields plus `routing_method`.
 
 Request (`POST /api/v1/optimisation/run`):
 
@@ -250,9 +250,81 @@ Request (`POST /api/v1/optimisation/run`):
 
 All numeric request fields reject booleans, NaN and infinity. A zero budget is valid, and no maximum budget is imposed.
 
-The response includes `solver_status`, `budget_inr`, `total_cost_inr`, `remaining_budget_inr`, `objective_value`, `total_possible_weight`, `coverage_percentage`, `selected_candidate_ids`, `selected_candidates`, `covered_zone_ids` and `model_note`. Each selected candidate preserves `data_status`, `cost_basis` and `grid_feasibility`; these are important caveats, especially for synthetic pilot inputs.
+The response includes `solver_status`, `budget_inr`, `total_cost_inr`, `remaining_budget_inr`, `objective_value`, `total_possible_weight`, `coverage_percentage`, `selected_candidate_ids`, `selected_candidates`, `covered_zone_ids`, `model_note` and `routing_method`. The routing value is `valhalla_road_network` when a Valhalla road matrix was used, or `haversine_circuity_estimate` when the Haversine fallback was used. Each selected candidate preserves `data_status`, `cost_basis` and `grid_feasibility`; these are important caveats, especially for synthetic pilot inputs.
 
 The optimisation is deterministic operations research using a budget-constrained MCLP / SciPy HiGHS solver; do not describe it as a trained machine-learning prediction.
+
+Representative response (the candidate records shown are synthetic pilot data):
+
+```json
+{
+  "solver_status": "optimal",
+  "budget_inr": 25000000.0,
+  "total_cost_inr": 21000000.0,
+  "remaining_budget_inr": 4000000.0,
+  "objective_value": 791.5,
+  "total_possible_weight": 870.5,
+  "coverage_percentage": 90.92,
+  "selected_candidate_ids": ["CAND_001", "CAND_008", "CAND_009"],
+  "selected_candidates": [
+    {
+      "candidate_id": "CAND_001",
+      "candidate_name": "Hinjawadi Phase 1 Park-and-Ride Plaza",
+      "zone_id": "PNQ-PAZ-01",
+      "site_type": "it_park",
+      "latitude": 18.5913,
+      "longitude": 73.7389,
+      "capex_inr": 7500000.0,
+      "capacity_kw": 300.0,
+      "charger_count": 5,
+      "data_status": "synthetic_demo",
+      "cost_basis": "assumption_pm_edrive_fast_hub_benchmark",
+      "grid_feasibility": "unknown"
+    },
+    {
+      "candidate_id": "CAND_008",
+      "candidate_name": "Swargate Multimodal Transit Hub",
+      "zone_id": "PNQ-PAZ-08",
+      "site_type": "bus_depot",
+      "latitude": 18.5018,
+      "longitude": 73.8636,
+      "capex_inr": 6500000.0,
+      "capacity_kw": 240.0,
+      "charger_count": 4,
+      "data_status": "synthetic_demo",
+      "cost_basis": "assumption_pm_edrive_fast_hub_benchmark",
+      "grid_feasibility": "unknown"
+    },
+    {
+      "candidate_id": "CAND_009",
+      "candidate_name": "Chakan MIDC Phase 2 Logistics Yard",
+      "zone_id": "PNQ-PAZ-09",
+      "site_type": "industrial_midc",
+      "latitude": 18.7582,
+      "longitude": 73.8543,
+      "capex_inr": 7000000.0,
+      "capacity_kw": 240.0,
+      "charger_count": 4,
+      "data_status": "synthetic_demo",
+      "cost_basis": "assumption_pm_edrive_fast_hub_benchmark",
+      "grid_feasibility": "unknown"
+    }
+  ],
+  "covered_zone_ids": [
+    "PNQ-PAZ-01",
+    "PNQ-PAZ-02",
+    "PNQ-PAZ-03",
+    "PNQ-PAZ-04",
+    "PNQ-PAZ-05",
+    "PNQ-PAZ-06",
+    "PNQ-PAZ-07",
+    "PNQ-PAZ-08",
+    "PNQ-PAZ-09"
+  ],
+  "model_note": "Deterministic operations-research optimisation (SciPy HiGHS MILP), not a trained machine-learning model.",
+  "routing_method": "valhalla_road_network"
+}
+```
 
 ### 5.1 Implemented optimisation exports
 
@@ -264,6 +336,21 @@ Both export routes accept the same request body and validation rules as `POST /a
 | `POST /api/v1/exports/optimisation/csv` | `text/csv` | `pune-optimisation.csv` |
 
 Each request runs the optimisation and produces a fresh download. The routes do not serve stale pre-generated artifacts. GeoJSON uses WGS 84 (`EPSG:4326`) and `[longitude, latitude]` coordinates. Export metadata and CSV rows include the routing method actually used (Valhalla road network or Haversine fallback), along with candidate data-quality, cost and grid-feasibility labels.
+
+### 5.2 Deterministic tests and live routing verification
+
+The ordinary pytest suite injects deterministic Haversine coverage at the
+optimisation-pipeline boundary, so unit and API tests do not require a running
+Valhalla service. Routing unit tests separately exercise a successful Valhalla
+response and the Haversine fallback using mocked network behavior. Keep
+`RUN_POSTGIS_DETAIL_VERIFICATION` unset during ordinary regression tests.
+
+Live routing verification is separate from the deterministic suite. With
+Valhalla healthy at `/status`, send a real request to
+`POST /api/v1/optimisation/run` and verify `routing_method` is
+`valhalla_road_network`; verify the GeoJSON metadata and CSV rows report the
+same method. Do not stop shared services or modify the development database to
+run ordinary tests.
 
 ## 6. Error handling
 
