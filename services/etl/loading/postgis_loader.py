@@ -1,6 +1,7 @@
 ﻿from __future__ import annotations
 
 import json
+from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -39,7 +40,23 @@ def _serialize_raw_payload(record: dict[str, Any]) -> str:
     if payload is None:
         payload = {k: v for k, v in record.items() if k != "raw_payload"}
     if isinstance(payload, str):
-        return payload
+        try:
+            payload = json.loads(payload)
+        except (TypeError, ValueError):
+            return payload
+    if isinstance(payload, dict):
+        payload = deepcopy(payload)
+        target = payload
+        if payload.get("type") == "Feature":
+            properties = payload.get("properties")
+            if not isinstance(properties, dict):
+                properties = {}
+                payload["properties"] = properties
+            target = properties
+        if record.get("station_accessibility") is not None:
+            target["station_accessibility"] = record["station_accessibility"]
+        if record.get("data_status") is not None:
+            target["data_status"] = record["data_status"]
     return json.dumps(payload, default=str)
 
 

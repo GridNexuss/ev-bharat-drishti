@@ -15,6 +15,12 @@ class StationFeatureProperties(APIModel):
     source_id: str | None = None
     source_name: str
     source_record_id: str
+    source_url: str | None = None
+    access_classification: str | None = None
+    station_accessibility: str = "unknown"
+    fetched_at: datetime | None = None
+    effective_date: date | None = None
+    data_status: str | None = None
     is_synthetic: bool
 
 
@@ -34,8 +40,10 @@ class StationRead(APIModel):
     source_record_id: str
     source_url: str | None = None
     access_classification: str | None = None
+    station_accessibility: str = "unknown"
     fetched_at: datetime | None = None
     effective_date: date | None = None
+    data_status: str | None = None
     station_name: str
     operator: str | None = None
     connectors: list[Any]
