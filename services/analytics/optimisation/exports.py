@@ -12,6 +12,7 @@ def build_selected_sites_geojson(
     candidates: list[CandidateSite],
     routing_method: str,
     max_travel_minutes: float = 15.0,
+    avg_speed_kmph: float = 25.0,
 ) -> dict[str, Any]:
     """Build an RFC 7946 WGS84 GeoJSON FeatureCollection for selected candidate sites.
 
@@ -62,6 +63,7 @@ def build_selected_sites_geojson(
             "covered_zone_ids": result.covered_zone_ids,
             "routing_method": routing_method,
             "max_travel_minutes": max_travel_minutes,
+            "avg_speed_kmph": avg_speed_kmph,
             "data_provenance_note": (
                 "Candidate costs and sites are synthetic demo assumptions; "
                 "travel time uses Haversine urban-speed estimate unless Valhalla is active."
@@ -75,6 +77,8 @@ def build_selected_sites_csv(
     result: MCLPResult,
     candidates: list[CandidateSite],
     routing_method: str,
+    max_travel_minutes: float = 15.0,
+    avg_speed_kmph: float = 25.0,
 ) -> str:
     """Serialize selected candidate sites and run summary metrics into a CSV string."""
     selected_set = set(result.selected_candidate_ids)
@@ -94,6 +98,8 @@ def build_selected_sites_csv(
         "grid_feasibility",
         "routing_method",
         "run_budget_inr",
+        "run_max_travel_minutes",
+        "run_avg_speed_kmph",
         "run_coverage_percentage",
     ]
     writer = csv.DictWriter(buffer, fieldnames=fieldnames)
@@ -118,6 +124,8 @@ def build_selected_sites_csv(
                 "grid_feasibility": site.grid_feasibility,
                 "routing_method": routing_method,
                 "run_budget_inr": result.budget_inr,
+                "run_max_travel_minutes": max_travel_minutes,
+                "run_avg_speed_kmph": avg_speed_kmph,
                 "run_coverage_percentage": round(result.coverage_percentage, 2),
             }
         )
