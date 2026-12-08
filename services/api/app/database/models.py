@@ -2,6 +2,7 @@
 
 from datetime import date, datetime
 from typing import Any
+from uuid import UUID, uuid4
 
 from app.database.base import Base
 from geoalchemy2 import Geometry
@@ -21,6 +22,7 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import UUID as PostgreSQLUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 
@@ -190,3 +192,61 @@ class Zone(Base):
     )
 
     data_source: Mapped[DataSource | None] = relationship(back_populates="zones")
+
+
+class AnalyticsRun(Base):
+    """Immutable validated analytics result snapshot and its provenance."""
+
+    __tablename__ = "analytics_runs"
+
+    __table_args__ = (
+        CheckConstraint(
+            "calculation_status IN ('complete', 'incomplete', 'unavailable')",
+            name="ck_analytics_runs_calculation_status",
+        ),
+    )
+
+    run_id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), primary_key=True, default=uuid4
+    )
+    request_snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    scenario_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    model_version: Mapped[str] = mapped_column(String(255), nullable=False)
+    calculation_status: Mapped[str] = mapped_column(String(20), nullable=False)
+    provenance_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    completed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    zone_metrics: Mapped[list[AnalyticsRunZoneMetric]] = relationship(
+        back_populates="run",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="AnalyticsRunZoneMetric.zone_code",
+    )
+
+
+class AnalyticsRunZoneMetric(Base):
+    """One immutable validated metric result for a canonical zone in a run."""
+
+    __tablename__ = "analytics_run_zone_metrics"
+
+    run_id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True),
+        ForeignKey("analytics_runs.run_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    zone_code: Mapped[str] = mapped_column(
+        String(64),
+        ForeignKey("zones.zone_code", ondelete="RESTRICT"),
+        primary_key=True,
+    )
+    metrics: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    run: Mapped[AnalyticsRun] = relationship(back_populates="zone_metrics")
