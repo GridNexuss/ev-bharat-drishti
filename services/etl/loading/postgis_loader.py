@@ -57,6 +57,8 @@ def _serialize_raw_payload(record: dict[str, Any]) -> str:
             target["station_accessibility"] = record["station_accessibility"]
         if record.get("data_status") is not None:
             target["data_status"] = record["data_status"]
+        if isinstance(record.get("is_synthetic"), bool):
+            target["is_synthetic"] = record["is_synthetic"]
     return json.dumps(payload, default=str)
 
 
