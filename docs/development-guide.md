@@ -60,6 +60,14 @@ set a development password and keep `POSTGRES_DB`, `POSTGRES_USER`,
 `POSTGRES_PASSWORD`, and `DATABASE_URL` consistent. Do not replace an existing
 `.env` automatically.
 
+For the documented host-run Python API, the example `DATABASE_URL` uses
+`127.0.0.1:5432`, matching Compose's host publish binding
+(`127.0.0.1:5432:5432`). This avoids relying on how the host resolves
+`localhost` (which may try IPv6 `::1` first). If the API is later run inside
+Compose, `127.0.0.1` and `localhost` refer to the API container itself; use the
+database service DNS name `db:5432` in that container's `DATABASE_URL` instead.
+Use separate connection URLs for host-run and container-run API processes.
+
 Create and activate the project environment, then install the declared
 development dependencies:
 
