@@ -16,6 +16,9 @@ from app.database.analytics_runs import (
     get_analytics_zone_metrics,
     save_analytics_run,
 )
+from app.database.session import get_database_engine
+from app.main import app
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
@@ -185,6 +188,49 @@ def test_run_snapshot_is_atomic_retrievable_and_paginated() -> None:
         assert second and [item.zone_code for item in second.zones] == ["PNQ-PAZ-02"]
         assert first.pagination.total == 2
         assert get_analytics_zone_metrics(target_engine, uuid4()) is None
+
+        original_overrides = app.dependency_overrides.copy()
+        app.dependency_overrides[get_database_engine] = lambda: target_engine
+        try:
+            with TestClient(app, raise_server_exceptions=False) as client:
+                api_run = client.get(f"/api/v1/analytics/runs/{run_id}")
+                assert api_run.status_code == 200
+                api_body = api_run.json()
+                assert api_body["request_snapshot"] == request_snapshot
+                assert api_body["scenario_snapshot"] == {"scenario": None}
+                assert api_body["provenance_snapshot"] == {
+                    "unverified_sample_seed": True
+                }
+                assert api_body["zones"][1]["demand_kwh_day"] is None
+                assert api_body["zones"][1]["is_synthetic"] is True
+
+                api_metrics = client.get(
+                    "/api/v1/zones/metrics",
+                    params={"run_id": str(run_id), "limit": 1, "offset": 1},
+                )
+                assert api_metrics.status_code == 200
+                assert [zone["zone_code"] for zone in api_metrics.json()["zones"]] == [
+                    "PNQ-PAZ-02"
+                ]
+                assert api_metrics.json()["pagination"]["total"] == 2
+                filtered_metrics = client.get(
+                    "/api/v1/zones/metrics",
+                    params={"run_id": str(run_id), "zone_code": "PNQ-PAZ-02"},
+                )
+                assert filtered_metrics.status_code == 200
+                assert filtered_metrics.json()["pagination"]["total"] == 1
+                assert [
+                    zone["zone_code"] for zone in filtered_metrics.json()["zones"]
+                ] == ["PNQ-PAZ-02"]
+                assert client.get(
+                    "/api/v1/analytics/runs/not-a-uuid"
+                ).status_code == 422
+                assert client.get(
+                    "/api/v1/analytics/runs/" + str(uuid4())
+                ).status_code == 404
+        finally:
+            app.dependency_overrides.clear()
+            app.dependency_overrides.update(original_overrides)
 
         with pytest.raises(AnalyticsRunPersistenceError):
             save_analytics_run(

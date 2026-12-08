@@ -1,3 +1,4 @@
+from app.api.v1.endpoints.analytics import router as analytics_router
 from app.api.v1.endpoints.exports import router as exports_router
 from app.api.v1.endpoints.health import router as health_router
 from app.api.v1.endpoints.optimisation import router as optimisation_router
@@ -50,6 +51,8 @@ async def root() -> dict[str, str]:
 
 api_v1_router = APIRouter(prefix="/api/v1")
 api_v1_router.include_router(stations_router)
+# Register literal /zones/metrics before /zones/{zone_code}.
+api_v1_router.include_router(analytics_router)
 api_v1_router.include_router(zones_router)
 api_v1_router.include_router(optimisation_router)
 api_v1_router.include_router(exports_router)
