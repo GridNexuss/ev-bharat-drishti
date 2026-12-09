@@ -55,17 +55,22 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
   const hasLiveStations = backendData.stations !== null;
   const hasLiveZones = backendData.zones !== null;
-  const hasLiveOpt = backendData.defaultOptimisation !== null;
-  const liveZoneCount =
-    backendData.zones?.pagination?.total ?? backendData.zones?.features.length ?? PUNE_ZONES.length;
+  const activeOpt = backendData.activeOptimisation;
+  const hasLiveOpt = activeOpt !== null;
+  const isOfflineFallback = !backendData.loading && !backendData.isApiReachable;
+  const { budgetLakh, maxTravelMinutes, avgSpeedKmph } = backendData.scenario;
+
+  const liveZoneCount = hasLiveZones
+    ? backendData.zones?.pagination?.total ?? backendData.zones?.features.length ?? 0
+    : null;
   const liveStationCount = hasLiveStations ? backendData.stationSummary.total : null;
-  const liveOptCandidates = backendData.defaultOptimisation?.selected_candidates ?? [];
+  const liveOptCandidates = activeOpt?.selected_candidates ?? [];
 
   const totals = useMemo(() => {
     const evs = PUNE_ZONES.reduce((acc, z) => acc + getZoneTotalEvs(z, selectedVehicle), 0);
     const demand = PUNE_ZONES.reduce((acc, z) => acc + getZoneDailyDemand(z, selectedVehicle), 0);
     const pilotStations = PUNE_ZONES.reduce((acc, z) => acc + z.stations, 0);
-    const stations = liveStationCount ?? pilotStations;
+    const stations = liveStationCount !== null ? liveStationCount : isOfflineFallback ? pilotStations : null;
     const connectors = PUNE_ZONES.reduce(
       (acc, z) => acc + z.connectors.slow + z.connectors.fast + z.connectors.ultra,
       0
@@ -77,7 +82,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     const filteredSites = SITE_RECOMMENDATIONS.filter(
       (s) => selectedVehicle === 'All' || s.vehicleFocus.includes(selectedVehicle)
     );
-    const evPerStation = stations > 0 ? Math.round(evs / stations) : evs;
+    const evPerStation = stations !== null && stations > 0 ? Math.round(evs / stations) : null;
     const proposedDemand = filteredSites.reduce((acc, s) => acc + s.estDemandKwh, 0);
     return {
       evs,
@@ -92,7 +97,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       evPerStation,
       proposedDemand,
     };
-  }, [selectedVehicle, weights, liveStationCount]);
+  }, [selectedVehicle, weights, liveStationCount, isOfflineFallback]);
 
   const topGaiZones = useMemo(() => {
     return [...PUNE_ZONES]
@@ -175,7 +180,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 {totals.evs.toLocaleString()}
               </div>
               <div className="text-[11px] font-semibold text-emerald-300 mt-0.5">
-                {totals.evPerStation.toLocaleString()} EVs / station
+                {totals.evPerStation !== null
+                  ? `${totals.evPerStation.toLocaleString()} EVs / station`
+                  : hasLiveStations
+                  ? '0 stations returned'
+                  : 'Station ratio unavailable'}
               </div>
             </div>
             <div className="rounded-xl bg-white/10 border border-white/15 px-4 py-3 backdrop-blur-sm">
@@ -203,15 +212,29 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </div>
             <div className="rounded-xl bg-white/10 border border-emerald-400/30 px-4 py-3 backdrop-blur-sm">
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-                {hasLiveOpt ? 'Live MCLP Hubs (₹2.5 Cr)' : 'MCLP Hubs Proposed (Pilot)'}
+                {hasLiveOpt
+                  ? `Live MCLP Hubs (₹${budgetLakh} L · ${maxTravelMinutes}m)`
+                  : isOfflineFallback
+                  ? 'MCLP Hubs Proposed (Pilot)'
+                  : 'MCLP Hubs (Live API)'}
               </div>
               <div className="text-2xl sm:text-3xl font-black text-emerald-300 tabular-nums mt-0.5">
-                {hasLiveOpt ? `${liveOptCandidates.length} hubs` : `${totals.filteredSites.length} hubs`}
+                {hasLiveOpt
+                  ? `${liveOptCandidates.length} hubs`
+                  : backendData.loading || backendData.optimisationLoading
+                  ? '…'
+                  : isOfflineFallback
+                  ? `${totals.filteredSites.length} hubs`
+                  : 'Unavailable'}
               </div>
               <div className="text-[11px] font-semibold text-slate-200 mt-0.5">
-                {hasLiveOpt && backendData.defaultOptimisation
-                  ? `${backendData.defaultOptimisation.coverage_percentage.toFixed(1)}% coverage (${backendData.defaultOptimisation.covered_zone_ids.length} zones)`
-                  : `Covers ${(totals.proposedDemand / 1000).toFixed(1)}k kWh/day`}
+                {hasLiveOpt && activeOpt
+                  ? `${activeOpt.coverage_percentage.toFixed(1)}% coverage (${activeOpt.covered_zone_ids.length} zones · ${avgSpeedKmph} km/h)`
+                  : backendData.loading || backendData.optimisationLoading
+                  ? 'Syncing active scenario…'
+                  : isOfflineFallback
+                  ? `Covers ${(totals.proposedDemand / 1000).toFixed(1)}k kWh/day`
+                  : 'Optimisation API unavailable'}
               </div>
             </div>
           </div>
@@ -292,13 +315,23 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
         <div className="rounded-2xl border border-slate-200 border-t-4 border-t-emerald-500 bg-white p-4 shadow-sm">
           <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-            <span>{hasLiveStations ? 'DB Stations (Live)' : 'Pilot Stations (Offline)'}</span>
+            <span>
+              {hasLiveStations
+                ? 'DB Stations (Live)'
+                : isOfflineFallback
+                ? 'Pilot Stations (Offline)'
+                : 'DB Stations (API)'}
+            </span>
             <span className="p-1.5 rounded-lg bg-emerald-50 text-emerald-700">
               <BatteryCharging className="h-4 w-4" />
             </span>
           </div>
           <div className="text-3xl sm:text-4xl font-black tracking-tight text-[#0b1f44] tabular-nums mt-2">
-            {backendData.loading && !hasLiveStations ? '…' : totals.stations}
+            {backendData.loading && !hasLiveStations
+              ? '…'
+              : totals.stations !== null
+              ? totals.stations
+              : 'Unavailable'}
           </div>
           <div className="mt-2 text-xs text-slate-600 font-medium">
             {hasLiveStations ? (
@@ -306,10 +339,12 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 <b className="text-emerald-700">{backendData.stationSummary.osmCount}</b> OSM actual ·{' '}
                 <b className="text-purple-700">{backendData.stationSummary.syntheticCount}</b> synthetic
               </>
-            ) : (
+            ) : isOfflineFallback ? (
               <>
                 <b className="text-emerald-700">{totals.connectors}</b> pilot connectors (offline)
               </>
+            ) : (
+              <span className="text-amber-700">Stations endpoint unavailable</span>
             )}
           </div>
         </div>
@@ -330,33 +365,73 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
         <div className="rounded-2xl border border-slate-200 border-t-4 border-t-amber-500 bg-white p-4 shadow-sm">
           <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-            <span>{hasLiveZones ? 'Planning Zones (Live)' : 'Underserved Zones'}</span>
+            <span>
+              {hasLiveZones
+                ? 'Planning Zones (Live)'
+                : isOfflineFallback
+                ? 'Underserved Zones'
+                : 'Planning Zones (API)'}
+            </span>
             <span className="p-1.5 rounded-lg bg-amber-50 text-amber-700">
               <ShieldAlert className="h-4 w-4" />
             </span>
           </div>
           <div className="text-3xl sm:text-4xl font-black tracking-tight text-amber-600 tabular-nums mt-2">
-            {totals.underserved} <span className="text-base text-slate-400 font-bold">/ {liveZoneCount}</span>
+            {hasLiveZones ? (
+              <>
+                {liveZoneCount === 0 ? 0 : totals.underserved}{' '}
+                <span className="text-base text-slate-400 font-bold">/ {liveZoneCount}</span>
+              </>
+            ) : backendData.loading ? (
+              '…'
+            ) : isOfflineFallback ? (
+              <>
+                {totals.underserved}{' '}
+                <span className="text-base text-slate-400 font-bold">/ {PUNE_ZONES.length}</span>
+              </>
+            ) : (
+              <span className="text-2xl text-slate-500">Unavailable</span>
+            )}
           </div>
           <div className="mt-2 text-xs text-slate-600 font-medium">
-            {hasLiveZones ? `${liveZoneCount} canonical zones · Pilot GAI ≥ 60` : 'Zones with GAI ≥ 60'}
+            {hasLiveZones
+              ? `${liveZoneCount} canonical zones · Pilot GAI ≥ 60`
+              : isOfflineFallback
+              ? 'Zones with GAI ≥ 60'
+              : 'Zones endpoint unavailable'}
           </div>
         </div>
 
         <div className="rounded-2xl border border-slate-200 border-t-4 border-t-emerald-600 bg-white p-4 shadow-sm">
           <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-            <span>{hasLiveOpt ? 'MCLP Selected (Live)' : 'Candidate Sites'}</span>
+            <span>
+              {hasLiveOpt
+                ? `MCLP Selected (₹${budgetLakh} L)`
+                : isOfflineFallback
+                ? 'Candidate Sites'
+                : 'MCLP Selected (API)'}
+            </span>
             <span className="p-1.5 rounded-lg bg-[#0a1d42]/10 text-[#0a1d42]">
               <MapPin className="h-4 w-4" />
             </span>
           </div>
           <div className="text-3xl sm:text-4xl font-black tracking-tight text-[#0b1f44] tabular-nums mt-2">
-            {hasLiveOpt ? liveOptCandidates.length : totals.filteredSites.length}
+            {hasLiveOpt
+              ? liveOptCandidates.length
+              : backendData.loading || backendData.optimisationLoading
+              ? '…'
+              : isOfflineFallback
+              ? totals.filteredSites.length
+              : 'Unavailable'}
           </div>
           <div className="mt-2 text-xs text-emerald-700 font-semibold">
-            {hasLiveOpt && backendData.defaultOptimisation
-              ? `₹${(backendData.defaultOptimisation.total_cost_inr / 100000).toFixed(1)} L allocated (synthetic_demo)`
-              : `+${(totals.proposedDemand / 1000).toFixed(1)}k kWh/day capacity`}
+            {hasLiveOpt && activeOpt ? (
+              `₹${(activeOpt.total_cost_inr / 100000).toFixed(1)} L allocated (${maxTravelMinutes}m · ${avgSpeedKmph} km/h)`
+            ) : isOfflineFallback ? (
+              `+${(totals.proposedDemand / 1000).toFixed(1)}k kWh/day capacity`
+            ) : (
+              <span className="text-amber-700 font-medium">No demo fallback on API error</span>
+            )}
           </div>
         </div>
       </section>
@@ -622,7 +697,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <div>
               <h3 className="text-base font-bold text-[#0b1f44]">Priority Site Recommendations</h3>
               <p className="text-xs text-slate-500">
-                Top MCLP candidate hubs across Pune District — click to locate on map
+                Active scenario: ₹{budgetLakh} L · {maxTravelMinutes} min · {avgSpeedKmph} km/h — click to locate on map
               </p>
             </div>
             <button
@@ -631,18 +706,21 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             >
               {hasLiveOpt
                 ? `View MCLP (${liveOptCandidates.length} live)`
-                : `View all (${SITE_RECOMMENDATIONS.length})`}
+                : isOfflineFallback
+                ? `View all (${SITE_RECOMMENDATIONS.length})`
+                : 'Open Site Optimizer'}
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {hasLiveOpt && liveOptCandidates.length > 0
-              ? liveOptCandidates.slice(0, 4).map((cand) => {
+          {hasLiveOpt ? (
+            liveOptCandidates.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {liveOptCandidates.slice(0, 4).map((cand) => {
                   const mappedPilot = findPilotZoneForCanonicalCode(cand.zone_id);
                   return (
                     <button
                       key={cand.candidate_id}
-                      onClick={() => onSelectZoneAndMap(mappedPilot?.id ?? 'hinjawadi')}
+                      onClick={() => onSelectZoneAndMap(mappedPilot?.id ?? cand.zone_id)}
                       className="text-left rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-white hover:border-emerald-400 p-4 transition group shadow-sm"
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -669,42 +747,68 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       </div>
                     </button>
                   );
-                })
-              : totals.filteredSites.slice(0, 4).map((site) => (
-                  <button
-                    key={site.id}
-                    onClick={() => onSelectZoneAndMap(site.zoneId)}
-                    className="text-left rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-white hover:border-emerald-400 p-4 transition group shadow-sm"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="text-sm font-bold text-[#0b1f44] group-hover:text-emerald-700 transition">
-                          {site.title}
-                        </div>
-                        <div className="text-xs text-slate-500">{site.zoneName}</div>
+                })}
+              </div>
+            ) : (
+              <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-xs text-slate-600 space-y-1">
+                <div className="font-bold text-[#0b1f44]">
+                  0 candidate hubs selected for the active scenario
+                </div>
+                <p>
+                  Budget ₹{budgetLakh} L ({maxTravelMinutes} min, {avgSpeedKmph} km/h) did not fund any candidate hub. Increase the budget in the Sites tab to view selected hubs.
+                </p>
+              </div>
+            )
+          ) : backendData.loading || backendData.optimisationLoading ? (
+            <div className="rounded-xl border border-sky-200 bg-sky-50 p-6 text-center text-xs text-sky-900">
+              Syncing live MCLP recommendations for ₹{budgetLakh} L · {maxTravelMinutes} min · {avgSpeedKmph} km/h…
+            </div>
+          ) : isOfflineFallback ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {totals.filteredSites.slice(0, 4).map((site) => (
+                <button
+                  key={site.id}
+                  onClick={() => onSelectZoneAndMap(site.zoneId)}
+                  className="text-left rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-white hover:border-emerald-400 p-4 transition group shadow-sm"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="text-sm font-bold text-[#0b1f44] group-hover:text-emerald-700 transition">
+                        {site.title}
                       </div>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
-                          site.priority === 'High'
-                            ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                            : 'bg-amber-50 text-amber-800 border border-amber-200'
-                        }`}
-                      >
-                        {site.priority}
-                      </span>
+                      <div className="text-xs text-slate-500">{site.zoneName}</div>
                     </div>
-                    <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-slate-600">
-                      <span className="text-[#0f2d63] font-semibold">
-                        {site.estDemandKwh.toLocaleString()} kWh/day
-                      </span>
-                      <span>·</span>
-                      <span>{site.suggestedCharger}</span>
-                      <span>·</span>
-                      <span className="text-emerald-700 font-semibold">₹{site.estCostLakh} Lakh</span>
-                    </div>
-                  </button>
-                ))}
-          </div>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                        site.priority === 'High'
+                          ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                          : 'bg-amber-50 text-amber-800 border border-amber-200'
+                      }`}
+                    >
+                      {site.priority}
+                    </span>
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                    <span className="text-[#0f2d63] font-semibold">
+                      {site.estDemandKwh.toLocaleString()} kWh/day
+                    </span>
+                    <span>·</span>
+                    <span>{site.suggestedCharger}</span>
+                    <span>·</span>
+                    <span className="text-emerald-700 font-semibold">₹{site.estCostLakh} Lakh</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-xl border border-dashed border-amber-300 bg-amber-50/60 p-6 text-center text-xs text-amber-950 space-y-1">
+              <div className="font-bold">Live MCLP recommendations unavailable</div>
+              <p>
+                {backendData.optimisationError?.message ??
+                  'The optimisation endpoint returned an error. Pilot demo recommendations are not substituted during partial API failures.'}
+              </p>
+            </div>
+          )}
         </div>
       </section>
 

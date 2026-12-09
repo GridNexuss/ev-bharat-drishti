@@ -56,14 +56,15 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ weights, backendData }
   const [exportingKey, setExportingKey] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
-  // Configurable backend optimisation export scenario parameters
-  const [budgetLakh, setBudgetLakh] = useState<number>(250);
-  const [maxTravelMinutes, setMaxTravelMinutes] = useState<number>(15);
-  const [avgSpeedKmph, setAvgSpeedKmph] = useState<number>(25);
+  // Shared active optimisation scenario synced across Sites, Maps, Overview, and Reports
+  const { budgetLakh, maxTravelMinutes, avgSpeedKmph } = backendData.scenario;
+  const scenarioPayload = backendData.scenarioRequest;
+  const activeOpt = backendData.activeOptimisation;
 
-  const hasLiveZones = Boolean(backendData.zones?.features?.length);
-  const hasLiveStations = Boolean(backendData.stations?.features);
-  const hasLiveOpt = Boolean(backendData.defaultOptimisation);
+  const hasLiveZones = backendData.zones !== null;
+  const hasLiveStations = backendData.stations !== null;
+  const hasLiveOpt = activeOpt !== null;
+  const isOfflineFallback = !backendData.loading && !backendData.isApiReachable;
 
   const zoneRows = useMemo(() => {
     if (hasLiveZones && backendData.zones) {
@@ -86,6 +87,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ weights, backendData }
       });
     }
 
+    if (!isOfflineFallback) {
+      return [];
+    }
+
     return PUNE_ZONES.map((z) => {
       const gai = computeGaiScore(z, weights);
       return {
@@ -102,7 +107,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ weights, backendData }
         isLiveZone: false,
       };
     }).sort((a, b) => (b.gai ?? 0) - (a.gai ?? 0));
-  }, [hasLiveZones, backendData.zones, weights]);
+  }, [hasLiveZones, backendData.zones, weights, isOfflineFallback]);
 
   const markDownloaded = (key: string) => {
     setDownloadedKey(key);
@@ -144,6 +149,15 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ weights, backendData }
       return;
     }
 
+    if (!isOfflineFallback) {
+      setExportError(
+        `Station Registry CSV unavailable: ${
+          backendData.stationsError?.message ?? '/api/v1/stations is currently unavailable.'
+        } Offline pilot fixtures are not exported during partial API failures.`
+      );
+      return;
+    }
+
     const header =
       'id,name,zone,charger_type,power_kw,connectors,status,operator,source,verified_date,lat,lng,data_status\n';
     const body = CHARGING_STATIONS.map((s) =>
@@ -171,6 +185,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ weights, backendData }
 
   const exportZonesCsv = () => {
     setExportError(null);
+    if (!hasLiveZones && !isOfflineFallback) {
+      setExportError(
+        `Zone Analysis CSV unavailable: ${
+          backendData.zonesError?.message ?? '/api/v1/zones is currently unavailable.'
+        } Offline pilot fixtures are not exported during partial API failures.`
+      );
+      return;
+    }
     const header =
       'zone_code,zone_name,zone_type,source_name,is_synthetic,illustrative_evs,illustrative_daily_demand_kwh,illustrative_gai_score,priority\n';
     const body = zoneRows
@@ -196,10 +218,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ weights, backendData }
 
   const exportSitesCsv = () => {
     setExportError(null);
-    if (hasLiveOpt && backendData.defaultOptimisation) {
+    if (hasLiveOpt && activeOpt) {
       const header =
         'candidate_id,candidate_name,zone_id,site_type,capex_inr,capacity_kw,charger_count,data_status,cost_basis,grid_feasibility,routing_method\n';
-      const body = backendData.defaultOptimisation.selected_candidates
+      const body = activeOpt.selected_candidates
         .map((c) =>
           [
             c.candidate_id,
@@ -212,7 +234,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ weights, backendData }
             c.data_status,
             c.cost_basis,
             c.grid_feasibility,
-            backendData.defaultOptimisation?.routing_method ?? '',
+            activeOpt.routing_method ?? '',
           ]
             .map(csvCell)
             .join(',')
@@ -220,6 +242,15 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ weights, backendData }
         .join('\n');
       downloadBlob('evbharat_selected_candidates_live.csv', header + body, 'text/csv;charset=utf-8;');
       markDownloaded('sites-csv');
+      return;
+    }
+
+    if (!isOfflineFallback) {
+      setExportError(
+        `Site Recommendations CSV unavailable: ${
+          backendData.optimisationError?.message ?? '/api/v1/optimisation/run is currently unavailable.'
+        } Offline pilot fixtures are not exported during partial API failures.`
+      );
       return;
     }
 
@@ -248,15 +279,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ weights, backendData }
     markDownloaded(key);
     window.print();
   };
-
-  const scenarioPayload = useMemo(
-    () => ({
-      budget_inr: Math.max(0, Math.round(budgetLakh * 100000)),
-      max_travel_minutes: maxTravelMinutes,
-      avg_speed_kmph: avgSpeedKmph,
-    }),
-    [budgetLakh, maxTravelMinutes, avgSpeedKmph]
-  );
 
   const exportBackendGeoJson = async () => {
     setExportError(null);
@@ -299,24 +321,31 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ weights, backendData }
 
   const stationCountDisplay = hasLiveStations
     ? backendData.stationSummary.total
-    : CHARGING_STATIONS.length;
+    : isOfflineFallback
+    ? CHARGING_STATIONS.length
+    : '—';
   const zoneCountDisplay = hasLiveZones
     ? backendData.zones?.pagination?.total ?? backendData.zones?.features.length ?? 0
-    : PUNE_ZONES.length;
+    : isOfflineFallback
+    ? PUNE_ZONES.length
+    : '—';
   const siteCountDisplay = hasLiveOpt
-    ? backendData.defaultOptimisation?.selected_candidates.length ?? 0
-    : SITE_RECOMMENDATIONS.length;
+    ? activeOpt?.selected_candidates.length ?? 0
+    : isOfflineFallback
+    ? SITE_RECOMMENDATIONS.length
+    : '—';
   const highCount = zoneRows.filter((r) => (r.gai ?? 0) >= 70).length;
 
   const exportCards = [
     {
       key: 'backend-geojson',
       title: 'Backend MCLP GeoJSON Export',
-      desc: `Live POST ${API_BASE_URL}/api/v1/exports/optimisation/geojson with routing & provenance metadata.`,
+      desc: `Live POST ${API_BASE_URL}/api/v1/exports/optimisation/geojson for active scenario (₹${budgetLakh} L / ${maxTravelMinutes} min / ${avgSpeedKmph} km/h).`,
       btnLabel: exportingKey === 'backend-geojson' ? 'Exporting...' : 'Export API GeoJSON',
       badge: 'Live FastAPI',
       icon: Download,
       action: exportBackendGeoJson,
+      disabled: false,
     },
     {
       key: 'backend-csv',
@@ -326,39 +355,61 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ weights, backendData }
       badge: 'Live FastAPI',
       icon: FileSpreadsheet,
       action: exportBackendCsv,
+      disabled: false,
     },
     {
       key: 'stations-csv',
       title: 'Station Registry Export',
       desc: hasLiveStations
         ? `Exports all ${stationCountDisplay} live PostGIS station records (${backendData.stationSummary.osmCount} OSM + ${backendData.stationSummary.syntheticCount} synthetic) with QA & provenance fields.`
-        : 'Backend offline — exports local synthetic pilot station fixture table.',
+        : isOfflineFallback
+        ? 'Backend offline — exports local synthetic pilot station fixture table.'
+        : 'Stations endpoint unavailable — pilot fixtures are not substituted during partial API failures.',
       btnLabel: 'Export Stations CSV',
-      badge: hasLiveStations ? 'Live DB Data' : 'Offline Fixture',
+      badge: hasLiveStations
+        ? 'Live DB Data'
+        : isOfflineFallback
+        ? 'Offline Fixture'
+        : 'API Unavailable',
       icon: FileSpreadsheet,
       action: exportStationsCsv,
+      disabled: !hasLiveStations && !isOfflineFallback,
     },
     {
       key: 'zones-csv',
       title: 'Zone Analysis Summary',
       desc: hasLiveZones
-        ? `All ${zoneCountDisplay} canonical planning zones (PNQ-PAZ-01..10) with provenance & illustrative GAI.`
-        : 'All 10 pilot analysis zones with illustrative demand & GAI score.',
+        ? `All ${zoneCountDisplay} canonical planning zones from /api/v1/zones with provenance & illustrative GAI.`
+        : isOfflineFallback
+        ? 'All 10 pilot analysis zones with illustrative demand & GAI score.'
+        : 'Zones endpoint unavailable — pilot fixtures are not substituted during partial API failures.',
       btnLabel: 'Export Zones CSV',
-      badge: hasLiveZones ? 'Live Zones + Pilot GAI' : 'Offline Fixture',
+      badge: hasLiveZones
+        ? 'Live Zones + Pilot GAI'
+        : isOfflineFallback
+        ? 'Offline Fixture'
+        : 'API Unavailable',
       icon: FileSpreadsheet,
       action: exportZonesCsv,
+      disabled: !hasLiveZones && !isOfflineFallback,
     },
     {
       key: 'sites-csv',
       title: 'Site Recommendations Shortlist',
       desc: hasLiveOpt
-        ? `Exports the ${siteCountDisplay} backend MCLP selected synthetic_demo candidates from the active default run.`
-        : 'Offline candidate hub shortlist with estimated capex (₹ Lakh).',
+        ? `Exports the ${siteCountDisplay} backend MCLP selected candidates for the active scenario (₹${budgetLakh} L / ${maxTravelMinutes} min / ${avgSpeedKmph} km/h).`
+        : isOfflineFallback
+        ? 'Offline candidate hub shortlist with estimated capex (₹ Lakh).'
+        : 'Optimisation endpoint unavailable — pilot fixtures are not substituted during partial API failures.',
       btnLabel: 'Export Sites CSV',
-      badge: hasLiveOpt ? 'Live MCLP' : 'Offline Fixture',
+      badge: hasLiveOpt
+        ? 'Live MCLP'
+        : isOfflineFallback
+        ? 'Offline Fixture'
+        : 'API Unavailable',
       icon: Download,
       action: exportSitesCsv,
+      disabled: !hasLiveOpt && !isOfflineFallback,
     },
     {
       key: 'exec-pdf',
@@ -368,6 +419,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ weights, backendData }
       badge: 'Browser Print',
       icon: FileText,
       action: () => handlePrintPdf('exec-pdf'),
+      disabled: false,
     },
     {
       key: 'gap-pdf',
@@ -377,6 +429,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ weights, backendData }
       badge: 'Browser Print',
       icon: Printer,
       action: () => handlePrintPdf('gap-pdf'),
+      disabled: false,
     },
   ];
 
@@ -401,19 +454,19 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ weights, backendData }
           <div>
             <div className="text-sm font-extrabold text-white">{zoneCountDisplay}</div>
             <div className="text-[10px] text-slate-300">
-              {hasLiveZones ? 'Live Zones' : 'Pilot Zones'}
+              {hasLiveZones ? 'Live Zones' : isOfflineFallback ? 'Pilot Zones' : 'Zones N/A'}
             </div>
           </div>
           <div>
             <div className="text-sm font-extrabold text-emerald-300">{stationCountDisplay}</div>
             <div className="text-[10px] text-slate-300">
-              {hasLiveStations ? 'DB Stations' : 'Fixtures'}
+              {hasLiveStations ? 'DB Stations' : isOfflineFallback ? 'Fixtures' : 'Stations N/A'}
             </div>
           </div>
           <div>
             <div className="text-sm font-extrabold text-emerald-300">{siteCountDisplay}</div>
             <div className="text-[10px] text-slate-300">
-              {hasLiveOpt ? 'MCLP Hubs' : 'Pilot Sites'}
+              {hasLiveOpt ? 'MCLP Hubs' : isOfflineFallback ? 'Pilot Sites' : 'MCLP N/A'}
             </div>
           </div>
           <div>
@@ -424,18 +477,18 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ weights, backendData }
       </section>
 
       {/* Scenario Parameters for Backend MCLP Export */}
-      <section className="no-print rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+      <section className="no-print rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-xs font-bold uppercase tracking-wider text-[#0a1d42]">
-              Backend MCLP Export Scenario Parameters
+              Shared Active MCLP Scenario Parameters
             </h2>
             <p className="text-[11px] text-slate-500">
-              Each FastAPI export reruns the live HiGHS solver on {API_BASE_URL} with these parameters.
+              Synchronized across Sites, Maps, Overview, and Reports — updates trigger live HiGHS solves and matching exports on {API_BASE_URL}.
             </p>
           </div>
           <span className="font-mono text-[11px] text-slate-500">
-            budget_inr={(budgetLakh * 100000).toLocaleString()} · travel={maxTravelMinutes}m · speed={avgSpeedKmph}km/h
+            budget_inr={scenarioPayload.budget_inr.toLocaleString()} · travel={maxTravelMinutes}m · speed={avgSpeedKmph}km/h
           </span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
@@ -447,7 +500,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ weights, backendData }
               max={1000}
               step={10}
               value={budgetLakh}
-              onChange={(e) => setBudgetLakh(Math.max(0, Number(e.target.value) || 0))}
+              onChange={(e) =>
+                backendData.updateScenario({ budgetLakh: Math.max(0, Number(e.target.value) || 0) })
+              }
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-mono text-[#0b1f44]"
             />
           </label>
@@ -459,7 +514,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ weights, backendData }
               max={60}
               step={1}
               value={maxTravelMinutes}
-              onChange={(e) => setMaxTravelMinutes(Math.min(60, Math.max(1, Number(e.target.value) || 15)))}
+              onChange={(e) =>
+                backendData.updateScenario({
+                  maxTravelMinutes: Math.min(60, Math.max(1, Number(e.target.value) || 15)),
+                })
+              }
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-mono text-[#0b1f44]"
             />
           </label>
@@ -471,11 +530,32 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ weights, backendData }
               max={80}
               step={1}
               value={avgSpeedKmph}
-              onChange={(e) => setAvgSpeedKmph(Math.min(80, Math.max(1, Number(e.target.value) || 25)))}
+              onChange={(e) =>
+                backendData.updateScenario({
+                  avgSpeedKmph: Math.min(80, Math.max(1, Number(e.target.value) || 25)),
+                })
+              }
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-mono text-[#0b1f44]"
             />
           </label>
         </div>
+        {hasLiveOpt && activeOpt && (
+          <div className="flex flex-wrap items-center gap-3 rounded-xl bg-emerald-50/70 border border-emerald-200 px-3 py-2 text-[11px] text-emerald-950">
+            <span>
+              <b>Active Run:</b> {activeOpt.selected_candidates.length} hubs selected
+            </span>
+            <span>·</span>
+            <span>
+              <b>Coverage:</b> {activeOpt.coverage_percentage.toFixed(1)}% ({activeOpt.covered_zone_ids.length} zones)
+            </span>
+            <span>·</span>
+            <span>
+              <b>Allocated:</b> ₹{(activeOpt.total_cost_inr / 100000).toFixed(1)} L
+            </span>
+            <span>·</span>
+            <span className="font-mono">{activeOpt.routing_method ?? 'haversine_circuity_estimate'}</span>
+          </div>
+        )}
       </section>
 
       {exportError && (
@@ -514,8 +594,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ weights, backendData }
               </div>
               <button
                 onClick={card.action}
-                disabled={isBusy}
-                className={`w-full inline-flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold transition disabled:opacity-60 ${
+                disabled={isBusy || card.disabled}
+                className={`w-full inline-flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold transition disabled:opacity-50 disabled:cursor-not-allowed ${
                   isDone
                     ? 'bg-emerald-600 text-white'
                     : 'bg-emerald-50 border border-emerald-200 text-emerald-800 hover:bg-emerald-600 hover:text-white'
@@ -541,22 +621,48 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ weights, backendData }
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div>
             <h3 className="text-base font-bold text-[#0b1f44]">
-              Zone-wise Analysis Summary ({hasLiveZones ? 'Live Canonical Zones' : 'Offline Pilot Zones'})
+              Zone-wise Analysis Summary (
+              {hasLiveZones
+                ? 'Live Canonical Zones'
+                : isOfflineFallback
+                ? 'Offline Pilot Zones'
+                : 'Zones Unavailable'}
+              )
             </h3>
             <p className="text-xs text-slate-500">
               {hasLiveZones
                 ? 'Zone codes, names, and provenance come from /api/v1/zones; EV/demand/GAI columns are illustrative pilot model estimates until analytics endpoints are integrated.'
-                : 'Offline pilot fixture table reflecting current AHP GAI weights across 10 Pune District zones.'}
+                : isOfflineFallback
+                ? 'Offline pilot fixture table reflecting current AHP GAI weights across 10 Pune District zones.'
+                : 'The /api/v1/zones endpoint is unavailable; offline pilot fixtures are not substituted during partial API failures.'}
             </p>
           </div>
           <button
             onClick={exportZonesCsv}
-            className="no-print inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-[#0b1f44] hover:border-emerald-500 hover:bg-emerald-50"
+            disabled={!hasLiveZones && !isOfflineFallback}
+            className="no-print inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-[#0b1f44] hover:border-emerald-500 hover:bg-emerald-50 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Download className="h-3.5 w-3.5" /> CSV
           </button>
         </div>
 
+        {zoneRows.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-xs text-slate-600 space-y-1">
+            <div className="font-bold text-[#0b1f44]">
+              {hasLiveZones
+                ? 'No planning zones returned by /api/v1/zones'
+                : backendData.loading
+                ? 'Loading canonical planning zones…'
+                : 'Planning zones unavailable'}
+            </div>
+            <p>
+              {hasLiveZones
+                ? 'The live API returned 0 zone records. Pilot demo zones are intentionally not substituted.'
+                : backendData.zonesError?.message ??
+                  'Unable to load zones from the backend API. Retry once the database is reachable.'}
+            </p>
+          </div>
+        ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
@@ -611,6 +717,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ weights, backendData }
             </tbody>
           </table>
         </div>
+        )}
       </section>
 
       <div className="no-print rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 flex items-center gap-2 text-xs text-emerald-900">

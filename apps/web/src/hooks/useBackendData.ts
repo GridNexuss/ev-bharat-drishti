@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   fetchHealth,
   fetchStationsResult,
@@ -10,9 +10,32 @@ import {
   GeoJSONFeatureCollection,
   HealthResponse,
   MCLPResult,
+  PuneOptimisationRequest,
   StationFeature,
   ZoneFeature,
 } from '../types/api';
+
+export interface OptimisationScenarioParams {
+  budgetLakh: number;
+  maxTravelMinutes: number;
+  avgSpeedKmph: number;
+}
+
+export const DEFAULT_OPTIMISATION_SCENARIO: OptimisationScenarioParams = {
+  budgetLakh: 250,
+  maxTravelMinutes: 15,
+  avgSpeedKmph: 25,
+};
+
+export function toOptimisationRequest(
+  scenario: OptimisationScenarioParams
+): PuneOptimisationRequest {
+  return {
+    budget_inr: Math.max(0, Math.round(scenario.budgetLakh * 100000)),
+    max_travel_minutes: Math.min(60, Math.max(1, scenario.maxTravelMinutes)),
+    avg_speed_kmph: Math.min(80, Math.max(1, scenario.avgSpeedKmph)),
+  };
+}
 
 export interface StationSourceSummary {
   total: number;
@@ -34,22 +57,25 @@ export interface BackendDataState {
   zonesError: ApiErrorInfo | null;
   stations: GeoJSONFeatureCollection<StationFeature> | null;
   stationsError: ApiErrorInfo | null;
+  scenario: OptimisationScenarioParams;
+  scenarioRequest: PuneOptimisationRequest;
+  updateScenario: (patch: Partial<OptimisationScenarioParams>) => void;
+  resetScenario: () => void;
+  activeOptimisation: MCLPResult | null;
+  /** @deprecated Alias for activeOptimisation kept for backward compatibility */
   defaultOptimisation: MCLPResult | null;
+  optimisationLoading: boolean;
   optimisationError: ApiErrorInfo | null;
+  rerunOptimisation: () => void;
   isApiReachable: boolean;
   isDbConnected: boolean;
   stationSummary: StationSourceSummary;
   refresh: () => void;
 }
 
-const DEFAULT_OPTIMISATION_PAYLOAD = {
-  budget_inr: 25000000,
-  max_travel_minutes: 15.0,
-  avg_speed_kmph: 25.0,
-};
-
 export function useBackendData(): BackendDataState {
-  const [loading, setLoading] = useState<boolean>(true);
+  const [coreLoading, setCoreLoading] = useState<boolean>(true);
+  const [initialOptPending, setInitialOptPending] = useState<boolean>(true);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState<ApiErrorInfo | null>(null);
@@ -57,25 +83,67 @@ export function useBackendData(): BackendDataState {
   const [zonesError, setZonesError] = useState<ApiErrorInfo | null>(null);
   const [stations, setStations] = useState<GeoJSONFeatureCollection<StationFeature> | null>(null);
   const [stationsError, setStationsError] = useState<ApiErrorInfo | null>(null);
-  const [defaultOptimisation, setDefaultOptimisation] = useState<MCLPResult | null>(null);
+
+  const [scenario, setScenario] = useState<OptimisationScenarioParams>(
+    DEFAULT_OPTIMISATION_SCENARIO
+  );
+  const [activeOptimisation, setActiveOptimisation] = useState<MCLPResult | null>(null);
+  const [optimisationLoading, setOptimisationLoading] = useState<boolean>(true);
   const [optimisationError, setOptimisationError] = useState<ApiErrorInfo | null>(null);
+
   const [reloadToken, setReloadToken] = useState<number>(0);
+  const [optimisationReloadToken, setOptimisationReloadToken] = useState<number>(0);
+  const hasRunInitialOptimisationRef = useRef<boolean>(false);
+
+  const scenarioRequest = useMemo<PuneOptimisationRequest>(
+    () => toOptimisationRequest(scenario),
+    [scenario]
+  );
+
+  const updateScenario = useCallback((patch: Partial<OptimisationScenarioParams>) => {
+    setScenario((prev) => {
+      const nextBudget =
+        patch.budgetLakh !== undefined && Number.isFinite(patch.budgetLakh)
+          ? Math.max(0, Math.min(1000, patch.budgetLakh))
+          : prev.budgetLakh;
+      const nextTravel =
+        patch.maxTravelMinutes !== undefined && Number.isFinite(patch.maxTravelMinutes)
+          ? Math.max(1, Math.min(60, patch.maxTravelMinutes))
+          : prev.maxTravelMinutes;
+      const nextSpeed =
+        patch.avgSpeedKmph !== undefined && Number.isFinite(patch.avgSpeedKmph)
+          ? Math.max(1, Math.min(80, patch.avgSpeedKmph))
+          : prev.avgSpeedKmph;
+      return {
+        budgetLakh: nextBudget,
+        maxTravelMinutes: nextTravel,
+        avgSpeedKmph: nextSpeed,
+      };
+    });
+  }, []);
+
+  const resetScenario = useCallback(() => {
+    setScenario(DEFAULT_OPTIMISATION_SCENARIO);
+  }, []);
 
   const refresh = useCallback(() => {
     setReloadToken((n) => n + 1);
   }, []);
 
+  const rerunOptimisation = useCallback(() => {
+    setOptimisationReloadToken((n) => n + 1);
+  }, []);
+
   useEffect(() => {
     let active = true;
-    setLoading(true);
+    setCoreLoading(true);
 
     Promise.all([
       fetchHealth(),
       fetchZonesResult({ limit: 100 }),
       fetchStationsResult({ limit: 500 }),
-      runOptimisationResult(DEFAULT_OPTIMISATION_PAYLOAD),
     ])
-      .then(([healthRes, zonesRes, stationsRes, optRes]) => {
+      .then(([healthRes, zonesRes, stationsRes]) => {
         if (!active) return;
 
         if (healthRes.ok) {
@@ -102,18 +170,10 @@ export function useBackendData(): BackendDataState {
           setStationsError(stationsRes.error);
         }
 
-        if (optRes.ok) {
-          setDefaultOptimisation(optRes.data);
-          setOptimisationError(null);
-        } else {
-          setDefaultOptimisation(null);
-          setOptimisationError(optRes.error);
-        }
-
         setLastSyncedAt(new Date().toLocaleTimeString());
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active) setCoreLoading(false);
       });
 
     return () => {
@@ -121,14 +181,61 @@ export function useBackendData(): BackendDataState {
     };
   }, [reloadToken]);
 
+  useEffect(() => {
+    let active = true;
+    const delayMs = hasRunInitialOptimisationRef.current ? 180 : 0;
+    hasRunInitialOptimisationRef.current = true;
+
+    const execute = () => {
+      if (!active) return;
+      setOptimisationLoading(true);
+      setOptimisationError(null);
+
+      runOptimisationResult(scenarioRequest)
+        .then((optRes) => {
+          if (!active) return;
+          if (optRes.ok) {
+            setActiveOptimisation(optRes.data);
+            setOptimisationError(null);
+          } else {
+            setActiveOptimisation(null);
+            setOptimisationError(optRes.error);
+          }
+          setLastSyncedAt(new Date().toLocaleTimeString());
+        })
+        .finally(() => {
+          if (active) {
+            setOptimisationLoading(false);
+            setInitialOptPending(false);
+          }
+        });
+    };
+
+    if (delayMs === 0) {
+      execute();
+      return () => {
+        active = false;
+      };
+    }
+
+    const timer = window.setTimeout(execute, delayMs);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [scenarioRequest, optimisationReloadToken, reloadToken]);
+
+  const loading = coreLoading || initialOptPending;
+
   const isApiReachable = Boolean(
     health ||
       zones ||
       stations ||
-      defaultOptimisation ||
+      activeOptimisation ||
       (healthError && healthError.status !== null) ||
       (zonesError && zonesError.status !== null) ||
-      (stationsError && stationsError.status !== null)
+      (stationsError && stationsError.status !== null) ||
+      (optimisationError && optimisationError.status !== null)
   );
 
   const isDbConnected = Boolean(
@@ -190,8 +297,15 @@ export function useBackendData(): BackendDataState {
     zonesError,
     stations,
     stationsError,
-    defaultOptimisation,
+    scenario,
+    scenarioRequest,
+    updateScenario,
+    resetScenario,
+    activeOptimisation,
+    defaultOptimisation: activeOptimisation,
+    optimisationLoading,
     optimisationError,
+    rerunOptimisation,
     isApiReachable,
     isDbConnected,
     stationSummary,

@@ -25,9 +25,8 @@ import {
   API_BASE_URL,
   downloadOptimisationCsvResult,
   exportOptimisationGeoJsonResult,
-  runOptimisationResult,
 } from '../services/api';
-import { ApiErrorInfo, MCLPResult, SelectedCandidate } from '../types/api';
+import { SelectedCandidate } from '../types/api';
 
 interface SitesViewProps {
   selectedVehicle: VehicleCategory;
@@ -59,23 +58,24 @@ export const SitesView: React.FC<SitesViewProps> = ({
   const [zoneFilter, setZoneFilter] = useState<string>('all');
   const [vehicleFilter, setVehicleFilter] = useState<VehicleCategory>(selectedVehicle);
   const [maxSiteCost, setMaxSiteCost] = useState<number>(100);
-  const [districtBudgetLakh, setDistrictBudgetLakh] = useState<number>(250);
-  const [maxTravelMinutes, setMaxTravelMinutes] = useState<number>(15);
-  const [avgSpeedKmph, setAvgSpeedKmph] = useState<number>(25);
   const [budgetViewFilter, setBudgetViewFilter] = useState<'all' | 'funded' | 'deferred'>('all');
 
   const [activeCandidate, setActiveCandidate] = useState<SelectedCandidate | null>(null);
   const [activeFallbackSite, setActiveFallbackSite] = useState<SiteRecommendation | null>(null);
 
-  const [liveOptResult, setLiveOptResult] = useState<MCLPResult | null>(
-    backendData.defaultOptimisation
-  );
-  const [optLoading, setOptLoading] = useState<boolean>(false);
-  const [optError, setOptError] = useState<ApiErrorInfo | null>(backendData.optimisationError);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [exportingType, setExportingType] = useState<'geojson' | 'csv' | null>(null);
-  const [rerunCounter, setRerunCounter] = useState<number>(0);
+
+  const {
+    budgetLakh: districtBudgetLakh,
+    maxTravelMinutes,
+    avgSpeedKmph,
+  } = backendData.scenario;
+  const liveOptResult = backendData.activeOptimisation;
+  const optLoading = backendData.optimisationLoading;
+  const optError = backendData.optimisationError;
+  const currentPayload = backendData.scenarioRequest;
 
   const zoneNameByCode = useMemo(() => {
     const map = new Map<string, string>();
@@ -84,38 +84,6 @@ export const SitesView: React.FC<SitesViewProps> = ({
     }
     return map;
   }, [backendData.zones]);
-
-  useEffect(() => {
-    let active = true;
-    const budgetInr = Math.max(0, Math.round(districtBudgetLakh * 100000));
-    const timer = window.setTimeout(() => {
-      setOptLoading(true);
-      setOptError(null);
-      runOptimisationResult({
-        budget_inr: budgetInr,
-        max_travel_minutes: maxTravelMinutes,
-        avg_speed_kmph: avgSpeedKmph,
-      })
-        .then((res) => {
-          if (!active) return;
-          if (res.ok) {
-            setLiveOptResult(res.data);
-            setOptError(null);
-          } else {
-            setLiveOptResult(null);
-            setOptError(res.error);
-          }
-        })
-        .finally(() => {
-          if (active) setOptLoading(false);
-        });
-    }, 180);
-
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [districtBudgetLakh, maxTravelMinutes, avgSpeedKmph, rerunCounter]);
 
   useEffect(() => {
     setVehicleFilter(selectedVehicle);
@@ -131,15 +99,6 @@ export const SitesView: React.FC<SitesViewProps> = ({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-
-  const currentPayload = useMemo(
-    () => ({
-      budget_inr: Math.max(0, Math.round(districtBudgetLakh * 100000)),
-      max_travel_minutes: maxTravelMinutes,
-      avg_speed_kmph: avgSpeedKmph,
-    }),
-    [districtBudgetLakh, maxTravelMinutes, avgSpeedKmph]
-  );
 
   const handleExportGeoJson = async () => {
     setExportError(null);
@@ -258,6 +217,13 @@ export const SitesView: React.FC<SitesViewProps> = ({
   }, [filteredFallbackSites, fallbackMclpSolution.selectedIds, budgetViewFilter]);
 
   const isLiveMode = liveOptResult !== null;
+  const isOfflineFallback =
+    !isLiveMode &&
+    !optLoading &&
+    !backendData.loading &&
+    !backendData.isApiReachable &&
+    optError?.kind === 'network';
+  const isSolverUnavailable = !isLiveMode && !isOfflineFallback && !optLoading;
   const availableLiveZoneIds = useMemo(() => {
     if (backendData.zones?.features?.length) {
       return backendData.zones.features.map((z) => ({
@@ -288,7 +254,8 @@ export const SitesView: React.FC<SitesViewProps> = ({
           <p className="text-xs sm:text-sm text-slate-200">
             Routing:{' '}
             <span className="font-mono text-emerald-200">
-              {liveOptResult?.routing_method ?? 'offline_local_fallback'}
+              {liveOptResult?.routing_method ??
+                (isOfflineFallback ? 'offline_local_fallback' : optLoading ? 'syncing...' : 'unavailable')}
             </span>{' '}
             · Candidate provenance:{' '}
             <span className="font-mono text-amber-200">synthetic_demo</span> (illustrative siting inputs, grid feasibility:{' '}
@@ -303,18 +270,32 @@ export const SitesView: React.FC<SitesViewProps> = ({
             </div>
             <div className="text-sm font-bold text-white flex items-center gap-1.5">
               {optLoading && <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-300" />}
-              {isLiveMode ? liveOptResult.solver_status.toUpperCase() : 'Offline Fallback'}
+              {isLiveMode
+                ? liveOptResult.solver_status.toUpperCase()
+                : optLoading
+                ? 'Running…'
+                : isOfflineFallback
+                ? 'Offline Fallback'
+                : 'Unavailable'}
             </div>
           </div>
           <div className="h-8 w-px bg-white/20" />
           <div>
             <div className="text-[10px] uppercase tracking-wider text-emerald-300">
-              {isLiveMode ? 'Backend MCLP Result' : 'Local Simulation'}
+              {isLiveMode
+                ? 'Backend MCLP Result'
+                : isOfflineFallback
+                ? 'Local Simulation'
+                : 'Solver Response'}
             </div>
             <div className="text-sm font-bold text-emerald-300">
               {isLiveMode
                 ? `${liveOptResult.selected_candidates.length} hubs · ${liveOptResult.coverage_percentage.toFixed(1)}% coverage`
-                : `${fallbackMclpSolution.count} hubs · ${fallbackMclpSolution.coveragePct}% demand`}
+                : optLoading
+                ? 'Calculating…'
+                : isOfflineFallback
+                ? `${fallbackMclpSolution.count} hubs · ${fallbackMclpSolution.coveragePct}% demand`
+                : 'No live result'}
             </div>
           </div>
         </div>
@@ -331,16 +312,21 @@ export const SitesView: React.FC<SitesViewProps> = ({
                   ? 'Optimisation Parameter Validation Error (HTTP 422)'
                   : optError.kind === 'unavailable'
                   ? 'Optimisation Datasets Unavailable (HTTP 503)'
-                  : `Backend Solver Offline (${API_BASE_URL})`}
+                  : isOfflineFallback
+                  ? `Backend Solver Offline (${API_BASE_URL})`
+                  : `Optimisation Request Failed (${API_BASE_URL})`}
               </div>
               <p className="text-amber-900 mt-0.5">
-                {optError.message} Showing offline local pilot simulation below until the FastAPI solver responds.
+                {optError.message}{' '}
+                {isOfflineFallback
+                  ? 'Showing offline local pilot simulation below until the FastAPI solver responds.'
+                  : 'Demo pilot recommendations are not substituted during partial or server API errors.'}
               </p>
             </div>
           </div>
           <button
             type="button"
-            onClick={() => setRerunCounter((n) => n + 1)}
+            onClick={backendData.rerunOptimisation}
             className="inline-flex items-center gap-1.5 rounded-xl bg-amber-700 hover:bg-amber-800 px-3 py-1.5 text-xs font-bold text-white transition"
           >
             <RefreshCw className="h-3.5 w-3.5" />
@@ -396,10 +382,10 @@ export const SitesView: React.FC<SitesViewProps> = ({
               <input
                 type="range"
                 min={0}
-                max={600}
+                max={1000}
                 step={10}
                 value={districtBudgetLakh}
-                onChange={(e) => setDistrictBudgetLakh(Number(e.target.value))}
+                onChange={(e) => backendData.updateScenario({ budgetLakh: Number(e.target.value) })}
                 className="w-full accent-emerald-600 cursor-pointer"
               />
             </div>
@@ -411,11 +397,13 @@ export const SitesView: React.FC<SitesViewProps> = ({
               </div>
               <input
                 type="range"
-                min={5}
+                min={1}
                 max={60}
                 step={1}
                 value={maxTravelMinutes}
-                onChange={(e) => setMaxTravelMinutes(Number(e.target.value))}
+                onChange={(e) =>
+                  backendData.updateScenario({ maxTravelMinutes: Number(e.target.value) })
+                }
                 className="w-full accent-[#0a1d42] cursor-pointer"
               />
             </div>
@@ -427,11 +415,13 @@ export const SitesView: React.FC<SitesViewProps> = ({
               </div>
               <input
                 type="range"
-                min={10}
+                min={5}
                 max={80}
                 step={5}
                 value={avgSpeedKmph}
-                onChange={(e) => setAvgSpeedKmph(Number(e.target.value))}
+                onChange={(e) =>
+                  backendData.updateScenario({ avgSpeedKmph: Number(e.target.value) })
+                }
                 className="w-full accent-[#0f2d63] cursor-pointer"
               />
             </div>
@@ -515,7 +505,7 @@ export const SitesView: React.FC<SitesViewProps> = ({
             />
           </div>
 
-          {!isLiveMode && (
+          {isOfflineFallback && (
             <div className="sm:col-span-2">
               <label className="block text-[11px] font-semibold text-slate-500 mb-1">
                 Vehicle Category (Offline Pilot Fallback)
@@ -642,8 +632,26 @@ export const SitesView: React.FC<SitesViewProps> = ({
             </section>
           )}
         </>
+      ) : optLoading ? (
+        <div className="rounded-2xl border border-sky-200 bg-sky-50 px-5 py-8 flex items-center justify-center gap-3 text-sm text-sky-900 shadow-sm">
+          <Loader2 className="h-5 w-5 animate-spin text-sky-600 shrink-0" />
+          <span>
+            Running live MCLP optimisation for ₹{districtBudgetLakh} L · {maxTravelMinutes} min · {avgSpeedKmph} km/h…
+          </span>
+        </div>
+      ) : isSolverUnavailable ? (
+        <div className="rounded-2xl border border-dashed border-amber-300 bg-white p-10 text-center space-y-2 shadow-sm">
+          <AlertCircle className="h-6 w-6 text-amber-600 mx-auto" />
+          <div className="text-sm font-bold text-[#0b1f44]">
+            Live MCLP Optimisation Unavailable
+          </div>
+          <p className="text-xs text-slate-600 max-w-lg mx-auto">
+            {optError?.message ??
+              'The optimisation endpoint did not return a valid result. Local synthetic pilot recommendations are intentionally hidden during partial or server API errors.'}
+          </p>
+        </div>
       ) : (
-        /* OFFLINE PILOT FALLBACK SIMULATION */
+        /* OFFLINE PILOT FALLBACK SIMULATION (strictly when backend API is completely unreachable) */
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-xs text-slate-600">

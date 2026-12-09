@@ -181,6 +181,10 @@ export function App() {
           <div className="text-[10px] text-slate-300">
             {liveZoneCount !== null && liveStationCount !== null
               ? `${liveZoneCount} Live Zones · ${liveStationCount} DB Stations`
+              : backendData.isApiReachable
+              ? `${liveZoneCount !== null ? `${liveZoneCount} Live Zones` : 'Zones Unavailable'} · ${
+                  liveStationCount !== null ? `${liveStationCount} DB Stations` : 'Stations Unavailable'
+                }`
               : '10 Pilot Zones · Techfest IIT Bombay'}
           </div>
           <div className="pt-1 border-t border-white/10 flex items-center justify-between text-[10px]">
@@ -343,10 +347,10 @@ export function App() {
                     </div>
                     <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-2 text-emerald-900">
                       <b>Backend API:</b>{' '}
-                      {backendData.isDbConnected
+                      {backendData.isDbConnected && backendData.zones !== null && backendData.stations !== null
                         ? `Connected (${backendData.stationSummary.total} stations, ${liveZoneCount ?? 0} zones).`
                         : backendData.isApiReachable
-                        ? 'FastAPI reachable; PostGIS database unavailable (503).'
+                        ? 'FastAPI reachable with partial endpoint availability; failed endpoints are shown as unavailable.'
                         : `Offline at ${API_BASE_URL}; showing local pilot fixtures.`}
                     </div>
                     <div className="rounded-lg bg-amber-50 border border-amber-200 p-2 text-amber-900">
@@ -379,15 +383,16 @@ export function App() {
             <div className="flex items-center gap-2 min-w-0">
               <AlertTriangle className="h-4 w-4 text-emerald-700 shrink-0" />
               <span>
-                {backendData.isDbConnected ? (
+                {backendData.isDbConnected && backendData.zones !== null && backendData.stations !== null ? (
                   <>
                     <b>Live FastAPI + PostGIS connected</b> ({backendData.stationSummary.osmCount} OSM actual +{' '}
                     {backendData.stationSummary.syntheticCount} synthetic station records,{' '}
-                    {liveZoneCount ?? 0} canonical planning zones). Demand, supply &amp; GAI figures remain illustrative pilot values pending analytics integration.
+                    {liveZoneCount ?? 0} canonical planning zones · Active scenario: ₹{backendData.scenario.budgetLakh} L /{' '}
+                    {backendData.scenario.maxTravelMinutes}m / {backendData.scenario.avgSpeedKmph} km/h).
                   </>
                 ) : backendData.isApiReachable ? (
                   <>
-                    <b>FastAPI reachable ({API_BASE_URL})</b> — optimisation &amp; exports are live, while PostGIS station/zone endpoints returned unavailable (503).
+                    <b>FastAPI reachable ({API_BASE_URL})</b> — partial endpoint availability; unavailable datasets are shown as unavailable rather than substituted with pilot demo fixtures.
                   </>
                 ) : (
                   <>
@@ -420,6 +425,7 @@ export function App() {
               onClearFocusSite={() => setFocusSiteId(null)}
               weights={gaiWeights}
               backendData={backendData}
+              activeOptimisation={backendData.activeOptimisation}
             />
           )}
 

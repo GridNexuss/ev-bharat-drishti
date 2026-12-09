@@ -403,9 +403,11 @@ export const MapsView: React.FC<MapsViewProps> = ({
   useEffect(() => {
     // Reuse shared App-level backend state when provided to avoid duplicate API requests
     if (backendData) {
+      const sharedOpt =
+        activeOptimisation ?? backendData.activeOptimisation ?? backendData.defaultOptimisation;
       setApiZones(backendData.zones);
       setApiStations(backendData.stations);
-      setApiOptimisation(backendData.defaultOptimisation);
+      setApiOptimisation(sharedOpt);
       setApiLoading(backendData.loading);
       if (backendData.loading) {
         setApiStatusMode('loading');
@@ -414,9 +416,11 @@ export const MapsView: React.FC<MapsViewProps> = ({
         const failedEndpoints: string[] = [];
         if (!backendData.zones) failedEndpoints.push('/zones');
         if (!backendData.stations) failedEndpoints.push('/stations');
-        if (!backendData.defaultOptimisation) failedEndpoints.push('/optimisation/run');
+        if (!sharedOpt && !backendData.optimisationLoading) {
+          failedEndpoints.push('/optimisation/run');
+        }
 
-        if (failedEndpoints.length === 3) {
+        if (failedEndpoints.length === 3 && !backendData.isApiReachable) {
           setApiStatusMode('offline_fallback');
           setApiNotice(
             backendData.stationsError?.message ??
@@ -425,9 +429,10 @@ export const MapsView: React.FC<MapsViewProps> = ({
         } else if (failedEndpoints.length > 0) {
           setApiStatusMode('partial_failure');
           setApiNotice(
-            backendData.stationsError?.message ??
+            backendData.optimisationError?.message ??
+              backendData.stationsError?.message ??
               backendData.zonesError?.message ??
-              `Partial API failure (${failedEndpoints.join(', ')}) — showing available live endpoints`
+              `Partial API failure (${failedEndpoints.join(', ')}) — showing available live endpoints without substituting demo fixtures`
           );
         } else {
           const zCount = backendData.zones?.features?.length ?? 0;
@@ -504,9 +509,18 @@ export const MapsView: React.FC<MapsViewProps> = ({
     return () => {
       active = false;
     };
-  }, [backendData]);
+  }, [backendData, activeOptimisation]);
 
   const effectiveOptimisation = activeOptimisation ?? apiOptimisation;
+  const activeTravelMinutes =
+    effectiveOptimisation?.max_travel_minutes ??
+    backendData?.scenario.maxTravelMinutes ??
+    apiHubs?.metadata?.max_travel_minutes ??
+    15;
+  const activeBudgetLakh =
+    effectiveOptimisation?.budget_inr !== undefined
+      ? Math.round(effectiveOptimisation.budget_inr / 100000)
+      : backendData?.scenario.budgetLakh ?? 250;
   const rawRoutingMethod =
     effectiveOptimisation?.routing_method ??
     apiHubs?.metadata?.routing_method ??
@@ -548,7 +562,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
           capexLakh: Number((cand.capex_inr / 100000).toFixed(1)),
           capacityKw: cand.capacity_kw,
           connectors: cand.charger_count || matchedPilot?.connectors || 6,
-          catchmentMins: apiHubs?.metadata?.max_travel_minutes ?? 15,
+          catchmentMins: activeTravelMinutes,
           dataStatus: cand.data_status || 'synthetic_demo',
           costBasis: cand.cost_basis || 'assumption_pm_edrive_fast_hub_benchmark',
           gridFeasibility: cand.grid_feasibility || 'unknown',
@@ -582,7 +596,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
       priority: site.priority === 'High' ? 'High' : 'Medium',
       vehicleFocus: site.vehicleFocus,
     }));
-  }, [effectiveOptimisation, apiHubs, apiStatusMode]);
+  }, [effectiveOptimisation, apiHubs, apiStatusMode, activeTravelMinutes]);
 
   const filteredProposedSites = useMemo(
     () =>
@@ -1192,7 +1206,19 @@ export const MapsView: React.FC<MapsViewProps> = ({
     markersRef.current = [];
 
     if (visibleLayers.gap) {
-      PUNE_ZONES.forEach((zone) => {
+      const activeApiZoneCodes = apiZones
+        ? new Set(apiZones.features.map((f) => f.properties.zone_code.toLowerCase()))
+        : null;
+      const zonesForPills = activeApiZoneCodes
+        ? PUNE_ZONES.filter((zone) => {
+            const canonical = (PILOT_TO_CANONICAL_ZONE_CODE[zone.id] ?? zone.code).toLowerCase();
+            return activeApiZoneCodes.has(canonical) || activeApiZoneCodes.has(zone.code.toLowerCase());
+          })
+        : apiStatusMode === 'offline_fallback'
+        ? PUNE_ZONES
+        : [];
+
+      zonesForPills.forEach((zone) => {
         const baseGai = computeGaiScore(zone, weights);
         const addedInZone = simulatedHubIds.filter(
           (id) => allProposedHubs.find((s) => s.id === id)?.zoneId === zone.id
@@ -1275,6 +1301,8 @@ export const MapsView: React.FC<MapsViewProps> = ({
     coveredZoneCodes,
     routingLabel,
     onSelectZone,
+    apiZones,
+    apiStatusMode,
   ]);
 
   // Smooth flyTo when Quick Zone Jump or Focus Site changes
@@ -1633,7 +1661,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                       </div>
                       <div className="flex items-center gap-1.5">
                         <span className="w-2.5 h-2.5 rounded-full border border-dashed border-amber-600 bg-amber-500/20 shrink-0" />
-                        <span>15m Illustrative Buffer (non-isochrone)</span>
+                        <span>{activeTravelMinutes}m Illustrative Buffer (non-isochrone)</span>
                       </div>
                       <div className="flex items-center gap-1.5">
                         <span className="w-2.5 h-2.5 rounded-full border-2 border-rose-500 bg-rose-500/20 shrink-0" />
@@ -1648,7 +1676,8 @@ export const MapsView: React.FC<MapsViewProps> = ({
                     <span>Routing: <b>{routingLabel}</b></span>
                     {effectiveOptimisation && (
                       <span>
-                        MCLP Coverage: <b>{effectiveOptimisation.coverage_percentage.toFixed(1)}%</b>
+                        Scenario ₹{activeBudgetLakh}L/{activeTravelMinutes}m · Coverage:{' '}
+                        <b>{effectiveOptimisation.coverage_percentage.toFixed(1)}%</b>
                       </span>
                     )}
                   </div>
@@ -1768,7 +1797,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                   <div className="text-[11px] text-emerald-800">MCLP Coverage</div>
                   <div className="text-sm font-bold text-emerald-700 mt-0.5">
                     {coveredZoneCodes.has(activeZoneCode)
-                      ? 'Covered (≤15m)'
+                      ? `Covered (≤${activeTravelMinutes}m)`
                       : 'Uncovered Gap'}
                   </div>
                 </div>

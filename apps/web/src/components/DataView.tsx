@@ -170,6 +170,13 @@ export const DataView: React.FC<DataViewProps> = ({
 
   const pageSize = 10;
   const hasLiveStations = backendData.stations !== null;
+  const isOfflineMode = !backendData.loading && !backendData.isApiReachable;
+
+  useEffect(() => {
+    if (hasLiveStations || backendData.isApiReachable) {
+      setUseOfflineFallback(false);
+    }
+  }, [hasLiveStations, backendData.isApiReachable]);
 
   useEffect(() => {
     if (!selectedRow || selectedRow.apiId === null) {
@@ -203,11 +210,11 @@ export const DataView: React.FC<DataViewProps> = ({
     if (hasLiveStations) {
       return (backendData.stations?.features ?? []).map(normalizeApiStation);
     }
-    if (useOfflineFallback) {
+    if (isOfflineMode && useOfflineFallback) {
       return normalizeFallbackStations();
     }
     return [];
-  }, [hasLiveStations, backendData.stations, useOfflineFallback]);
+  }, [hasLiveStations, backendData.stations, isOfflineMode, useOfflineFallback]);
 
   const filtered = useMemo(() => {
     const q = globalSearch.trim().toLowerCase();
@@ -451,21 +458,27 @@ export const DataView: React.FC<DataViewProps> = ({
               <RefreshCw className="h-3.5 w-3.5" />
               Retry Live API
             </button>
-            <button
-              type="button"
-              onClick={() => setUseOfflineFallback((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 transition"
-            >
-              {useOfflineFallback
-                ? 'Hide Offline Pilot Fixtures'
-                : 'Preview Offline Synthetic Pilot Fixtures'}
-            </button>
+            {isOfflineMode ? (
+              <button
+                type="button"
+                onClick={() => setUseOfflineFallback((v) => !v)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 transition"
+              >
+                {useOfflineFallback
+                  ? 'Hide Offline Pilot Fixtures'
+                  : 'Preview Offline Synthetic Pilot Fixtures'}
+              </button>
+            ) : (
+              <span className="text-[11px] font-medium text-amber-900">
+                Offline demo fixtures are disabled during partial API failures.
+              </span>
+            )}
           </div>
         </div>
       )}
 
       {/* Filter Bar */}
-      {(hasLiveStations || useOfflineFallback) && (
+      {(hasLiveStations || (isOfflineMode && useOfflineFallback)) && (
         <>
           <section className="rounded-2xl border border-slate-200 bg-white p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-center shadow-sm">
             <div className="lg:col-span-2 relative">
