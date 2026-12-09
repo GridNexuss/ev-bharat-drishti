@@ -150,6 +150,177 @@ function formatRoutingLabel(method?: string | null): string {
   return method;
 }
 
+function resolveCanonicalZone(zoneCodeOrId: string | undefined | null) {
+  if (!zoneCodeOrId) return null;
+  const needle = zoneCodeOrId.trim().toLowerCase();
+  return (
+    PUNE_ZONES.find(
+      (z) => z.code.toLowerCase() === needle || z.id.toLowerCase() === needle
+    ) ?? null
+  );
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  styleText?: string,
+  text?: string
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (styleText) node.style.cssText = styleText;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function buildStationPopupNode(p: Record<string, string | number>): HTMLElement {
+  const root = el('div', 'min-width:230px;font-family:Inter,sans-serif;');
+
+  const topRow = el(
+    'div',
+    'display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;'
+  );
+  const statusColor = String(p.statusColor || '#0284c7');
+  const badge = el(
+    'span',
+    `font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;background:${statusColor}18;color:${statusColor};border:1px solid ${statusColor}44;`,
+    `status: ${String(p.status ?? 'unknown')}`
+  );
+  const idTag = el(
+    'span',
+    'font-size:10px;color:#64748b;font-family:monospace;',
+    `#${String(p.id ?? '')}`
+  );
+  topRow.append(badge, idTag);
+
+  const title = el(
+    'div',
+    'font-size:13px;font-weight:700;color:#0b1f44;margin-bottom:4px;',
+    String(p.name ?? 'Unnamed Station')
+  );
+
+  const sub = el('div', 'font-size:11px;color:#475569;margin-bottom:8px;');
+  sub.append(document.createTextNode(`${String(p.zoneName ?? 'Pune District')} · Operator: `));
+  sub.append(el('b', undefined, String(p.operator ?? 'unknown')));
+
+  const grid = el(
+    'div',
+    'display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:11px;background:#f8fafc;padding:8px;border-radius:8px;border:1px solid #e2e8f0;margin-bottom:6px;'
+  );
+  const cells: Array<[string, string, string]> = [
+    ['Type:', String(p.chargerType ?? 'unknown'), '#0b1f44'],
+    ['Power:', String(p.powerKwLabel ?? 'unknown'), '#0f2d63'],
+    ['Ports:', String(p.connectorsLabel ?? 'unknown'), '#0b1f44'],
+    ['QA:', String(p.qaStatus ?? 'unknown'), '#059669'],
+    ['Access:', `access=${String(p.access ?? 'unknown')}`, '#0b1f44'],
+    ['Data Status:', String(p.dataStatus ?? 'unknown'), '#0b1f44'],
+  ];
+  for (const [label, val, color] of cells) {
+    const cell = el('div');
+    cell.append(el('span', 'color:#64748b;', `${label} `));
+    cell.append(el('b', `color:${color};`, val));
+    grid.append(cell);
+  }
+
+  const provBox = el(
+    'div',
+    'font-size:10px;color:#334155;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:6px;padding:4px 6px;margin-bottom:5px;'
+  );
+  provBox.append(document.createTextNode('Provenance: '));
+  provBox.append(el('b', undefined, String(p.source ?? 'unknown')));
+
+  const note = el(
+    'div',
+    'font-size:10px;color:#64748b;line-height:1.35;',
+    'Note: access=yes indicates public access, not confirmed operational charging capacity; unknown fields and data_status provenance are preserved as-is.'
+  );
+
+  root.append(topRow, title, sub, grid, provBox, note);
+  return root;
+}
+
+function buildProposedHubPopupNode(
+  site: NormalizedProposedHub,
+  isSim: boolean,
+  pinColor: string,
+  routingLabel: string
+): HTMLElement {
+  const root = el('div', 'min-width:245px;font-family:Inter,sans-serif;');
+
+  const topRow = el(
+    'div',
+    'display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;'
+  );
+  const badge = el(
+    'span',
+    `font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;background:${pinColor}18;color:${pinColor};border:1px solid ${pinColor}44;`,
+    isSim ? 'Simulated Active Hub' : 'MCLP Selected Candidate'
+  );
+  const idTag = el('span', 'font-size:10px;color:#64748b;font-family:monospace;', site.id);
+  topRow.append(badge, idTag);
+
+  const title = el(
+    'div',
+    'font-size:13px;font-weight:700;color:#0b1f44;margin-bottom:3px;',
+    site.title
+  );
+  const sub = el(
+    'div',
+    'font-size:11px;color:#475569;margin-bottom:8px;',
+    `${site.zoneName} · ${site.catchmentMins}-min illustrative buffer (not road-network isochrone)`
+  );
+
+  const grid = el(
+    'div',
+    'display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:11px;background:#f8fafc;padding:8px;border-radius:8px;border:1px solid #e2e8f0;margin-bottom:8px;'
+  );
+  const cells: Array<[string, string, string]> = [
+    ['Capacity:', `${site.capacityKw} kW`, '#0f2d63'],
+    ['Capex:', `₹${site.capexLakh} L`, '#0b1f44'],
+    ['Type:', site.siteType, '#0b1f44'],
+    ['Chargers:', `${site.connectors} bays`, '#059669'],
+  ];
+  for (const [label, val, color] of cells) {
+    const cell = el('div');
+    cell.append(el('span', 'color:#64748b;', `${label} `));
+    cell.append(el('b', `color:${color};`, val));
+    grid.append(cell);
+  }
+
+  const metaBox = el(
+    'div',
+    'font-size:10px;color:#334155;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:6px;padding:5px 6px;margin-bottom:8px;line-height:1.4;'
+  );
+  metaBox.append(document.createTextNode('Routing: '));
+  metaBox.append(el('b', undefined, routingLabel));
+  metaBox.append(document.createElement('br'));
+  metaBox.append(document.createTextNode('Data Status: '));
+  metaBox.append(el('b', undefined, site.dataStatus));
+  metaBox.append(document.createTextNode(' · Grid Feasibility: '));
+  metaBox.append(el('b', undefined, site.gridFeasibility));
+
+  const btnRow = el('div', 'display:flex;gap:6px;');
+  const simBtn = el(
+    'button',
+    `flex:1;padding:6px 8px;border-radius:8px;font-size:11px;font-weight:600;cursor:pointer;border:none;background:${
+      isSim ? '#e11d48' : '#059669'
+    };color:#ffffff;`,
+    isSim ? 'Remove Simulation' : 'Simulate Hub Here'
+  );
+  simBtn.type = 'button';
+  simBtn.dataset.simSite = site.id;
+
+  const detailsBtn = el(
+    'button',
+    'padding:6px 10px;border-radius:8px;font-size:11px;font-weight:600;cursor:pointer;border:1px solid #cbd5e1;background:#0a1d42;color:#ffffff;',
+    'Details'
+  );
+  detailsBtn.type = 'button';
+  detailsBtn.dataset.gotoSites = 'true';
+
+  btnRow.append(simBtn, detailsBtn);
+  root.append(topRow, title, sub, grid, metaBox, btnRow);
+  return root;
+}
+
 export const MapsView: React.FC<MapsViewProps> = ({
   selectedVehicle,
   selectedZoneId,
@@ -184,7 +355,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
   const [simulatedHubIds, setSimulatedHubIds] = useState<string[]>([]);
   const [legendOpen, setLegendOpen] = useState(true);
 
-  // Live FastAPI integration state (auto-falls back to local Pune pilot data when offline)
+  // Live FastAPI integration state distinguishing empty API results, partial failures, and offline fixture fallback
   const [apiZones, setApiZones] = useState<GeoJSONFeatureCollection<ZoneFeature> | null>(null);
   const [apiStations, setApiStations] = useState<GeoJSONFeatureCollection<StationFeature> | null>(
     null
@@ -192,7 +363,10 @@ export const MapsView: React.FC<MapsViewProps> = ({
   const [apiOptimisation, setApiOptimisation] = useState<MCLPResult | null>(null);
   const [apiHubs, setApiHubs] = useState<RecommendedHubsCollection | null>(null);
   const [apiLoading, setApiLoading] = useState<boolean>(true);
-  const [apiError, setApiError] = useState<string | null>(null);
+  const [apiStatusMode, setApiStatusMode] = useState<
+    'loading' | 'live' | 'live_empty' | 'partial_failure' | 'offline_fallback'
+  >('loading');
+  const [apiNotice, setApiNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const handleOffline = () => {
@@ -215,7 +389,8 @@ export const MapsView: React.FC<MapsViewProps> = ({
   useEffect(() => {
     let active = true;
     setApiLoading(true);
-    setApiError(null);
+    setApiStatusMode('loading');
+    setApiNotice(null);
     const defaultOptPayload = {
       budget_inr: 25000000,
       max_travel_minutes: 15.0,
@@ -230,12 +405,35 @@ export const MapsView: React.FC<MapsViewProps> = ({
     ])
       .then(([zonesRes, stationsRes, optRes, hubsRes]) => {
         if (!active) return;
-        if (zonesRes?.features?.length) setApiZones(zonesRes);
-        if (stationsRes?.features?.length) setApiStations(stationsRes);
-        if (optRes) setApiOptimisation(optRes);
-        if (hubsRes?.features?.length) setApiHubs(hubsRes);
-        if (!zonesRes && !stationsRes && !optRes && !hubsRes) {
-          setApiError('FastAPI offline — using local Pune pilot fixtures');
+
+        // Preserve live responses even when feature arrays are empty (do not overwrite with pilot fixtures)
+        setApiZones(zonesRes);
+        setApiStations(stationsRes);
+        setApiOptimisation(optRes);
+        setApiHubs(hubsRes);
+
+        const failedEndpoints: string[] = [];
+        if (!zonesRes) failedEndpoints.push('/zones');
+        if (!stationsRes) failedEndpoints.push('/stations');
+        if (!optRes) failedEndpoints.push('/optimisation/run');
+        if (!hubsRes) failedEndpoints.push('/exports/optimisation/geojson');
+
+        if (failedEndpoints.length === 4) {
+          setApiStatusMode('offline_fallback');
+          setApiNotice('FastAPI unreachable — displaying local Pune pilot fixtures');
+        } else if (failedEndpoints.length > 0) {
+          setApiStatusMode('partial_failure');
+          setApiNotice(`Partial API failure (${failedEndpoints.join(', ')}) — showing available live endpoints`);
+        } else {
+          const zCount = zonesRes?.features?.length ?? 0;
+          const sCount = stationsRes?.features?.length ?? 0;
+          if (zCount === 0 || sCount === 0) {
+            setApiStatusMode('live_empty');
+            setApiNotice(`API connected with empty dataset (${sCount} stations, ${zCount} zones)`);
+          } else {
+            setApiStatusMode('live');
+            setApiNotice(null);
+          }
         }
       })
       .finally(() => {
@@ -247,7 +445,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
     };
   }, []);
 
-  const isBackendConnected = Boolean(apiZones || apiStations || apiOptimisation || apiHubs);
+  const isBackendConnected = apiStatusMode !== 'offline_fallback' && apiStatusMode !== 'loading';
   const rawRoutingMethod =
     apiOptimisation?.routing_method ??
     apiHubs?.metadata?.routing_method ??
@@ -261,27 +459,28 @@ export const MapsView: React.FC<MapsViewProps> = ({
     [apiOptimisation, apiHubs]
   );
 
-  // Merge live MCLP selected candidates with pilot candidate metadata so both live API & fallback work seamlessly
+  // Use live MCLP candidates when optimisation endpoint responds (including 0 sites); only use pilot fixtures when backend is offline
   const allProposedHubs = useMemo<NormalizedProposedHub[]>(() => {
-    const apiCandidates =
-      apiOptimisation?.selected_candidates ??
-      (apiHubs?.features ?? []).map((f) => f.properties);
+    const hasLiveOptimisationResponse = Boolean(apiOptimisation || apiHubs);
+    if (hasLiveOptimisationResponse) {
+      const apiCandidates =
+        apiOptimisation?.selected_candidates ??
+        (apiHubs?.features ?? []).map((f) => f.properties);
 
-    if (apiCandidates.length > 0) {
+      // Never substitute sample recommendations when live optimization returns zero selected sites
+      if (apiCandidates.length === 0) {
+        return [];
+      }
+
       return apiCandidates.map((cand, idx) => {
         const matchedPilot = SITE_RECOMMENDATIONS.find((s) => s.id === cand.candidate_id);
-        const matchedZone =
-          PUNE_ZONES.find(
-            (z) =>
-              z.code.toLowerCase() === cand.zone_id.toLowerCase() ||
-              z.id.toLowerCase() === cand.zone_id.toLowerCase()
-          ) ?? PUNE_ZONES[idx % PUNE_ZONES.length];
+        const matchedZone = resolveCanonicalZone(cand.zone_id);
 
         return {
           id: cand.candidate_id,
           title: cand.candidate_name || matchedPilot?.title || cand.candidate_id,
-          zoneId: matchedZone.id,
-          zoneName: matchedZone.name,
+          zoneId: matchedZone?.id ?? cand.zone_id,
+          zoneName: matchedZone?.name ?? cand.zone_id,
           siteType: cand.site_type || 'fast_hub',
           lat: cand.latitude,
           lng: cand.longitude,
@@ -297,6 +496,10 @@ export const MapsView: React.FC<MapsViewProps> = ({
           vehicleFocus: (matchedPilot?.vehicleFocus ?? ['E-2W', 'E-3W', 'E-4W', 'E-Bus']) as VehicleCategory[],
         };
       });
+    }
+
+    if (apiStatusMode !== 'offline_fallback') {
+      return [];
     }
 
     return SITE_RECOMMENDATIONS.map((site) => ({
@@ -318,7 +521,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
       priority: site.priority === 'High' ? 'High' : 'Medium',
       vehicleFocus: site.vehicleFocus,
     }));
-  }, [apiOptimisation, apiHubs]);
+  }, [apiOptimisation, apiHubs, apiStatusMode]);
 
   const filteredProposedSites = useMemo(
     () =>
@@ -340,6 +543,8 @@ export const MapsView: React.FC<MapsViewProps> = ({
           const sourceName = f.properties.source_name || 'FastAPI / OSM';
           const sourceRecordId = f.properties.source_record_id || String(f.id);
           const isSynthetic = Boolean(f.properties.is_synthetic);
+          const dataStatus =
+            f.properties.data_status || (isSynthetic ? 'synthetic_demo' : 'sourced_osm');
           const connectorCount = Array.isArray(f.properties.connectors)
             ? f.properties.connectors.length
             : 0;
@@ -370,6 +575,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
             access,
             qaStatus,
             source: `${sourceName} (${sourceRecordId})`,
+            dataStatus,
             isSynthetic,
             statusColor,
             radius: powerKw !== null && powerKw >= 50 ? 7.5 : 6,
@@ -399,6 +605,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
             access: 'yes',
             qaStatus: 'pilot_fixture',
             source: `Pilot Fixture (${stn.mergedSourcesCount} feeds)`,
+            dataStatus: 'synthetic_demo',
             isSynthetic: true,
             statusColor,
             radius: stn.chargerType === 'Ultra (DC)' ? 7.5 : 6,
@@ -447,13 +654,10 @@ export const MapsView: React.FC<MapsViewProps> = ({
 
   const selectedApiZoneMeta = useMemo(() => {
     if (!apiZones?.features?.length) return null;
-    const idx = PUNE_ZONES.findIndex((z) => z.id === selectedZone.id);
     return (
       apiZones.features.find(
         (f) => f.properties.zone_code.toLowerCase() === selectedZone.code.toLowerCase()
-      ) ??
-      apiZones.features[idx >= 0 ? idx % apiZones.features.length : 0] ??
-      null
+      ) ?? null
     );
   }, [apiZones, selectedZone]);
 
@@ -592,21 +796,23 @@ export const MapsView: React.FC<MapsViewProps> = ({
     const zonesFc: GeoJSON.FeatureCollection = apiZones
       ? {
           type: 'FeatureCollection',
-          features: apiZones.features.map((f, idx) => {
-            const matchedZone =
-              PUNE_ZONES.find(
-                (z) => z.code.toLowerCase() === f.properties.zone_code.toLowerCase()
-              ) ?? PUNE_ZONES[idx % PUNE_ZONES.length];
-            const gai = computeGaiScore(matchedZone, weights);
-            const tier = getGapTier(gai);
-            const isSelected = matchedZone.id === selectedZoneId;
+          features: apiZones.features.map((f) => {
+            const matchedZone = resolveCanonicalZone(f.properties.zone_code);
+            const canonicalId = matchedZone?.id ?? f.properties.zone_code;
+            const gai = matchedZone ? computeGaiScore(matchedZone, weights) : 50;
+            const tier = matchedZone
+              ? getGapTier(gai)
+              : { label: 'Demo Uncalibrated', color: '#64748b' };
+            const isSelected =
+              canonicalId.toLowerCase() === selectedZoneId.toLowerCase() ||
+              f.properties.zone_code.toLowerCase() === selectedZoneId.toLowerCase();
             const isMclpCovered = coveredZoneCodes.has(f.properties.zone_code);
             return {
               type: 'Feature',
               id: f.id,
               geometry: f.geometry as GeoJSON.Geometry,
               properties: {
-                zoneId: matchedZone.id,
+                zoneId: canonicalId,
                 zoneCode: f.properties.zone_code,
                 zoneName: f.properties.zone_name,
                 sourceName: f.properties.source_name || 'PostGIS / Synthetic Pilot',
@@ -722,6 +928,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
           access: stn.access,
           qaStatus: stn.qaStatus,
           source: stn.source,
+          dataStatus: stn.dataStatus,
           isSynthetic: stn.isSynthetic ? 'synthetic' : 'real_osm_import',
           statusColor: stn.statusColor,
           radius: stn.radius,
@@ -863,32 +1070,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
         popupRef.current?.remove();
         popupRef.current = new maplibregl.Popup({ offset: 12, maxWidth: '285px' })
           .setLngLat(coords)
-          .setHTML(`
-            <div style="min-width:230px;font-family:Inter,sans-serif;">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
-                <span style="font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;background:${p.statusColor}18;color:${p.statusColor};border:1px solid ${p.statusColor}44;">
-                  status: ${p.status}
-                </span>
-                <span style="font-size:10px;color:#64748b;font-family:monospace;">#${p.id}</span>
-              </div>
-              <div style="font-size:13px;font-weight:700;color:#0b1f44;margin-bottom:4px;">${p.name}</div>
-              <div style="font-size:11px;color:#475569;margin-bottom:8px;">${p.zoneName} · Operator: <b>${p.operator}</b></div>
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:11px;background:#f8fafc;padding:8px;border-radius:8px;border:1px solid #e2e8f0;margin-bottom:6px;">
-                <div><span style="color:#64748b;">Type:</span> <b style="color:#0b1f44;">${p.chargerType}</b></div>
-                <div><span style="color:#64748b;">Power:</span> <b style="color:#0f2d63;">${p.powerKwLabel}</b></div>
-                <div><span style="color:#64748b;">Ports:</span> <b style="color:#0b1f44;">${p.connectorsLabel}</b></div>
-                <div><span style="color:#64748b;">QA:</span> <b style="color:#059669;">${p.qaStatus}</b></div>
-                <div><span style="color:#64748b;">Access:</span> <b style="color:#0b1f44;">access=${p.access}</b></div>
-                <div><span style="color:#64748b;">Data:</span> <b style="color:#0b1f44;">${p.isSynthetic}</b></div>
-              </div>
-              <div style="font-size:10px;color:#334155;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:6px;padding:4px 6px;margin-bottom:5px;">
-                Provenance: <b>${p.source}</b>
-              </div>
-              <div style="font-size:10px;color:#64748b;line-height:1.35;">
-                Note: <b>access=yes</b> indicates public access, not confirmed operational charging capacity; <b>unknown</b> fields are preserved as-is.
-              </div>
-            </div>
-          `)
+          .setDOMContent(buildStationPopupNode(p))
           .addTo(map);
       });
       map.on('mouseenter', 'stations-circle', () => {
@@ -976,38 +1158,9 @@ export const MapsView: React.FC<MapsViewProps> = ({
           "></div>
         `;
 
-        const popup = new maplibregl.Popup({ offset: 14, maxWidth: '295px' }).setHTML(`
-          <div style="min-width:245px;font-family:Inter,sans-serif;">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
-              <span style="font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;background:${pinColor}18;color:${pinColor};border:1px solid ${pinColor}44;">
-                ${isSim ? 'Simulated Active Hub' : 'MCLP Selected Candidate'}
-              </span>
-              <span style="font-size:10px;color:#64748b;font-family:monospace;">${site.id}</span>
-            </div>
-            <div style="font-size:13px;font-weight:700;color:#0b1f44;margin-bottom:3px;">${site.title}</div>
-            <div style="font-size:11px;color:#475569;margin-bottom:8px;">${site.zoneName} · ${site.catchmentMins}-min coverage radius</div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:11px;background:#f8fafc;padding:8px;border-radius:8px;border:1px solid #e2e8f0;margin-bottom:8px;">
-              <div><span style="color:#64748b;">Capacity:</span> <b style="color:#0f2d63;">${site.capacityKw} kW</b></div>
-              <div><span style="color:#64748b;">Capex:</span> <b style="color:#0b1f44;">₹${site.capexLakh} L</b></div>
-              <div><span style="color:#64748b;">Type:</span> <b style="color:#0b1f44;">${site.siteType}</b></div>
-              <div><span style="color:#64748b;">Chargers:</span> <b style="color:#059669;">${site.connectors} bays</b></div>
-            </div>
-            <div style="font-size:10px;color:#334155;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:6px;padding:5px 6px;margin-bottom:8px;line-height:1.4;">
-              Routing: <b>${routingLabel}</b><br/>
-              Data Status: <b>${site.dataStatus}</b> · Grid Feasibility: <b>${site.gridFeasibility}</b>
-            </div>
-            <div style="display:flex;gap:6px;">
-              <button data-sim-site="${site.id}" style="flex:1;padding:6px 8px;border-radius:8px;font-size:11px;font-weight:600;cursor:pointer;border:none;background:${
-                isSim ? '#e11d48' : '#059669'
-              };color:#ffffff;">
-                ${isSim ? 'Remove Simulation' : 'Simulate Hub Here'}
-              </button>
-              <button data-goto-sites="true" style="padding:6px 10px;border-radius:8px;font-size:11px;font-weight:600;cursor:pointer;border:1px solid #cbd5e1;background:#0a1d42;color:#ffffff;">
-                Details
-              </button>
-            </div>
-          </div>
-        `);
+        const popup = new maplibregl.Popup({ offset: 14, maxWidth: '295px' }).setDOMContent(
+          buildProposedHubPopupNode(site, isSim, pinColor, routingLabel)
+        );
 
         const marker = new maplibregl.Marker({ element: el })
           .setLngLat([site.lng, site.lat])
@@ -1086,11 +1239,19 @@ export const MapsView: React.FC<MapsViewProps> = ({
               <span className="inline-flex items-center rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[10px] font-medium text-slate-200">
                 {apiLoading
                   ? 'Syncing FastAPI (127.0.0.1:8000)...'
-                  : isBackendConnected
+                  : apiStatusMode === 'live'
                   ? `API Live · ${apiStations?.features?.length ?? 0} Stations · ${
                       apiZones?.features?.length ?? 0
                     } Zones`
-                  : 'Pilot Fallback'}
+                  : apiStatusMode === 'live_empty'
+                  ? `API Live (Empty) · ${apiStations?.features?.length ?? 0} Stations · ${
+                      apiZones?.features?.length ?? 0
+                    } Zones`
+                  : apiStatusMode === 'partial_failure'
+                  ? `API Partial · ${apiStations?.features?.length ?? 0} Stations · ${
+                      apiZones?.features?.length ?? 0
+                    } Zones`
+                  : 'Pilot Fallback (Backend Offline)'}
               </span>
               <span className="inline-flex items-center rounded-full border border-sky-300/30 bg-sky-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-sky-200">
                 Routing: {routingLabel}
@@ -1109,7 +1270,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
             <p className="text-xs text-slate-200 max-w-2xl">
               10 planning zones (PNQ-PAZ-01..10), PostGIS/OSM existing stations, road corridors &amp; MCLP proposed hubs. Zone boundaries &amp; candidates are <strong className="text-amber-200">synthetic_demo</strong>; unknown station attributes are preserved.
             </p>
-            {apiError && <p className="text-[11px] text-amber-200">{apiError}</p>}
+            {apiNotice && <p className="text-[11px] text-amber-200">{apiNotice}</p>}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -1362,7 +1523,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                       </div>
                       <div className="flex items-center gap-1.5">
                         <span className="w-2.5 h-2.5 rounded-full border border-dashed border-amber-600 bg-amber-500/20 shrink-0" />
-                        <span>15m Coverage Area</span>
+                        <span>15m Illustrative Buffer (non-isochrone)</span>
                       </div>
                       <div className="flex items-center gap-1.5">
                         <span className="w-2.5 h-2.5 rounded-full border-2 border-rose-500 bg-rose-500/20 shrink-0" />
@@ -1468,7 +1629,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                 <span
                   className={`px-2.5 py-1 rounded-full text-xs font-bold shrink-0 ${tier.badgeClass}`}
                 >
-                  GAI {selectedZoneGai}/100
+                  GAI (Demo) {selectedZoneGai}/100
                 </span>
               </div>
 
