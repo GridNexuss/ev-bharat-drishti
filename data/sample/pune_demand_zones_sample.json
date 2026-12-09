@@ -2,76 +2,98 @@
   "dataset_version": "0.2.0-canonical-paz",
   "pilot_geography": "Pune District, Maharashtra",
   "crs": "EPSG:4326",
+  "data_status": "synthetic_demo",
+  "is_synthetic": true,
   "zones": [
     {
       "zone_id": "PNQ-PAZ-01",
       "zone_name": "Hinjewadi IT Corridor",
       "priority_weight": 96.0,
       "latitude": 18.5913,
-      "longitude": 73.7389
+      "longitude": 73.7389,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
     },
     {
       "zone_id": "PNQ-PAZ-02",
       "zone_name": "Wakad - Baner - Balewadi",
       "priority_weight": 89.0,
       "latitude": 18.575,
-      "longitude": 73.785
+      "longitude": 73.785,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
     },
     {
       "zone_id": "PNQ-PAZ-03",
       "zone_name": "Pimpri - Chinchwad Industrial Belt",
       "priority_weight": 84.0,
       "latitude": 18.6515,
-      "longitude": 73.7706
+      "longitude": 73.7706,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
     },
     {
       "zone_id": "PNQ-PAZ-04",
       "zone_name": "Shivajinagar - Deccan Central",
       "priority_weight": 88.0,
       "latitude": 18.525,
-      "longitude": 73.845
+      "longitude": 73.845,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
     },
     {
       "zone_id": "PNQ-PAZ-05",
       "zone_name": "Kothrud - Karve Nagar",
       "priority_weight": 82.0,
       "latitude": 18.505,
-      "longitude": 73.8125
+      "longitude": 73.8125,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
     },
     {
       "zone_id": "PNQ-PAZ-06",
       "zone_name": "Koregaon Park - Kalyani Nagar - Viman Nagar",
       "priority_weight": 87.0,
       "latitude": 18.5525,
-      "longitude": 73.9075
+      "longitude": 73.9075,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
     },
     {
       "zone_id": "PNQ-PAZ-07",
       "zone_name": "Hadapsar - Magarpatta - Kharadi",
       "priority_weight": 90.0,
       "latitude": 18.5515,
-      "longitude": 73.9477
+      "longitude": 73.9477,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
     },
     {
       "zone_id": "PNQ-PAZ-08",
       "zone_name": "Swargate - Katraj South Corridor",
       "priority_weight": 92.0,
       "latitude": 18.5018,
-      "longitude": 73.8636
+      "longitude": 73.8636,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
     },
     {
       "zone_id": "PNQ-PAZ-09",
       "zone_name": "Chakan - Talegaon Highway Belt",
       "priority_weight": 83.5,
       "latitude": 18.7582,
-      "longitude": 73.8543
+      "longitude": 73.8543,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
     },
     {
       "zone_id": "PNQ-PAZ-10",
       "zone_name": "Lonavala - Mumbai-Pune Expressway Gateway",
       "priority_weight": 79.0,
       "latitude": 18.7557,
-      "longitude": 73.4091
+      "longitude": 73.4091,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
     }
   ]
 }
