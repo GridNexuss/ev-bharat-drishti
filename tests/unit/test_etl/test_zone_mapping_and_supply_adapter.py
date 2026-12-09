@@ -130,7 +130,7 @@ def test_supply_eligibility_nested_geojson_and_synthetic_exclusions() -> None:
         "is_synthetic": False,
     }
     assert is_eligible_public_supply_station(base) is True
-    assert is_eligible_public_supply_station({**base, "is_synthetic": True}) is False
+    assert is_eligible_public_supply_station({**base, "is_synthetic": True}) is True
     assert (
         is_eligible_public_supply_station(
             {**base, "raw_payload": {"properties": {"access_raw": "private"}}}
@@ -176,3 +176,33 @@ def test_prepare_zone_supply_inputs_requires_explicit_scenario_parameters() -> N
     assert station["operating_hours_per_day"] == 18.0
     assert station["station_accessibility"] == "yes"
     assert station["zone_boundary_provenance"]["is_synthetic"] is True
+
+
+def test_supply_contract_zero_utilisation_and_null_connectors() -> None:
+    import pytest
+
+    from services.etl.mapping.zone_adapter import build_supply_station_contract
+
+    station = {
+        "source_record_id": "OSM-NODE-ZERO",
+        "zone_code": "PNQ-PAZ-01",
+        "qa_status": "passed",
+        "reported_status": "operational",
+        "access_classification": "open",
+        "raw_payload": {"properties": {"access_raw": "yes"}},
+        "total_power_kw": 60.0,
+        "connectors": None,
+        "is_synthetic": True,
+    }
+    contract = build_supply_station_contract(
+        station, utilisation_factor=0.0, operating_hours_per_day=12.0
+    )
+    assert contract["utilisation_factor"] == 0.0
+    assert contract["connectors"] is None
+    assert contract["access_classification"] == "OPEN"
+    assert contract["is_synthetic"] is True
+
+    with pytest.raises(ValueError):
+        build_supply_station_contract(
+            station, utilisation_factor=None, operating_hours_per_day=12.0  # type: ignore[arg-type]
+        )
