@@ -1,6 +1,7 @@
 """Provisional API schemas for zone-level analytics results."""
 
-from typing import Annotated, Literal
+from datetime import datetime
+from typing import Annotated, Any, Literal
 
 from app.schemas.common import APIModel, PaginationMeta
 from pydantic import BeforeValidator, Field, field_validator, model_validator
@@ -283,6 +284,16 @@ class AnalyticsRunResponse(APIModel):
                 f"Run calculation_status must be {expected_status!r} for its zones."
             )
         return self
+
+
+class StoredAnalyticsRunResponse(AnalyticsRunResponse):
+    """A previously persisted run and its immutable request/provenance snapshots."""
+
+    request_snapshot: AnalyticsRunRequest
+    scenario_snapshot: dict[str, Any] | None
+    provenance_snapshot: dict[str, Any] | None
+    created_at: datetime
+    completed_at: datetime
 
 
 class PaginatedZoneAnalyticsMetricsResponse(APIModel):
