@@ -728,7 +728,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
     [selectedZoneId]
   );
 
-  const selectedZone = matchedPilotZone ?? PUNE_ZONES[2];
+  const selectedZone = matchedPilotZone;
 
   const selectedApiZoneMeta = useMemo(() => {
     if (!apiZones?.features?.length) return null;
@@ -736,9 +736,9 @@ export const MapsView: React.FC<MapsViewProps> = ({
       apiZones.features.find(
         (f) =>
           f.properties.zone_code.toLowerCase() === selectedZoneId.toLowerCase() ||
-          f.properties.zone_code.toLowerCase() === selectedZone.code.toLowerCase()
+          (selectedZone && f.properties.zone_code.toLowerCase() === selectedZone.code.toLowerCase())
       ) ??
-      findCanonicalZoneForPilotId(selectedZone.id, apiZones.features) ??
+      (selectedZone ? findCanonicalZoneForPilotId(selectedZone.id, apiZones.features) : null) ??
       null
     );
   }, [apiZones, selectedZoneId, selectedZone]);
@@ -1313,12 +1313,22 @@ export const MapsView: React.FC<MapsViewProps> = ({
   const tier = selectedZoneGai !== null
     ? getGapTier(selectedZoneGai)
     : { label: 'Unavailable', color: '#64748b', badgeClass: 'bg-slate-100 text-slate-700 border border-slate-200' };
-  const zoneEvs = getZoneTotalEvs(selectedZone, selectedVehicle);
-  const zoneDemand = getZoneDailyDemand(selectedZone, selectedVehicle);
-  const totalConnectors =
-    selectedZone.connectors.slow + selectedZone.connectors.fast + selectedZone.connectors.ultra;
+  const zoneEvs = selectedZone ? getZoneTotalEvs(selectedZone, selectedVehicle) : null;
+  const zoneDemand = selectedZone ? getZoneDailyDemand(selectedZone, selectedVehicle) : null;
+  const totalConnectors = selectedZone
+    ? selectedZone.connectors.slow + selectedZone.connectors.fast + selectedZone.connectors.ultra
+    : null;
 
-  const zoneProposedSites = allProposedHubs.filter((s) => s.zoneId === selectedZone.id);
+  const activeZoneCode = selectedApiZoneMeta?.properties.zone_code ?? selectedZone?.code ?? selectedZoneId;
+  const activeZoneLabel =
+    selectedApiZoneMeta?.properties.zone_name ?? selectedZone?.shortName ?? selectedZoneId;
+
+  const zoneProposedSites = allProposedHubs.filter(
+    (s) =>
+      (selectedZone && s.zoneId.toLowerCase() === selectedZone.id.toLowerCase()) ||
+      s.zoneId.toLowerCase() === selectedZoneId.toLowerCase() ||
+      s.zoneId.toLowerCase() === activeZoneCode.toLowerCase()
+  );
 
   return (
     <div className="space-y-4">
@@ -1715,15 +1725,15 @@ export const MapsView: React.FC<MapsViewProps> = ({
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <span className="text-[11px] font-mono font-semibold text-emerald-700 uppercase tracking-wider">
-                    {selectedApiZoneMeta?.properties.zone_code ?? selectedZone.code} ·{' '}
-                    {selectedApiZoneMeta?.properties.zone_type ?? selectedZone.areaType}
+                    {activeZoneCode} ·{' '}
+                    {selectedApiZoneMeta?.properties.zone_type ?? selectedZone?.areaType ?? 'Unavailable'}
                   </span>
                   <h2 className="text-lg font-bold text-[#0b1f44] mt-0.5">
-                    {selectedApiZoneMeta?.properties.zone_name ?? selectedZone.name}
+                    {selectedApiZoneMeta?.properties.zone_name ?? selectedZone?.name ?? `Zone ${selectedZoneId}`}
                   </h2>
                   <div className="text-[10px] text-slate-500 mt-0.5">
-                    Source: <b>{selectedApiZoneMeta?.properties.source_name ?? 'Pilot Boundary'}</b>{' '}
-                    · Label: <b>{selectedApiZoneMeta?.properties.is_synthetic === false ? 'verified' : 'synthetic_demo'}</b>
+                    Source: <b>{selectedApiZoneMeta?.properties.source_name ?? (selectedZone ? 'Pilot Boundary' : 'Unavailable')}</b>{' '}
+                    · Label: <b>{selectedApiZoneMeta ? (selectedApiZoneMeta.properties.is_synthetic === false ? 'verified' : 'synthetic_demo') : selectedZone ? 'synthetic_demo' : 'Unavailable'}</b>
                   </div>
                 </div>
                 <span
@@ -1738,20 +1748,26 @@ export const MapsView: React.FC<MapsViewProps> = ({
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                   <div className="text-[11px] text-slate-500">EV Fleet ({selectedVehicle})</div>
                   <div className="text-lg font-bold text-[#0b1f44] mt-0.5">
-                    {zoneEvs.toLocaleString()}
+                    {zoneEvs !== null ? zoneEvs.toLocaleString() : 'Unavailable'}
                   </div>
                 </div>
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                   <div className="text-[11px] text-slate-500">Daily Demand</div>
                   <div className="text-lg font-bold text-[#0f2d63] mt-0.5">
-                    {zoneDemand.toLocaleString()}{' '}
-                    <span className="text-xs font-normal text-slate-500">kWh</span>
+                    {zoneDemand !== null ? (
+                      <>
+                        {zoneDemand.toLocaleString()}{' '}
+                        <span className="text-xs font-normal text-slate-500">kWh</span>
+                      </>
+                    ) : (
+                      'Unavailable'
+                    )}
                   </div>
                 </div>
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
                   <div className="text-[11px] text-emerald-800">MCLP Coverage</div>
                   <div className="text-sm font-bold text-emerald-700 mt-0.5">
-                    {coveredZoneCodes.has(selectedApiZoneMeta?.properties.zone_code ?? selectedZone.code)
+                    {coveredZoneCodes.has(activeZoneCode)
                       ? 'Covered (≤15m)'
                       : 'Uncovered Gap'}
                   </div>
@@ -1759,10 +1775,16 @@ export const MapsView: React.FC<MapsViewProps> = ({
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                   <div className="text-[11px] text-slate-500">Area / Pop.</div>
                   <div className="text-lg font-bold text-[#0b1f44] mt-0.5">
-                    {selectedZone.areaKm2} km²{' '}
-                    <span className="text-xs text-slate-500 font-normal">
-                      · {selectedZone.populationM}M
-                    </span>
+                    {selectedZone ? (
+                      <>
+                        {selectedZone.areaKm2} km²{' '}
+                        <span className="text-xs text-slate-500 font-normal">
+                          · {selectedZone.populationM}M
+                        </span>
+                      </>
+                    ) : (
+                      'Unavailable'
+                    )}
                   </div>
                 </div>
               </div>
@@ -1772,32 +1794,38 @@ export const MapsView: React.FC<MapsViewProps> = ({
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-[#0b1f44] flex items-center gap-1.5">
                     <Zap className="h-3.5 w-3.5 text-emerald-600" />
-                    Connector Mix ({totalConnectors} ports)
+                    Connector Mix ({totalConnectors !== null ? `${totalConnectors} ports` : 'Unavailable'})
                   </span>
                   <span className="text-[11px] text-slate-500">Slow / Fast / Ultra</span>
                 </div>
-                <div className="h-2.5 w-full rounded-full bg-slate-200 overflow-hidden flex">
-                  <div
-                    style={{ width: `${(selectedZone.connectors.slow / totalConnectors) * 100}%` }}
-                    className="bg-emerald-500"
-                    title={`Slow AC: ${selectedZone.connectors.slow}`}
-                  />
-                  <div
-                    style={{ width: `${(selectedZone.connectors.fast / totalConnectors) * 100}%` }}
-                    className="bg-[#0f2d63]"
-                    title={`Fast DC: ${selectedZone.connectors.fast}`}
-                  />
-                  <div
-                    style={{ width: `${(selectedZone.connectors.ultra / totalConnectors) * 100}%` }}
-                    className="bg-sky-500"
-                    title={`Ultra DC: ${selectedZone.connectors.ultra}`}
-                  />
-                </div>
-                <div className="flex justify-between text-[11px] text-slate-600 font-medium">
-                  <span>Slow: {selectedZone.connectors.slow}</span>
-                  <span>Fast: {selectedZone.connectors.fast}</span>
-                  <span>Ultra: {selectedZone.connectors.ultra}</span>
-                </div>
+                {selectedZone && totalConnectors ? (
+                  <>
+                    <div className="h-2.5 w-full rounded-full bg-slate-200 overflow-hidden flex">
+                      <div
+                        style={{ width: `${(selectedZone.connectors.slow / totalConnectors) * 100}%` }}
+                        className="bg-emerald-500"
+                        title={`Slow AC: ${selectedZone.connectors.slow}`}
+                      />
+                      <div
+                        style={{ width: `${(selectedZone.connectors.fast / totalConnectors) * 100}%` }}
+                        className="bg-[#0f2d63]"
+                        title={`Fast DC: ${selectedZone.connectors.fast}`}
+                      />
+                      <div
+                        style={{ width: `${(selectedZone.connectors.ultra / totalConnectors) * 100}%` }}
+                        className="bg-sky-500"
+                        title={`Ultra DC: ${selectedZone.connectors.ultra}`}
+                      />
+                    </div>
+                    <div className="flex justify-between text-[11px] text-slate-600 font-medium">
+                      <span>Slow: {selectedZone.connectors.slow}</span>
+                      <span>Fast: {selectedZone.connectors.fast}</span>
+                      <span>Ultra: {selectedZone.connectors.ultra}</span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="text-xs text-slate-500">Connector breakdown unavailable for this zone.</div>
+                )}
               </div>
 
               {/* Corridors & Summary */}
@@ -1806,19 +1834,27 @@ export const MapsView: React.FC<MapsViewProps> = ({
                   <Route className="h-3.5 w-3.5 text-[#0f2d63]" />
                   Key Corridors
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {selectedZone.corridors.map((c) => (
-                    <span
-                      key={c}
-                      className="rounded-lg bg-[#0a1d42]/5 border border-[#0a1d42]/15 px-2 py-0.5 text-[11px] font-medium text-[#0a1d42]"
-                    >
-                      {c}
-                    </span>
-                  ))}
-                </div>
-                <p className="text-xs leading-relaxed text-slate-600 pt-1">
-                  {selectedZone.summary}
-                </p>
+                {selectedZone ? (
+                  <>
+                    <div className="flex flex-wrap gap-1.5">
+                      {selectedZone.corridors.map((c) => (
+                        <span
+                          key={c}
+                          className="rounded-lg bg-[#0a1d42]/5 border border-[#0a1d42]/15 px-2 py-0.5 text-[11px] font-medium text-[#0a1d42]"
+                        >
+                          {c}
+                        </span>
+                      ))}
+                    </div>
+                    <p className="text-xs leading-relaxed text-slate-600 pt-1">
+                      {selectedZone.summary}
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-xs leading-relaxed text-slate-500">
+                    Zone demand, fleet, and corridor metrics are unavailable for unmatched zone codes.
+                  </p>
+                )}
               </div>
 
               {/* Candidate Sites in this Zone */}
@@ -1826,7 +1862,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 space-y-2">
                   <div className="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
                     <MapPin className="h-3.5 w-3.5 text-emerald-600" />
-                    Proposed MCLP Hub in {selectedZone.shortName}
+                    Proposed MCLP Hub in {activeZoneLabel}
                   </div>
                   {zoneProposedSites.map((site) => {
                     const isSim = simulatedHubIds.includes(site.id);
