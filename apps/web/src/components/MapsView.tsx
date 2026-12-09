@@ -67,6 +67,7 @@ interface MapsViewProps {
   onClearFocusSite: () => void;
   weights: { deficit: number; ratio: number; traffic: number; grid: number };
   backendData?: BackendDataState;
+  activeOptimisation?: MCLPResult | null;
 }
 
 type BasemapMode = 'osm' | 'navy' | 'satellite' | 'offline';
@@ -341,6 +342,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
   onClearFocusSite,
   weights,
   backendData,
+  activeOptimisation,
 }) => {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -504,25 +506,26 @@ export const MapsView: React.FC<MapsViewProps> = ({
     };
   }, [backendData]);
 
+  const effectiveOptimisation = activeOptimisation ?? apiOptimisation;
   const rawRoutingMethod =
-    apiOptimisation?.routing_method ??
+    effectiveOptimisation?.routing_method ??
     apiHubs?.metadata?.routing_method ??
     'haversine_circuity_estimate';
   const routingLabel = formatRoutingLabel(rawRoutingMethod);
   const coveredZoneCodes = useMemo(
     () =>
       new Set(
-        apiOptimisation?.covered_zone_ids ?? apiHubs?.metadata?.covered_zone_ids ?? []
+        effectiveOptimisation?.covered_zone_ids ?? apiHubs?.metadata?.covered_zone_ids ?? []
       ),
-    [apiOptimisation, apiHubs]
+    [effectiveOptimisation, apiHubs]
   );
 
-  // Use live MCLP candidates when optimisation endpoint responds (including 0 sites); only use pilot fixtures when backend is offline
+  // Use live MCLP candidates from shared scenario/optimisation state (including 0 sites); only use pilot fixtures when backend is offline
   const allProposedHubs = useMemo<NormalizedProposedHub[]>(() => {
-    const hasLiveOptimisationResponse = Boolean(apiOptimisation || apiHubs);
+    const hasLiveOptimisationResponse = Boolean(effectiveOptimisation || apiHubs);
     if (hasLiveOptimisationResponse) {
       const apiCandidates =
-        apiOptimisation?.selected_candidates ??
+        effectiveOptimisation?.selected_candidates ??
         (apiHubs?.features ?? []).map((f) => f.properties);
 
       // Never substitute sample recommendations when live optimization returns zero selected sites
@@ -579,7 +582,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
       priority: site.priority === 'High' ? 'High' : 'Medium',
       vehicleFocus: site.vehicleFocus,
     }));
-  }, [apiOptimisation, apiHubs, apiStatusMode]);
+  }, [effectiveOptimisation, apiHubs, apiStatusMode]);
 
   const filteredProposedSites = useMemo(
     () =>
@@ -642,7 +645,8 @@ export const MapsView: React.FC<MapsViewProps> = ({
             radius: powerKw !== null && powerKw >= 50 ? 7.5 : 6,
           };
         })
-      : CHARGING_STATIONS.map((stn) => {
+      : apiStatusMode === 'offline_fallback'
+      ? CHARGING_STATIONS.map((stn) => {
           const statusColor =
             stn.status === 'Operational'
               ? '#059669'
@@ -672,7 +676,8 @@ export const MapsView: React.FC<MapsViewProps> = ({
             statusColor,
             radius: stn.chargerType === 'Ultra (DC)' ? 7.5 : 6,
           };
-        });
+        })
+      : [];
 
     return rawList.filter((s) => {
       if (stationFilter === 'public_access') return s.access === 'yes';
@@ -687,9 +692,10 @@ export const MapsView: React.FC<MapsViewProps> = ({
       }
       return true;
     });
-  }, [apiStations, stationFilter]);
+  }, [apiStations, stationFilter, apiStatusMode]);
 
-  const totalAvailableStations = apiStations?.features?.length ?? CHARGING_STATIONS.length;
+  const totalAvailableStations =
+    apiStations?.features?.length ?? (apiStatusMode === 'offline_fallback' ? CHARGING_STATIONS.length : 0);
   const stationCount = normalizedStations.length;
   const filteredProposedCount = filteredProposedSites.length;
 
@@ -710,30 +716,42 @@ export const MapsView: React.FC<MapsViewProps> = ({
     }));
   };
 
-  const selectedZone = useMemo(
-    () => PUNE_ZONES.find((z) => z.id === selectedZoneId) ?? PUNE_ZONES[2],
+  const matchedPilotZone = useMemo(
+    () =>
+      PUNE_ZONES.find(
+        (z) =>
+          z.id.toLowerCase() === selectedZoneId.toLowerCase() ||
+          z.code.toLowerCase() === selectedZoneId.toLowerCase()
+      ) ??
+      findPilotZoneForCanonicalCode(selectedZoneId) ??
+      null,
     [selectedZoneId]
   );
+
+  const selectedZone = matchedPilotZone ?? PUNE_ZONES[2];
 
   const selectedApiZoneMeta = useMemo(() => {
     if (!apiZones?.features?.length) return null;
     return (
-      findCanonicalZoneForPilotId(selectedZone.id, apiZones.features) ??
       apiZones.features.find(
-        (f) => f.properties.zone_code.toLowerCase() === selectedZone.code.toLowerCase()
+        (f) =>
+          f.properties.zone_code.toLowerCase() === selectedZoneId.toLowerCase() ||
+          f.properties.zone_code.toLowerCase() === selectedZone.code.toLowerCase()
       ) ??
+      findCanonicalZoneForPilotId(selectedZone.id, apiZones.features) ??
       null
     );
-  }, [apiZones, selectedZone]);
+  }, [apiZones, selectedZoneId, selectedZone]);
 
-  const selectedZoneGai = useMemo(() => {
-    const base = computeGaiScore(selectedZone, weights);
+  const selectedZoneGai = useMemo<number | null>(() => {
+    if (!matchedPilotZone) return null;
+    const base = computeGaiScore(matchedPilotZone, weights);
     const addedInZone = simulatedHubIds.filter((id) => {
       const site = allProposedHubs.find((s) => s.id === id);
-      return site?.zoneId === selectedZone.id;
+      return site?.zoneId === matchedPilotZone.id;
     }).length;
     return Math.max(12, base - addedInZone * 11);
-  }, [selectedZone, weights, simulatedHubIds, allProposedHubs]);
+  }, [matchedPilotZone, weights, simulatedHubIds, allProposedHubs]);
 
   const toggleLayer = (key: keyof typeof visibleLayers) => {
     setVisibleLayers((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -857,17 +875,21 @@ export const MapsView: React.FC<MapsViewProps> = ({
       })),
     };
 
-    // 2. Pilot Zones (prefer live /api/v1/zones polygons if connected; else pilot circles)
+    // 2. Canonical Planning Zones (live /api/v1/zones when connected; local fixtures only in offline_fallback)
     const zonesFc: GeoJSON.FeatureCollection = apiZones
       ? {
           type: 'FeatureCollection',
           features: apiZones.features.map((f) => {
-            const matchedZone = resolveCanonicalZone(f.properties.zone_code);
+            const matchedZone =
+              resolveCanonicalZone(f.properties.zone_code) ??
+              findPilotZoneForCanonicalCode(f.properties.zone_code) ??
+              null;
             const canonicalId = matchedZone?.id ?? f.properties.zone_code;
-            const gai = matchedZone ? computeGaiScore(matchedZone, weights) : 50;
-            const tier = matchedZone
-              ? getGapTier(gai)
-              : { label: 'Demo Uncalibrated', color: '#64748b' };
+            const gai: number | null = matchedZone ? computeGaiScore(matchedZone, weights) : null;
+            const tier =
+              gai !== null
+                ? getGapTier(gai)
+                : { label: 'Unavailable', color: '#64748b' };
             const isSelected =
               canonicalId.toLowerCase() === selectedZoneId.toLowerCase() ||
               f.properties.zone_code.toLowerCase() === selectedZoneId.toLowerCase();
@@ -893,7 +915,8 @@ export const MapsView: React.FC<MapsViewProps> = ({
             };
           }),
         }
-      : {
+      : apiStatusMode === 'offline_fallback'
+      ? {
           type: 'FeatureCollection',
           features: PUNE_ZONES.map((zone) => {
             const baseGai = computeGaiScore(zone, weights);
@@ -928,7 +951,8 @@ export const MapsView: React.FC<MapsViewProps> = ({
               },
             };
           }),
-        };
+        }
+      : { type: 'FeatureCollection', features: [] };
 
     // 3. Demand Heat Polygons
     const maxDemandForScale = selectedVehicle === 'All' ? 25000 : 9000;
@@ -1014,6 +1038,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
     filteredProposedSites,
     normalizedStations,
     coveredZoneCodes,
+    apiStatusMode,
   ]);
 
   // Add / update MapLibre vector sources & layers + interactive markers
@@ -1285,7 +1310,9 @@ export const MapsView: React.FC<MapsViewProps> = ({
     map.flyTo({ center: [73.88, 18.58], zoom: 9.8, duration: 650 });
   };
 
-  const tier = getGapTier(selectedZoneGai);
+  const tier = selectedZoneGai !== null
+    ? getGapTier(selectedZoneGai)
+    : { label: 'Unavailable', color: '#64748b', badgeClass: 'bg-slate-100 text-slate-700 border border-slate-200' };
   const zoneEvs = getZoneTotalEvs(selectedZone, selectedVehicle);
   const zoneDemand = getZoneDailyDemand(selectedZone, selectedVehicle);
   const totalConnectors =
@@ -1609,9 +1636,9 @@ export const MapsView: React.FC<MapsViewProps> = ({
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-200 text-[10px] text-slate-600">
                     <span>Routing: <b>{routingLabel}</b></span>
-                    {apiOptimisation && (
+                    {effectiveOptimisation && (
                       <span>
-                        MCLP Coverage: <b>{apiOptimisation.coverage_percentage.toFixed(1)}%</b>
+                        MCLP Coverage: <b>{effectiveOptimisation.coverage_percentage.toFixed(1)}%</b>
                       </span>
                     )}
                   </div>
@@ -1702,7 +1729,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                 <span
                   className={`px-2.5 py-1 rounded-full text-xs font-bold shrink-0 ${tier.badgeClass}`}
                 >
-                  GAI (Demo) {selectedZoneGai}/100
+                  {selectedZoneGai !== null ? `GAI (Demo) ${selectedZoneGai}/100` : 'GAI: Unavailable'}
                 </span>
               </div>
 
