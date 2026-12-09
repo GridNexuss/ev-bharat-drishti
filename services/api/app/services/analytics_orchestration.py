@@ -37,6 +37,10 @@ class AnalyticsPolicyUnresolvedError(AnalyticsOrchestrationError, ValueError):
     """A scenario or synthetic inclusion decision has not been resolved."""
 
 
+class AnalyticsPolicyConflictError(AnalyticsOrchestrationError, ValueError):
+    """The request conflicts with an explicitly resolved synthetic policy."""
+
+
 class AnalyticsSnapshotUnresolvedError(AnalyticsOrchestrationError, ValueError):
     """A required snapshot is missing or cannot be represented as JSON."""
 
@@ -54,23 +58,47 @@ class AnalyticsPersistenceFailureError(AnalyticsOrchestrationError, RuntimeError
 
 
 @dataclass(frozen=True)
+class PlanningBoundaryProvenance:
+    """Provenance for a planning polygon, separate from metric-input provenance."""
+
+    source_id: str | None
+    source_name: str
+    is_synthetic: bool
+    properties: Mapping[str, Any]
+
+
+@dataclass(frozen=True)
 class AnalyticsZoneSelection:
-    """Canonical zone identity and synthetic-boundary classification for the engine."""
+    """Canonical zone identity and explicit planning-boundary provenance."""
 
     zone_code: str
-    is_synthetic: bool
+    boundary_provenance: PlanningBoundaryProvenance
 
 
 @dataclass(frozen=True)
 class AnalyticsEngineContext:
-    """Stable orchestration input; engines may adapt it to their own internal API."""
+    """Stable orchestration input for an engine adapter.
+
+    ``include_synthetic_inputs`` is the explicitly resolved request policy. The
+    orchestration layer does not define how an engine selects or filters its
+    underlying analytical inputs.
+    """
 
     run_id: UUID
     request: AnalyticsRunRequest
     zones: tuple[AnalyticsZoneSelection, ...]
     scenario_snapshot: Mapping[str, Any]
     provenance_snapshot: Mapping[str, Any]
-    include_synthetic: bool
+    include_synthetic_inputs: bool
+
+
+@dataclass(frozen=True)
+class AnalyticsRunConfiguration:
+    """Resolved settings passed by a future analytics configuration provider."""
+
+    scenario_snapshot: Mapping[str, Any] | None = None
+    provenance_snapshot: Mapping[str, Any] | None = None
+    include_synthetic_inputs: bool | None = None
 
 
 class AnalyticsEngine(Protocol):
@@ -149,10 +177,11 @@ class AnalyticsOrchestrator:
         missing synthetic policy fails closed.
         """
 
-        if self._engine is None or not callable(self._engine):
-            raise AnalyticsEngineUnavailableError("Analytics engine is unavailable.")
-
         validated_request = _validated_request(request)
+        zones = self._select_zones(validated_request)
+        if not zones:
+            raise InvalidAnalyticsZonesError("No canonical zones match this request.")
+
         selected_policy = include_synthetic
         if selected_policy is None:
             selected_policy = validated_request.include_synthetic
@@ -164,7 +193,7 @@ class AnalyticsOrchestrator:
             validated_request.include_synthetic is not None
             and validated_request.include_synthetic != selected_policy
         ):
-            raise AnalyticsPolicyUnresolvedError(
+            raise AnalyticsPolicyConflictError(
                 "Request and resolved synthetic inclusion policy disagree."
             )
 
@@ -172,23 +201,50 @@ class AnalyticsOrchestrator:
             raise AnalyticsPolicyUnresolvedError(
                 "Scenario parameters must be explicitly resolved."
             )
-        scenario = _json_snapshot(scenario_snapshot, "scenario_snapshot")
-        provenance = _json_snapshot(provenance_snapshot, "provenance_snapshot")
+        scenario_for_persistence = _json_snapshot(
+            scenario_snapshot, "scenario_snapshot"
+        )
+        provenance_for_persistence = _json_snapshot(
+            provenance_snapshot, "provenance_snapshot"
+        )
+        if self._engine is None or not callable(self._engine):
+            raise AnalyticsEngineUnavailableError("Analytics engine is unavailable.")
 
-        zones = self._select_zones(validated_request, selected_policy)
-        if not zones:
-            raise InvalidAnalyticsZonesError("No canonical zones match this request.")
+        persisted_provenance = {
+            "source_provenance": provenance_for_persistence,
+            "orchestration": {
+                "selected_zone_codes": [zone.zone_code for zone in zones],
+                "effective_include_synthetic_inputs": selected_policy,
+                "planning_boundary_provenance": [
+                    {
+                        "zone_code": zone.zone_code,
+                        "source_id": zone.boundary_provenance.source_id,
+                        "source_name": zone.boundary_provenance.source_name,
+                        "is_synthetic": zone.boundary_provenance.is_synthetic,
+                        "properties": _json_snapshot(
+                            zone.boundary_provenance.properties,
+                            "planning_boundary_provenance",
+                        ),
+                    }
+                    for zone in zones
+                ],
+            },
+        }
 
         run_id = self._run_id_factory()
         if not isinstance(run_id, UUID):
             raise InvalidAnalyticsEngineOutputError("Run ID factory must return a UUID.")
         context = AnalyticsEngineContext(
             run_id=run_id,
-            request=validated_request,
+            request=_validated_request(validated_request.model_dump(mode="python")),
             zones=zones,
-            scenario_snapshot=scenario,
-            provenance_snapshot=provenance,
-            include_synthetic=selected_policy,
+            scenario_snapshot=_json_snapshot(
+                scenario_for_persistence, "scenario_snapshot"
+            ),
+            provenance_snapshot=_json_snapshot(
+                provenance_for_persistence, "provenance_snapshot"
+            ),
+            include_synthetic_inputs=selected_policy,
         )
 
         try:
@@ -202,7 +258,6 @@ class AnalyticsOrchestrator:
             raw_response,
             run_id=run_id,
             zones=zones,
-            include_synthetic=selected_policy,
         )
 
         database_engine = self._database_engine()
@@ -210,9 +265,13 @@ class AnalyticsOrchestrator:
             persisted_id = self._persister(
                 database_engine,
                 response,
-                request_snapshot=validated_request,
-                scenario_snapshot=scenario,
-                provenance_snapshot=provenance,
+                request_snapshot=_validated_request(
+                    validated_request.model_dump(mode="python")
+                ),
+                scenario_snapshot=_json_snapshot(
+                    scenario_for_persistence, "scenario_snapshot"
+                ),
+                provenance_snapshot=persisted_provenance,
             )
         except Exception as exc:
             raise AnalyticsPersistenceFailureError(
@@ -235,15 +294,33 @@ class AnalyticsOrchestrator:
     def _select_zones(
         self,
         request: AnalyticsRunRequest,
-        include_synthetic: bool,
     ) -> tuple[AnalyticsZoneSelection, ...]:
-        statement = select(Zone.zone_code, Zone.is_synthetic).order_by(Zone.zone_code)
+        statement = select(
+            Zone.zone_code,
+            Zone.source_id,
+            Zone.source_name,
+            Zone.is_synthetic,
+            Zone.properties,
+        ).order_by(Zone.zone_code)
         rows = self._db.execute(statement).all()
-        available: dict[str, bool] = {}
-        for zone_code, is_synthetic in rows:
+        available: dict[str, PlanningBoundaryProvenance] = {}
+        for zone_code, source_id, source_name, is_synthetic, properties in rows:
             if zone_code in available:
                 raise InvalidAnalyticsZonesError("Database returned duplicate zone codes.")
-            available[zone_code] = bool(is_synthetic)
+            try:
+                boundary_properties = _json_snapshot(
+                    properties or {}, "planning_boundary_provenance"
+                )
+            except AnalyticsSnapshotUnresolvedError as exc:
+                raise InvalidAnalyticsZonesError(
+                    "Planning boundary provenance is invalid."
+                ) from exc
+            available[zone_code] = PlanningBoundaryProvenance(
+                source_id=source_id,
+                source_name=source_name,
+                is_synthetic=bool(is_synthetic),
+                properties=boundary_properties,
+            )
 
         if request.zone_codes is not None:
             requested = set(request.zone_codes)
@@ -257,14 +334,9 @@ class AnalyticsOrchestrator:
             candidates = available
 
         selected = [
-            AnalyticsZoneSelection(zone_code=code, is_synthetic=is_synthetic)
-            for code, is_synthetic in candidates.items()
-            if include_synthetic or not is_synthetic
+            AnalyticsZoneSelection(zone_code=code, boundary_provenance=provenance)
+            for code, provenance in candidates.items()
         ]
-        if request.zone_codes is not None and len(selected) != len(request.zone_codes):
-            raise InvalidAnalyticsZonesError(
-                "Requested zones conflict with the resolved synthetic inclusion policy."
-            )
         return tuple(sorted(selected, key=lambda zone: zone.zone_code))
 
     @staticmethod
@@ -273,7 +345,6 @@ class AnalyticsOrchestrator:
         *,
         run_id: UUID,
         zones: Sequence[AnalyticsZoneSelection],
-        include_synthetic: bool,
     ) -> AnalyticsRunResponse:
         raw_data: Any = (
             raw_response.model_dump(mode="python")
@@ -299,13 +370,6 @@ class AnalyticsOrchestrator:
                 )
             if any(zone.model_version != response.model_version for zone in response.zones):
                 raise ValueError("Engine result model versions are inconsistent.")
-            if not include_synthetic and any(
-                zone.is_synthetic is not False for zone in response.zones
-            ):
-                raise ValueError(
-                    "Excluding synthetic inputs requires explicitly non-synthetic "
-                    "result provenance."
-                )
 
             ordered = sorted(response.zones, key=lambda zone: zone.zone_code)
             return AnalyticsRunResponse.model_validate(

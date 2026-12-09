@@ -10,6 +10,7 @@ from app.services.analytics_orchestration import (
     AnalyticsEngineUnavailableError,
     AnalyticsOrchestrator,
     AnalyticsPersistenceFailureError,
+    AnalyticsPolicyConflictError,
     AnalyticsPolicyUnresolvedError,
     InvalidAnalyticsEngineOutputError,
     InvalidAnalyticsZonesError,
@@ -26,7 +27,11 @@ ALL_MISSING = [
 
 
 class StubSession:
-    def __init__(self, rows: list[tuple[str, bool]], engine: Engine) -> None:
+    def __init__(
+        self,
+        rows: list[tuple[str, str | None, str, bool, dict[str, object]]],
+        engine: Engine,
+    ) -> None:
         self.rows = rows
         self.engine = engine
         self.statements: list[object] = []
@@ -101,17 +106,17 @@ def database_engine() -> Engine:
 
 
 @pytest.fixture
-def rows() -> list[tuple[str, bool]]:
+def rows() -> list[tuple[str, str | None, str, bool, dict[str, object]]]:
     # Synthetic zone metadata here is a unit-test fixture, not pilot data.
     return [
-        ("PNQ-PAZ-03", True),
-        ("PNQ-PAZ-02", False),
-        ("PNQ-PAZ-01", False),
+        ("PNQ-PAZ-03", "TEST-BOUNDARY-03", "Synthetic test boundary", True, {"fixture": True}),
+        ("PNQ-PAZ-02", "TEST-BOUNDARY-02", "Test boundary 2", False, {}),
+        ("PNQ-PAZ-01", "TEST-BOUNDARY-01", "Test boundary 1", False, {}),
     ]
 
 
 def _make_orchestrator(
-    rows: list[tuple[str, bool]],
+    rows: list[tuple[str, str | None, str, bool, dict[str, object]]],
     database_engine: Engine,
     engine: Callable[[AnalyticsEngineContext], object] | None,
     *,
@@ -146,15 +151,19 @@ def _snapshots() -> tuple[dict[str, object], dict[str, object]]:
     )
 
 
-def test_all_zone_selection_excludes_synthetic_and_orders_results(
-    rows: list[tuple[str, bool]], database_engine: Engine
+def test_all_zone_selection_preserves_synthetic_boundary_and_orders_results(
+    rows: list[tuple[str, str | None, str, bool, dict[str, object]]],
+    database_engine: Engine,
 ) -> None:
     persisted: list[dict[str, object]] = []
     engine_calls: list[AnalyticsEngineContext] = []
 
     def engine(context: AnalyticsEngineContext) -> Mapping[str, object]:
         engine_calls.append(context)
-        return _engine_response(context, zone_codes=["PNQ-PAZ-02", "PNQ-PAZ-01"])
+        return _engine_response(
+            context,
+            zone_codes=["PNQ-PAZ-03", "PNQ-PAZ-02", "PNQ-PAZ-01"],
+        )
 
     orchestrator = _make_orchestrator(rows, database_engine, engine, persisted=persisted)
     scenario, provenance = _snapshots()
@@ -167,16 +176,36 @@ def test_all_zone_selection_excludes_synthetic_and_orders_results(
     assert [zone.zone_code for zone in engine_calls[0].zones] == [
         "PNQ-PAZ-01",
         "PNQ-PAZ-02",
+        "PNQ-PAZ-03",
     ]
     assert [zone.zone_code for zone in response.zones] == [
         "PNQ-PAZ-01",
         "PNQ-PAZ-02",
+        "PNQ-PAZ-03",
     ]
+    selected_synthetic_boundary = engine_calls[0].zones[2]
+    assert selected_synthetic_boundary.boundary_provenance.is_synthetic is True
+    assert response.zones[2].is_synthetic is False
+    persisted_provenance = persisted[0]["snapshots"]["provenance_snapshot"]
+    assert persisted_provenance["source_provenance"] == provenance
+    assert persisted_provenance["orchestration"]["selected_zone_codes"] == [
+        "PNQ-PAZ-01",
+        "PNQ-PAZ-02",
+        "PNQ-PAZ-03",
+    ]
+    assert persisted_provenance["orchestration"]["effective_include_synthetic_inputs"] is False
+    assert persisted_provenance["orchestration"]["planning_boundary_provenance"][2] == {
+        "zone_code": "PNQ-PAZ-03",
+        "source_id": "TEST-BOUNDARY-03",
+        "source_name": "Synthetic test boundary",
+        "is_synthetic": True,
+        "properties": {"fixture": True},
+    }
     assert len(persisted) == 1
 
 
 def test_explicit_zone_selection_is_validated_and_canonicalized(
-    rows: list[tuple[str, bool]], database_engine: Engine
+    rows: list[tuple[str, str | None, str, bool, dict[str, object]]], database_engine: Engine
 ) -> None:
     captured_contexts: list[AnalyticsEngineContext] = []
 
@@ -204,7 +233,7 @@ def test_explicit_zone_selection_is_validated_and_canonicalized(
 
 
 def test_explicit_include_policy_allows_synthetic_zone_and_result_provenance(
-    rows: list[tuple[str, bool]], database_engine: Engine
+    rows: list[tuple[str, str | None, str, bool, dict[str, object]]], database_engine: Engine
 ) -> None:
     def engine(context: AnalyticsEngineContext) -> Mapping[str, object]:
         return _engine_response(
@@ -230,7 +259,7 @@ def test_explicit_include_policy_allows_synthetic_zone_and_result_provenance(
     ],
 )
 def test_unknown_and_duplicate_zone_codes_are_rejected(
-    rows: list[tuple[str, bool]],
+    rows: list[tuple[str, str | None, str, bool, dict[str, object]]],
     database_engine: Engine,
     request_data: dict[str, object],
 ) -> None:
@@ -252,8 +281,8 @@ def test_unknown_and_duplicate_zone_codes_are_rejected(
     assert called is False
 
 
-def test_missing_engine_fails_before_zone_query(
-    rows: list[tuple[str, bool]], database_engine: Engine
+def test_missing_engine_fails_closed(
+    rows: list[tuple[str, str | None, str, bool, dict[str, object]]], database_engine: Engine
 ) -> None:
     orchestrator = _make_orchestrator(rows, database_engine, None)
     scenario, provenance = _snapshots()
@@ -266,7 +295,7 @@ def test_missing_engine_fails_before_zone_query(
 
 
 def test_run_ids_are_unique_and_snapshots_and_null_metrics_are_preserved(
-    rows: list[tuple[str, bool]], database_engine: Engine
+    rows: list[tuple[str, str | None, str, bool, dict[str, object]]], database_engine: Engine
 ) -> None:
     persisted: list[dict[str, object]] = []
 
@@ -294,8 +323,57 @@ def test_run_ids_are_unique_and_snapshots_and_null_metrics_are_preserved(
     assert persisted[0]["snapshots"] == {
         "request_snapshot": request,
         "scenario_snapshot": scenario,
-        "provenance_snapshot": provenance,
+        "provenance_snapshot": {
+            "source_provenance": provenance,
+            "orchestration": {
+                "selected_zone_codes": ["PNQ-PAZ-01"],
+                "effective_include_synthetic_inputs": False,
+                "planning_boundary_provenance": [
+                    {
+                        "zone_code": "PNQ-PAZ-01",
+                        "source_id": "TEST-BOUNDARY-01",
+                        "source_name": "Test boundary 1",
+                        "is_synthetic": False,
+                        "properties": {},
+                    }
+                ],
+            },
+        },
     }
+
+
+def test_engine_snapshot_mutations_do_not_change_persisted_inputs(
+    rows: list[tuple[str, str | None, str, bool, dict[str, object]]],
+    database_engine: Engine,
+) -> None:
+    persisted: list[dict[str, object]] = []
+    request = AnalyticsRunRequest(zone_codes=["PNQ-PAZ-01"], include_synthetic=False)
+    scenario, provenance = _snapshots()
+
+    def mutating_engine(context: AnalyticsEngineContext) -> Mapping[str, object]:
+        context.request.zone_codes[0] = "PNQ-PAZ-02"
+        context.scenario_snapshot["scenario_value"] = "engine-mutated"
+        context.provenance_snapshot["fixture_label"] = "engine-mutated"
+        context.zones[0].boundary_provenance.properties["fixture"] = "engine-mutated"
+        return _engine_response(context, zone_codes=["PNQ-PAZ-01"])
+
+    response = _make_orchestrator(
+        rows, database_engine, mutating_engine, persisted=persisted
+    ).run(
+        request,
+        scenario_snapshot=scenario,
+        provenance_snapshot=provenance,
+    )
+
+    snapshots = persisted[0]["snapshots"]
+    assert response.zones[0].zone_code == "PNQ-PAZ-01"
+    assert request.zone_codes == ["PNQ-PAZ-01"]
+    assert snapshots["request_snapshot"].zone_codes == ["PNQ-PAZ-01"]
+    assert snapshots["scenario_snapshot"] == scenario
+    assert snapshots["provenance_snapshot"]["source_provenance"] == provenance
+    assert snapshots["provenance_snapshot"]["orchestration"][
+        "planning_boundary_provenance"
+    ][0]["properties"] == {}
 
 
 @pytest.mark.parametrize(
@@ -308,7 +386,7 @@ def test_run_ids_are_unique_and_snapshots_and_null_metrics_are_preserved(
     ids=["missing", "duplicate", "unexpected"],
 )
 def test_missing_duplicate_and_unexpected_engine_zones_are_rejected(
-    rows: list[tuple[str, bool]],
+    rows: list[tuple[str, str | None, str, bool, dict[str, object]]],
     database_engine: Engine,
     zone_codes: list[str],
 ) -> None:
@@ -331,7 +409,7 @@ def test_missing_duplicate_and_unexpected_engine_zones_are_rejected(
 
 
 def test_model_version_and_aggregate_status_must_be_consistent(
-    rows: list[tuple[str, bool]], database_engine: Engine
+    rows: list[tuple[str, str | None, str, bool, dict[str, object]]], database_engine: Engine
 ) -> None:
     scenario, provenance = _snapshots()
 
@@ -360,7 +438,7 @@ def test_model_version_and_aggregate_status_must_be_consistent(
 
 
 def test_unresolved_scenario_and_synthetic_policy_fail_closed(
-    rows: list[tuple[str, bool]], database_engine: Engine
+    rows: list[tuple[str, str | None, str, bool, dict[str, object]]], database_engine: Engine
 ) -> None:
     orchestrator = _make_orchestrator(
         rows, database_engine, lambda context: _engine_response(context)
@@ -386,17 +464,26 @@ def test_unresolved_scenario_and_synthetic_policy_fail_closed(
             scenario_snapshot=scenario,
             provenance_snapshot=provenance,
         )
+    with pytest.raises(AnalyticsPolicyConflictError):
+        orchestrator.run(
+            AnalyticsRunRequest(include_synthetic=False),
+            scenario_snapshot=scenario,
+            provenance_snapshot=provenance,
+            include_synthetic=True,
+        )
 
 
 @pytest.mark.parametrize("synthetic_value", [True, None])
-def test_exclusion_policy_rejects_synthetic_or_unknown_result_provenance(
-    rows: list[tuple[str, bool]],
+def test_engine_owns_unresolved_analytical_input_inclusion_rules(
+    rows: list[tuple[str, str | None, str, bool, dict[str, object]]],
     database_engine: Engine,
     synthetic_value: bool | None,
 ) -> None:
     persisted: list[dict[str, object]] = []
+    contexts: list[AnalyticsEngineContext] = []
 
     def engine(context: AnalyticsEngineContext) -> Mapping[str, object]:
+        contexts.append(context)
         output = _engine_response(context)
         zones = output["zones"]
         assert isinstance(zones, list)
@@ -404,19 +491,22 @@ def test_exclusion_policy_rejects_synthetic_or_unknown_result_provenance(
         return output
 
     scenario, provenance = _snapshots()
-    with pytest.raises(InvalidAnalyticsEngineOutputError):
-        _make_orchestrator(
-            rows, database_engine, engine, persisted=persisted
-        ).run(
-            AnalyticsRunRequest(zone_codes=["PNQ-PAZ-01"], include_synthetic=False),
-            scenario_snapshot=scenario,
-            provenance_snapshot=provenance,
-        )
-    assert persisted == []
+    result = _make_orchestrator(
+        rows, database_engine, engine, persisted=persisted
+    ).run(
+        AnalyticsRunRequest(zone_codes=["PNQ-PAZ-01"], include_synthetic=False),
+        scenario_snapshot=scenario,
+        provenance_snapshot=provenance,
+    )
+    assert contexts[0].include_synthetic_inputs is False
+    assert result.zones[0].is_synthetic is synthetic_value
+    assert persisted[0]["snapshots"]["provenance_snapshot"]["orchestration"][
+        "effective_include_synthetic_inputs"
+    ] is False
 
 
 def test_engine_failure_prevents_persistence(
-    rows: list[tuple[str, bool]], database_engine: Engine
+    rows: list[tuple[str, str | None, str, bool, dict[str, object]]], database_engine: Engine
 ) -> None:
     persisted: list[dict[str, object]] = []
 
@@ -436,7 +526,7 @@ def test_engine_failure_prevents_persistence(
 
 
 def test_persistence_failure_is_typed_and_not_reported_as_success(
-    rows: list[tuple[str, bool]], database_engine: Engine
+    rows: list[tuple[str, str | None, str, bool, dict[str, object]]], database_engine: Engine
 ) -> None:
     def engine(context: AnalyticsEngineContext) -> Mapping[str, object]:
         return _engine_response(context)

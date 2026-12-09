@@ -145,7 +145,7 @@ same `valhalla_road_network` method as the optimization response.
   `reported_status` separate from `qa_status`, and keep `is_synthetic`,
   `data_status`, source identifiers, and `qa_flags` visible in detail views.
 
-Persisted analytics reads are implemented:
+Persisted analytics reads and the POST endpoint foundation are implemented:
 
 - `GET /api/v1/analytics/runs/{run_id}` accepts a UUID and returns the stored
   run status/model version, request/scenario/provenance snapshots, timestamps,
@@ -155,8 +155,15 @@ Persisted analytics reads are implemented:
   Results sort by `zone_code` and include top-level pagination totals. Unknown
   runs return 404; invalid parameters return 422.
 - Stored nulls and provenance are preserved. These endpoints do not recalculate
-  analytics. `POST /api/v1/analytics/runs` orchestration remains pending, so a
-  client must not expect these read endpoints to create runs.
+  analytics.
+- `POST /api/v1/analytics/runs` accepts `AnalyticsRunRequest`. It returns 201 and
+  a `Location` header only after persistence succeeds. Invalid zones return 422;
+  unavailable engine/configuration returns 503; internal failures return a
+  sanitized 500. The production engine and scenario/provenance configuration
+  are not wired, so production requests currently return 503. Do not use mocked
+  test results as production analytics.
+- Synthetic planning-boundary provenance is kept separate from metric-input
+  provenance. No analytical input inclusion rules or defaults are finalized.
 
 See `analytics-integration-contract.md` for the implemented read contract and
 the remaining POST dependencies.
