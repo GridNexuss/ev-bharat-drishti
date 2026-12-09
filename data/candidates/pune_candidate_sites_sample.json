@@ -2,6 +2,8 @@
   "dataset_version": "0.2.0-canonical-paz",
   "pilot_geography": "Pune District, Maharashtra",
   "crs": "EPSG:4326",
+  "data_status": "synthetic_demo",
+  "is_synthetic": true,
   "candidates": [
     {
       "candidate_id": "CAND_001",
@@ -14,6 +16,7 @@
       "capacity_kw": 300,
       "charger_count": 5,
       "data_status": "synthetic_demo",
+      "is_synthetic": true,
       "cost_basis": "assumption_pm_edrive_fast_hub_benchmark",
       "grid_feasibility": "unknown"
     },
@@ -28,6 +31,7 @@
       "capacity_kw": 240,
       "charger_count": 4,
       "data_status": "synthetic_demo",
+      "is_synthetic": true,
       "cost_basis": "assumption_pm_edrive_fast_hub_benchmark",
       "grid_feasibility": "unknown"
     },
@@ -42,6 +46,7 @@
       "capacity_kw": 240,
       "charger_count": 4,
       "data_status": "synthetic_demo",
+      "is_synthetic": true,
       "cost_basis": "assumption_pm_edrive_fast_hub_benchmark",
       "grid_feasibility": "unknown"
     },
@@ -56,6 +61,7 @@
       "capacity_kw": 240,
       "charger_count": 4,
       "data_status": "synthetic_demo",
+      "is_synthetic": true,
       "cost_basis": "assumption_pm_edrive_fast_hub_benchmark",
       "grid_feasibility": "unknown"
     },
@@ -70,6 +76,7 @@
       "capacity_kw": 180,
       "charger_count": 3,
       "data_status": "synthetic_demo",
+      "is_synthetic": true,
       "cost_basis": "assumption_pm_edrive_fast_hub_benchmark",
       "grid_feasibility": "unknown"
     },
@@ -84,6 +91,7 @@
       "capacity_kw": 240,
       "charger_count": 4,
       "data_status": "synthetic_demo",
+      "is_synthetic": true,
       "cost_basis": "assumption_pm_edrive_fast_hub_benchmark",
       "grid_feasibility": "unknown"
     },
@@ -98,6 +106,7 @@
       "capacity_kw": 240,
       "charger_count": 4,
       "data_status": "synthetic_demo",
+      "is_synthetic": true,
       "cost_basis": "assumption_pm_edrive_fast_hub_benchmark",
       "grid_feasibility": "unknown"
     },
@@ -112,6 +121,7 @@
       "capacity_kw": 240,
       "charger_count": 4,
       "data_status": "synthetic_demo",
+      "is_synthetic": true,
       "cost_basis": "assumption_pm_edrive_fast_hub_benchmark",
       "grid_feasibility": "unknown"
     },
@@ -126,6 +136,7 @@
       "capacity_kw": 240,
       "charger_count": 4,
       "data_status": "synthetic_demo",
+      "is_synthetic": true,
       "cost_basis": "assumption_pm_edrive_fast_hub_benchmark",
       "grid_feasibility": "unknown"
     },
@@ -140,6 +151,7 @@
       "capacity_kw": 300,
       "charger_count": 5,
       "data_status": "synthetic_demo",
+      "is_synthetic": true,
       "cost_basis": "assumption_expressway_high_power_hub_estimate",
       "grid_feasibility": "unknown"
     }
