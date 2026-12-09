@@ -130,7 +130,20 @@ def test_supply_eligibility_nested_geojson_and_synthetic_exclusions() -> None:
         "is_synthetic": False,
     }
     assert is_eligible_public_supply_station(base) is True
-    assert is_eligible_public_supply_station({**base, "is_synthetic": True}) is True
+    assert is_eligible_public_supply_station({**base, "is_synthetic": True}) is False
+    assert (
+        is_eligible_public_supply_station(
+            {**base, "is_synthetic": True}, include_synthetic=True
+        )
+        is True
+    )
+    assert (
+        is_eligible_public_supply_station(
+            {**base, "is_synthetic": True, "data_status": "unverified_sample_seed"},
+            include_synthetic=True,
+        )
+        is False
+    )
     assert (
         is_eligible_public_supply_station(
             {**base, "raw_payload": {"properties": {"access_raw": "private"}}}
@@ -206,3 +219,52 @@ def test_supply_contract_zero_utilisation_and_null_connectors() -> None:
         build_supply_station_contract(
             station, utilisation_factor=None, operating_hours_per_day=12.0  # type: ignore[arg-type]
         )
+
+
+def test_prepare_zone_supply_inputs_synthetic_modes_and_provenance() -> None:
+    from services.etl.mapping.zone_adapter import prepare_zone_supply_inputs
+
+    synth_station = {
+        "source_record_id": "SYNTH-01",
+        "zone_code": "PNQ-PAZ-01",
+        "zone_assignment_status": "assigned",
+        "qa_status": "passed",
+        "reported_status": "operational",
+        "access_classification": "OPEN",
+        "raw_payload": {"properties": {"access_raw": "yes"}},
+        "total_power_kw": 50.0,
+        "is_synthetic": True,
+    }
+    seed_station = {
+        **synth_station,
+        "source_record_id": "SEED-01",
+        "data_status": "unverified_sample_seed",
+    }
+
+    real_mode = prepare_zone_supply_inputs(
+        [synth_station, seed_station],
+        utilisation_factor=0.5,
+        operating_hours_per_day=12.0,
+        pre_assigned=True,
+    )
+    assert len(real_mode["eligible_stations"]) == 0
+    assert real_mode["scenario_provenance"]["include_synthetic"] is False
+    excluded_reasons = {
+        s["source_record_id"]: s["exclusion_reasons"] for s in real_mode["excluded_stations"]
+    }
+    assert "synthetic_station" in excluded_reasons["SYNTH-01"]
+    assert "unverified_sample_seed" in excluded_reasons["SEED-01"]
+
+    demo_mode = prepare_zone_supply_inputs(
+        [synth_station, seed_station],
+        utilisation_factor=0.5,
+        operating_hours_per_day=12.0,
+        include_synthetic=True,
+        pre_assigned=True,
+    )
+    assert len(demo_mode["eligible_stations"]) == 1
+    assert demo_mode["eligible_stations"][0]["source_record_id"] == "SYNTH-01"
+    assert demo_mode["eligible_stations"][0]["is_synthetic"] is True
+    assert demo_mode["scenario_provenance"]["include_synthetic"] is True
+    assert len(demo_mode["excluded_stations"]) == 1
+    assert demo_mode["excluded_stations"][0]["source_record_id"] == "SEED-01"

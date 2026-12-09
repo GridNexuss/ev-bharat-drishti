@@ -395,6 +395,7 @@ def evaluate_supply_eligibility(
     station: dict[str, Any],
     *,
     include_needs_review: bool = False,
+    include_synthetic: bool = False,
     require_assigned_zone: bool = True,
     require_power_kw: bool = True,
 ) -> list[str]:
@@ -403,6 +404,9 @@ def evaluate_supply_eligibility(
 
     if _is_unverified_sample_seed(station):
         reasons.append("unverified_sample_seed")
+
+    if not include_synthetic and _extract_is_synthetic(station):
+        reasons.append("synthetic_station")
 
     if require_assigned_zone:
         status = station.get("zone_assignment_status")
@@ -446,6 +450,7 @@ def is_eligible_public_supply_station(
     station: dict[str, Any],
     *,
     include_needs_review: bool = False,
+    include_synthetic: bool = False,
     require_assigned_zone: bool = False,
     require_power_kw: bool = False,
 ) -> bool:
@@ -455,6 +460,7 @@ def is_eligible_public_supply_station(
             evaluate_supply_eligibility(
                 station,
                 include_needs_review=include_needs_review,
+                include_synthetic=include_synthetic,
                 require_assigned_zone=require_assigned_zone,
                 require_power_kw=require_power_kw,
             )
@@ -485,6 +491,7 @@ def build_supply_station_contract(
     utilisation_factor: float,
     operating_hours_per_day: float,
     include_needs_review: bool = False,
+    include_synthetic: bool = False,
 ) -> dict[str, Any]:
     """Produce standardized station input contract for the analytics supply engine."""
     util, hours = _validate_scenario_inputs(utilisation_factor, operating_hours_per_day)
@@ -534,6 +541,7 @@ def build_supply_station_contract(
             "utilisation_factor": util,
             "operating_hours_per_day": hours,
             "include_needs_review": include_needs_review,
+            "include_synthetic": include_synthetic,
         },
     }
 
@@ -545,6 +553,7 @@ def prepare_zone_supply_inputs(
     operating_hours_per_day: float,
     zone_features: list[dict[str, Any]] | None = None,
     include_needs_review: bool = False,
+    include_synthetic: bool = False,
     pre_assigned: bool = False,
 ) -> dict[str, Any]:
     """Assign canonical zones, filter eligible public stations, and prepare engine inputs.
@@ -564,6 +573,7 @@ def prepare_zone_supply_inputs(
         reasons = evaluate_supply_eligibility(
             station,
             include_needs_review=include_needs_review,
+            include_synthetic=include_synthetic,
             require_assigned_zone=True,
             require_power_kw=True,
         )
@@ -572,6 +582,7 @@ def prepare_zone_supply_inputs(
             utilisation_factor=util,
             operating_hours_per_day=hours,
             include_needs_review=include_needs_review,
+            include_synthetic=include_synthetic,
         )
         if not reasons:
             eligible.append(contract)
@@ -601,5 +612,6 @@ def prepare_zone_supply_inputs(
             "utilisation_factor": util,
             "operating_hours_per_day": hours,
             "include_needs_review": include_needs_review,
+            "include_synthetic": include_synthetic,
         },
     }
