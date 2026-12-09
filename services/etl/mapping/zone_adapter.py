@@ -317,7 +317,14 @@ def assign_station_zones_postgis(engine: Engine) -> list[dict[str, Any]]:
         item["candidate_zone_ids"] = canonical_codes
         item["station_accessibility"] = _extract_station_accessibility(item)
         item["data_status"] = _extract_data_status(item)
-        item["connectors"] = list(item.get("connectors") or [])
+        raw_access = item.get("access_classification")
+        item["access_classification"] = (
+            str(raw_access).strip().upper()
+            if raw_access is not None and str(raw_access).strip()
+            else None
+        )
+        raw_connectors = item.get("connectors")
+        item["connectors"] = list(raw_connectors) if raw_connectors is not None else None
         item["qa_flags"] = list(item.get("qa_flags") or [])
         results.append(item)
     return results
@@ -352,15 +359,20 @@ def _extract_data_status(station: dict[str, Any]) -> str | None:
     return None
 
 
-def _is_synthetic_or_unverified_seed(station: dict[str, Any]) -> bool:
-    if bool(station.get("is_synthetic", False)):
-        return True
+def _is_unverified_sample_seed(station: dict[str, Any]) -> bool:
     for container in _nested_props(station):
-        if bool(container.get("is_synthetic", False)):
-            return True
         status = str(container.get("data_status") or "").strip().lower()
         if status == "unverified_sample_seed":
             return True
+    return False
+
+
+def _extract_is_synthetic(station: dict[str, Any]) -> bool:
+    if "is_synthetic" in station and station.get("is_synthetic") is not None:
+        return bool(station.get("is_synthetic"))
+    for container in _nested_props(station):
+        if "is_synthetic" in container and container.get("is_synthetic") is not None:
+            return bool(container.get("is_synthetic"))
     return False
 
 
@@ -389,8 +401,8 @@ def evaluate_supply_eligibility(
     """Return ordered exclusion reasons; empty list means eligible for public zone supply."""
     reasons: list[str] = []
 
-    if _is_synthetic_or_unverified_seed(station):
-        reasons.append("synthetic_or_unverified_seed")
+    if _is_unverified_sample_seed(station):
+        reasons.append("unverified_sample_seed")
 
     if require_assigned_zone:
         status = station.get("zone_assignment_status")
@@ -454,12 +466,14 @@ def is_eligible_public_supply_station(
 def _validate_scenario_inputs(
     utilisation_factor: float, operating_hours_per_day: float
 ) -> tuple[float, float]:
+    if utilisation_factor is None or operating_hours_per_day is None:
+        raise ValueError("Scenario parameters must be explicitly provided (None is not allowed).")
     if isinstance(utilisation_factor, bool) or isinstance(operating_hours_per_day, bool):
         raise ValueError("Scenario parameters must be numeric, not boolean.")
     util = float(utilisation_factor)
     hours = float(operating_hours_per_day)
-    if not math.isfinite(util) or not (0.0 < util <= 1.0):
-        raise ValueError("utilisation_factor must be finite and in (0, 1].")
+    if not math.isfinite(util) or not (0.0 <= util <= 1.0):
+        raise ValueError("utilisation_factor must be finite and in [0, 1].")
     if not math.isfinite(hours) or not (0.0 < hours <= 24.0):
         raise ValueError("operating_hours_per_day must be finite and in (0, 24].")
     return util, hours
@@ -507,13 +521,15 @@ def build_supply_station_contract(
             station.get("access_classification") or station.get("access_type") or "UNVERIFIED"
         ).strip().upper(),
         "station_accessibility": _extract_station_accessibility(station),
-        "connectors": list(station.get("connectors") or []),
+        "connectors": (
+            list(station["connectors"]) if station.get("connectors") is not None else None
+        ),
         "source_id": station.get("source_id"),
         "source_name": station.get("source_name"),
         "source_url": station.get("source_url"),
         "fetched_at": station.get("fetched_at"),
         "effective_date": station.get("effective_date"),
-        "is_synthetic": _is_synthetic_or_unverified_seed(station),
+        "is_synthetic": _extract_is_synthetic(station),
         "scenario_provenance": {
             "utilisation_factor": util,
             "operating_hours_per_day": hours,
@@ -568,6 +584,7 @@ def prepare_zone_supply_inputs(
     for zone_code in CANONICAL_ZONE_IDS:
         zone_stations = by_zone[zone_code]
         zone_input_summary[zone_code] = {
+            "zone_id": zone_code,
             "zone_code": zone_code,
             "eligible_station_count": len(zone_stations),
             "supply_input_status": (
