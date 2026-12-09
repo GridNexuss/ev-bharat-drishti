@@ -109,3 +109,34 @@ def test_preserves_synthetic_station_identification(operational_station):
     )
 
     assert result["calculated_stations"][0]["is_synthetic"] is True
+
+
+def test_preserves_zone_ids_in_calculated_station(operational_station):
+    operational_station["zone_id"] = "PNQ-PAZ-01"
+    operational_station["zone_code"] = "PNQ-PAZ-01"
+
+    result = calculate_station_supply(
+        [operational_station],
+        operating_hours_per_day=12,
+        utilisation_factor=0.25,
+    )
+
+    station = result["calculated_stations"][0]
+    assert station["zone_id"] == "PNQ-PAZ-01"
+    assert station["zone_code"] == "PNQ-PAZ-01"
+
+
+def test_preserves_zone_ids_in_excluded_station(operational_station):
+    operational_station["zone_id"] = "PNQ-PAZ-02"
+    operational_station["zone_code"] = "PNQ-PAZ-02"
+    operational_station["reported_status"] = "offline"
+
+    result = calculate_station_supply(
+        [operational_station],
+        operating_hours_per_day=12,
+        utilisation_factor=0.25,
+    )
+
+    station = result["excluded_stations"][0]
+    assert station["zone_id"] == "PNQ-PAZ-02"
+    assert station["zone_code"] == "PNQ-PAZ-02"

@@ -17,6 +17,8 @@ def _build_excluded_station(
         "source_name": station.get("source_name"),
         "source_url": station.get("source_url"),
         "is_synthetic": station.get("is_synthetic"),
+        "zone_id": station.get("zone_id") or station.get("zone_code"),
+        "zone_code": station.get("zone_code") or station.get("zone_id"),
     }
 
 
@@ -109,6 +111,8 @@ def calculate_station_supply(
                 "source_name": station.get("source_name"),
                 "source_url": station.get("source_url"),
                 "is_synthetic": station.get("is_synthetic"),
+                "zone_id": station.get("zone_id") or station.get("zone_code"),
+                "zone_code": station.get("zone_code") or station.get("zone_id"),
             }
         )
 
