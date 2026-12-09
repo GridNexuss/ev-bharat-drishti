@@ -12,9 +12,11 @@ from services.etl.loading.postgis_loader import PostGISSchemaConfig
 
 
 def build_station_zone_assignment_sql(
-    config: PostGISSchemaConfig = PostGISSchemaConfig(),
+    config: PostGISSchemaConfig | None = None,
 ) -> str:
     """Build SQL that classifies stations by their polygon matches."""
+    if config is None:
+        config = PostGISSchemaConfig()
 
     return f"""
         SELECT
@@ -77,7 +79,7 @@ def build_station_zone_assignment_sql(
 def assign_stations_to_zones(
     engine: Engine,
     *,
-    config: PostGISSchemaConfig = PostGISSchemaConfig(),
+    config: PostGISSchemaConfig | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
     """
     Assign stations using PostGIS polygon coverage.
@@ -85,6 +87,8 @@ def assign_stations_to_zones(
     Spatial assignment is independent of access and QA eligibility.
     A station is assigned only when exactly one zone matches.
     """
+    if config is None:
+        config = PostGISSchemaConfig()
 
     statement = text(build_station_zone_assignment_sql(config))
 
