@@ -120,9 +120,14 @@ def export_pune_optimisation_artifacts(
             candidate_collection.candidates,
             routing_method=routing_method,
             max_travel_minutes=req.max_travel_minutes,
+            avg_speed_kmph=req.avg_speed_kmph,
         ),
         "csv": build_selected_sites_csv(
-            result, candidate_collection.candidates, routing_method=routing_method
+            result,
+            candidate_collection.candidates,
+            routing_method=routing_method,
+            max_travel_minutes=req.max_travel_minutes,
+            avg_speed_kmph=req.avg_speed_kmph,
         ),
     }
 

@@ -13,6 +13,12 @@ docker compose --env-file .env -f infra/docker-compose.yml up -d db
 .\.venv\Scripts\python.exe -m alembic upgrade head
 ```
 
+The demo runs FastAPI on the host, so its `DATABASE_URL` should use
+`127.0.0.1:5432`, matching the PostGIS host-port binding. If FastAPI is later
+containerized, connect to the Compose service name `db:5432` instead; loopback
+inside the API container points back to that container. See the
+[development guide](development-guide.md) for connection details.
+
 If a prepared local Valhalla graph is available, start the optional service.
 Otherwise omit this command; the optimiser may use its Haversine fallback.
 

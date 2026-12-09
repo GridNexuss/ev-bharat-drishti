@@ -16,9 +16,13 @@ def run_optimisation(
     """Run budget-constrained EV charging placement optimisation."""
     try:
         result, routing_method = execute_pune_optimisation_with_routing(payload)
+        result_data = result.model_dump()
+        result_data["budget_inr"] = payload.budget_inr
         return OptimisationResponse(
-            **result.model_dump(),
+            **result_data,
             routing_method=routing_method,
+            max_travel_minutes=payload.max_travel_minutes,
+            avg_speed_kmph=payload.avg_speed_kmph,
         )
     except FileNotFoundError as exc:
         raise HTTPException(

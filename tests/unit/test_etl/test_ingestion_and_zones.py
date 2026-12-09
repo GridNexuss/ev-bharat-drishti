@@ -6,6 +6,7 @@ from services.etl.ingestion.station_importer import (
     ingest_stations_csv,
     ingest_stations_geojson,
 )
+from services.etl.loading.postgis_loader import prepare_station_load_rows
 from services.etl.validation.coordinate_validator import validate_station_records
 from services.etl.validation.qa_checks import run_station_qa_pipeline
 
@@ -139,6 +140,89 @@ def test_geojson_nested_osm_provenance_and_accessibility_survive_qa(tmp_path: Pa
     assert qa_record["station_accessibility"] == "customers"
     assert qa_record["reported_status"] == "unknown"
     assert qa_record["raw_payload"]["properties"]["raw_tags"]["access"] == "customers"
+
+
+def test_explicit_synthetic_and_data_status_values_survive_normal_loader(
+    tmp_path: Path,
+) -> None:
+    sample_records = json.loads(
+        (ROOT / "data" / "sample" / "pune_stations_sample.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    records_by_id = {record["source_record_id"]: record for record in sample_records}
+    synthetic = records_by_id["OSM-NODE-1002"]
+    curated = records_by_id["EVY-PUNE-2001"]
+    synthetic_properties = {key: value for key, value in synthetic.items() if key != "data_status"}
+    curated_properties = {**curated, "is_synthetic": False}
+    features = [
+        {
+            "type": "Feature",
+            "id": synthetic["source_record_id"],
+            "data_status": synthetic["data_status"],
+            "is_synthetic": True,
+            "properties": synthetic_properties,
+            "geometry": {
+                "type": "Point",
+                "coordinates": [synthetic["longitude"], synthetic["latitude"]],
+            },
+        },
+        {
+            "type": "Feature",
+            "id": curated["source_record_id"],
+            "properties": curated_properties,
+            "geometry": {
+                "type": "Point",
+                "coordinates": [curated["longitude"], curated["latitude"]],
+            },
+        },
+    ]
+    geojson_path = tmp_path / "synthetic_and_curated_samples.geojson"
+    geojson_path.write_text(
+        json.dumps({"type": "FeatureCollection", "features": features}),
+        encoding="utf-8",
+    )
+
+    imported = ingest_stations_geojson(
+        geojson_path,
+        source_name="Sample fixture fallback",
+        source_url="https://example.invalid/unused-fallback",
+        fetched_at=None,
+    )
+    qa_records = run_station_qa_pipeline(imported)["records"]
+    ready, skipped = prepare_station_load_rows(qa_records, include_needs_review=True)
+
+    assert skipped == []
+    assert len(ready) == 2
+    rows_by_id = {row["source_record_id"]: row for row in ready}
+    assert rows_by_id["OSM-NODE-1002"]["is_synthetic"] is True
+    assert rows_by_id["EVY-PUNE-2001"]["is_synthetic"] is False
+    assert all(
+        row["data_status"] == "unverified_sample_seed" for row in qa_records
+    )
+    synthetic_payload = json.loads(rows_by_id["OSM-NODE-1002"]["raw_payload"])
+    synthetic_properties = synthetic_payload["properties"]
+    assert synthetic_properties["data_status"] == "unverified_sample_seed"
+    assert synthetic_properties["is_synthetic"] is True
+    assert synthetic_properties["station_accessibility"] == "unknown"
+    curated_payload = json.loads(rows_by_id["EVY-PUNE-2001"]["raw_payload"])
+    assert curated_payload["properties"]["is_synthetic"] is False
+
+
+def test_unverified_sample_status_does_not_infer_synthetic_for_curated_record() -> None:
+    sample_records = json.loads(
+        (ROOT / "data" / "sample" / "pune_stations_sample.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    curated = next(
+        record for record in sample_records if record["source_record_id"] == "EVY-PUNE-2001"
+    )
+
+    qa_record = run_station_qa_pipeline([curated])["records"][0]
+
+    assert qa_record["data_status"] == "unverified_sample_seed"
+    assert qa_record["is_synthetic"] is False
 
 
 def test_unknown_access_and_operational_status_are_not_inferred() -> None:
