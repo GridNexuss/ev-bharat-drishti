@@ -145,7 +145,18 @@ same `valhalla_road_network` method as the optimization response.
   `reported_status` separate from `qa_status`, and keep `is_synthetic`,
   `data_status`, source identifiers, and `qa_flags` visible in detail views.
 
-Analytics routes (`POST /api/v1/analytics/runs`,
-`GET /api/v1/analytics/runs/{run_id}`, and `GET /api/v1/zones/metrics`) are not
-implemented. Their schemas and behavior remain provisional; see
-`analytics-integration-contract.md` before building against them.
+Persisted analytics reads are implemented:
+
+- `GET /api/v1/analytics/runs/{run_id}` accepts a UUID and returns the stored
+  run status/model version, request/scenario/provenance snapshots, timestamps,
+  and stored zone metrics. Unknown runs return 404; malformed UUIDs return 422.
+- `GET /api/v1/zones/metrics` requires `run_id`; optional parameters are exact
+  `zone_code`, `limit` (default 100, range 1–500), and non-negative `offset`.
+  Results sort by `zone_code` and include top-level pagination totals. Unknown
+  runs return 404; invalid parameters return 422.
+- Stored nulls and provenance are preserved. These endpoints do not recalculate
+  analytics. `POST /api/v1/analytics/runs` orchestration remains pending, so a
+  client must not expect these read endpoints to create runs.
+
+See `analytics-integration-contract.md` for the implemented read contract and
+the remaining POST dependencies.

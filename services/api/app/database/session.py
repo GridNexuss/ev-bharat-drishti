@@ -1,7 +1,9 @@
-﻿from collections.abc import Generator
+from collections.abc import Generator
+from typing import Annotated
 
 from app.core.config import settings
-from sqlalchemy import create_engine
+from fastapi import Depends
+from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 engine = create_engine(
@@ -26,3 +28,12 @@ def get_db() -> Generator[Session, None, None]:
         yield db
     finally:
         db.close()
+
+
+def get_database_engine(db: Annotated[Session, Depends(get_db)]) -> Engine:
+    """Expose the configured Engine through the existing overridable DB dependency."""
+
+    bind = db.get_bind()
+    if not isinstance(bind, Engine):
+        raise RuntimeError("The configured database session is not bound to an Engine.")
+    return bind

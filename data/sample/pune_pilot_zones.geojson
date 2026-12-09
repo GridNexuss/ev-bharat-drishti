@@ -9,6 +9,7 @@
         "zone_name": "Hinjewadi IT Corridor",
         "zone_type": "pilot_analysis_zone",
         "data_status": "synthetic_pilot_boundary",
+        "is_synthetic": true,
         "source_name": "GridNexus Pilot Zone Fixture (WGS84)",
         "reference_date": "2026-11-28"
       },
@@ -24,6 +25,7 @@
         "zone_name": "Wakad - Baner - Balewadi",
         "zone_type": "pilot_analysis_zone",
         "data_status": "synthetic_pilot_boundary",
+        "is_synthetic": true,
         "source_name": "GridNexus Pilot Zone Fixture (WGS84)",
         "reference_date": "2026-11-28"
       },
@@ -39,6 +41,7 @@
         "zone_name": "Pimpri - Chinchwad Industrial Belt",
         "zone_type": "pilot_analysis_zone",
         "data_status": "synthetic_pilot_boundary",
+        "is_synthetic": true,
         "source_name": "GridNexus Pilot Zone Fixture (WGS84)",
         "reference_date": "2026-11-28"
       },
@@ -54,6 +57,7 @@
         "zone_name": "Shivajinagar - Deccan Central",
         "zone_type": "pilot_analysis_zone",
         "data_status": "synthetic_pilot_boundary",
+        "is_synthetic": true,
         "source_name": "GridNexus Pilot Zone Fixture (WGS84)",
         "reference_date": "2026-11-28"
       },
@@ -69,6 +73,7 @@
         "zone_name": "Kothrud - Karve Nagar",
         "zone_type": "pilot_analysis_zone",
         "data_status": "synthetic_pilot_boundary",
+        "is_synthetic": true,
         "source_name": "GridNexus Pilot Zone Fixture (WGS84)",
         "reference_date": "2026-11-28"
       },
@@ -84,6 +89,7 @@
         "zone_name": "Koregaon Park - Kalyani Nagar - Viman Nagar",
         "zone_type": "pilot_analysis_zone",
         "data_status": "synthetic_pilot_boundary",
+        "is_synthetic": true,
         "source_name": "GridNexus Pilot Zone Fixture (WGS84)",
         "reference_date": "2026-11-28"
       },
@@ -99,6 +105,7 @@
         "zone_name": "Hadapsar - Magarpatta - Kharadi",
         "zone_type": "pilot_analysis_zone",
         "data_status": "synthetic_pilot_boundary",
+        "is_synthetic": true,
         "source_name": "GridNexus Pilot Zone Fixture (WGS84)",
         "reference_date": "2026-11-28"
       },
@@ -114,6 +121,7 @@
         "zone_name": "Swargate - Katraj South Corridor",
         "zone_type": "pilot_analysis_zone",
         "data_status": "synthetic_pilot_boundary",
+        "is_synthetic": true,
         "source_name": "GridNexus Pilot Zone Fixture (WGS84)",
         "reference_date": "2026-11-28"
       },
@@ -129,6 +137,7 @@
         "zone_name": "Chakan - Talegaon Highway Belt",
         "zone_type": "pilot_analysis_zone",
         "data_status": "synthetic_pilot_boundary",
+        "is_synthetic": true,
         "source_name": "GridNexus Pilot Zone Fixture (WGS84)",
         "reference_date": "2026-11-28"
       },
@@ -144,6 +153,7 @@
         "zone_name": "Lonavala - Mumbai-Pune Expressway Gateway",
         "zone_type": "pilot_analysis_zone",
         "data_status": "synthetic_pilot_boundary",
+        "is_synthetic": true,
         "source_name": "GridNexus Pilot Zone Fixture (WGS84)",
         "reference_date": "2026-11-28"
       },
