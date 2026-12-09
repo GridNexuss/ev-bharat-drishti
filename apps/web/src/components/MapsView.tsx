@@ -37,11 +37,19 @@ import {
   getZoneTotalEvs,
 } from '../data/puneData';
 import {
+  API_BASE_URL,
   fetchRecommendedHubsGeoJson,
   fetchStationsGeoJson,
   fetchZonesGeoJson,
   runOptimisation,
 } from '../services/api';
+import { BackendDataState } from '../hooks/useBackendData';
+import {
+  PILOT_TO_CANONICAL_ZONE_CODE,
+  classifyStationProvenance,
+  findCanonicalZoneForPilotId,
+  findPilotZoneForCanonicalCode,
+} from '../utils/zoneMapping';
 import {
   GeoJSONFeatureCollection,
   MCLPResult,
@@ -58,6 +66,7 @@ interface MapsViewProps {
   focusSiteId: string | null;
   onClearFocusSite: () => void;
   weights: { deficit: number; ratio: number; traffic: number; grid: number };
+  backendData?: BackendDataState;
 }
 
 type BasemapMode = 'osm' | 'navy' | 'satellite' | 'offline';
@@ -158,6 +167,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
   focusSiteId,
   onClearFocusSite,
   weights,
+  backendData,
 }) => {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -213,6 +223,31 @@ export const MapsView: React.FC<MapsViewProps> = ({
   }, []);
 
   useEffect(() => {
+    // Reuse shared App-level backend state when provided to avoid duplicate API requests
+    if (backendData) {
+      setApiZones(backendData.zones);
+      setApiStations(backendData.stations);
+      setApiOptimisation(backendData.defaultOptimisation);
+      setApiLoading(backendData.loading);
+      if (!backendData.loading) {
+        if (!backendData.zones && !backendData.stations && !backendData.defaultOptimisation) {
+          setApiError(
+            backendData.stationsError?.message ??
+              `FastAPI offline (${API_BASE_URL}) — using local Pune pilot fixtures`
+          );
+        } else if (!backendData.stations || !backendData.zones) {
+          setApiError(
+            backendData.stationsError?.message ??
+              backendData.zonesError?.message ??
+              'PostGIS station/zone endpoints unavailable — showing pilot map fixtures alongside live optimisation'
+          );
+        } else {
+          setApiError(null);
+        }
+      }
+      return;
+    }
+
     let active = true;
     setApiLoading(true);
     setApiError(null);
@@ -235,7 +270,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
         if (optRes) setApiOptimisation(optRes);
         if (hubsRes?.features?.length) setApiHubs(hubsRes);
         if (!zonesRes && !stationsRes && !optRes && !hubsRes) {
-          setApiError('FastAPI offline — using local Pune pilot fixtures');
+          setApiError(`FastAPI offline (${API_BASE_URL}) — using local Pune pilot fixtures`);
         }
       })
       .finally(() => {
@@ -245,7 +280,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
     return () => {
       active = false;
     };
-  }, []);
+  }, [backendData]);
 
   const isBackendConnected = Boolean(apiZones || apiStations || apiOptimisation || apiHubs);
   const rawRoutingMethod =
@@ -271,11 +306,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
       return apiCandidates.map((cand, idx) => {
         const matchedPilot = SITE_RECOMMENDATIONS.find((s) => s.id === cand.candidate_id);
         const matchedZone =
-          PUNE_ZONES.find(
-            (z) =>
-              z.code.toLowerCase() === cand.zone_id.toLowerCase() ||
-              z.id.toLowerCase() === cand.zone_id.toLowerCase()
-          ) ?? PUNE_ZONES[idx % PUNE_ZONES.length];
+          findPilotZoneForCanonicalCode(cand.zone_id) ?? PUNE_ZONES[idx % PUNE_ZONES.length];
 
         return {
           id: cand.candidate_id,
@@ -332,10 +363,11 @@ export const MapsView: React.FC<MapsViewProps> = ({
   const normalizedStations = useMemo(() => {
     const rawList = apiStations
       ? apiStations.features.map((f) => {
+          const prov = classifyStationProvenance(f.properties);
           const powerKw = f.properties.total_power_kw ?? null;
           const status = f.properties.reported_status || 'unknown';
           const access = f.properties.station_accessibility || f.properties.access || 'unknown';
-          const operator = f.properties.operator || 'unknown';
+          const operator = f.properties.operator || 'Unavailable';
           const qaStatus = f.properties.qa_status || 'unknown';
           const sourceName = f.properties.source_name || 'FastAPI / OSM';
           const sourceRecordId = f.properties.source_record_id || String(f.id);
@@ -345,14 +377,15 @@ export const MapsView: React.FC<MapsViewProps> = ({
             : 0;
 
           const statusLower = status.toLowerCase();
-          const statusColor =
-            statusLower.includes('oper') || statusLower === 'active'
-              ? '#059669'
-              : statusLower.includes('plan')
-              ? '#d97706'
-              : statusLower === 'unknown'
-              ? '#0284c7'
-              : '#64748b';
+          const statusColor = isSynthetic
+            ? '#9333ea'
+            : statusLower.includes('oper') || statusLower === 'active'
+            ? '#059669'
+            : statusLower.includes('plan')
+            ? '#d97706'
+            : statusLower === 'unknown'
+            ? '#0284c7'
+            : '#64748b';
 
           return {
             id: String(f.id),
@@ -362,14 +395,15 @@ export const MapsView: React.FC<MapsViewProps> = ({
             zoneName: 'Pune District',
             operator,
             chargerType:
-              powerKw === null ? 'unknown' : powerKw >= 50 ? 'Fast/Ultra (DC)' : 'AC / Standard',
-            powerKwLabel: powerKw === null ? 'unknown' : `${powerKw} kW`,
+              powerKw === null ? 'Unavailable' : powerKw >= 50 ? 'Fast/Ultra (DC)' : 'AC / Standard',
+            powerKwLabel: powerKw === null ? 'Unavailable' : `${powerKw} kW`,
             powerKwNum: powerKw,
-            connectorsLabel: connectorCount > 0 ? String(connectorCount) : 'unknown',
+            connectorsLabel: connectorCount > 0 ? String(connectorCount) : 'Unavailable',
             status,
             access,
             qaStatus,
             source: `${sourceName} (${sourceRecordId})`,
+            provenanceLabel: prov.shortLabel,
             isSynthetic,
             statusColor,
             radius: powerKw !== null && powerKw >= 50 ? 7.5 : 6,
@@ -399,6 +433,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
             access: 'yes',
             qaStatus: 'pilot_fixture',
             source: `Pilot Fixture (${stn.mergedSourcesCount} feeds)`,
+            provenanceLabel: 'Pilot Fixture (Synthetic)',
             isSynthetic: true,
             statusColor,
             radius: stn.chargerType === 'Ultra (DC)' ? 7.5 : 6,
@@ -447,14 +482,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
 
   const selectedApiZoneMeta = useMemo(() => {
     if (!apiZones?.features?.length) return null;
-    const idx = PUNE_ZONES.findIndex((z) => z.id === selectedZone.id);
-    return (
-      apiZones.features.find(
-        (f) => f.properties.zone_code.toLowerCase() === selectedZone.code.toLowerCase()
-      ) ??
-      apiZones.features[idx >= 0 ? idx % apiZones.features.length : 0] ??
-      null
-    );
+    return findCanonicalZoneForPilotId(selectedZone.id, apiZones.features) ?? null;
   }, [apiZones, selectedZone]);
 
   const selectedZoneGai = useMemo(() => {
@@ -594,9 +622,8 @@ export const MapsView: React.FC<MapsViewProps> = ({
           type: 'FeatureCollection',
           features: apiZones.features.map((f, idx) => {
             const matchedZone =
-              PUNE_ZONES.find(
-                (z) => z.code.toLowerCase() === f.properties.zone_code.toLowerCase()
-              ) ?? PUNE_ZONES[idx % PUNE_ZONES.length];
+              findPilotZoneForCanonicalCode(f.properties.zone_code) ??
+              PUNE_ZONES[idx % PUNE_ZONES.length];
             const gai = computeGaiScore(matchedZone, weights);
             const tier = getGapTier(gai);
             const isSelected = matchedZone.id === selectedZoneId;
@@ -645,7 +672,9 @@ export const MapsView: React.FC<MapsViewProps> = ({
                 zoneName: zone.name,
                 sourceName: 'Local Pilot Fixture',
                 isSynthetic: true,
-                isMclpCovered: coveredZoneCodes.has(zone.code),
+                isMclpCovered: coveredZoneCodes.has(
+                  PILOT_TO_CANONICAL_ZONE_CODE[zone.id] ?? zone.code
+                ),
                 gai,
                 tierLabel: tier.label,
                 color: tier.color,
@@ -722,7 +751,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
           access: stn.access,
           qaStatus: stn.qaStatus,
           source: stn.source,
-          isSynthetic: stn.isSynthetic ? 'synthetic' : 'real_osm_import',
+          isSynthetic: stn.provenanceLabel,
           statusColor: stn.statusColor,
           radius: stn.radius,
         },
@@ -926,7 +955,9 @@ export const MapsView: React.FC<MapsViewProps> = ({
         const gai = Math.max(12, baseGai - addedInZone * 11);
         const zTier = getGapTier(gai);
         const isSelected = zone.id === selectedZoneId;
-        const isCovered = coveredZoneCodes.has(zone.code);
+        const isCovered = coveredZoneCodes.has(
+          PILOT_TO_CANONICAL_ZONE_CODE[zone.id] ?? zone.code
+        );
 
         const el = document.createElement('button');
         el.type = 'button';
@@ -1085,11 +1116,11 @@ export const MapsView: React.FC<MapsViewProps> = ({
               </div>
               <span className="inline-flex items-center rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[10px] font-medium text-slate-200">
                 {apiLoading
-                  ? 'Syncing FastAPI (127.0.0.1:8000)...'
+                  ? `Syncing FastAPI (${API_BASE_URL})...`
+                  : apiStations && apiZones
+                  ? `API Live · ${apiStations.features.length} Stations · ${apiZones.features.length} Zones`
                   : isBackendConnected
-                  ? `API Live · ${apiStations?.features?.length ?? 0} Stations · ${
-                      apiZones?.features?.length ?? 0
-                    } Zones`
+                  ? 'API Live (MCLP) · DB Unavailable (503)'
                   : 'Pilot Fallback'}
               </span>
               <span className="inline-flex items-center rounded-full border border-sky-300/30 bg-sky-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-sky-200">
@@ -1350,6 +1381,10 @@ export const MapsView: React.FC<MapsViewProps> = ({
                         <span className="w-2.5 h-2.5 rounded-full bg-amber-500 border border-white shadow-sm shrink-0" />
                         <span>Planned</span>
                       </div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-purple-600 border border-white shadow-sm shrink-0" />
+                        <span>Synthetic Sample</span>
+                      </div>
                     </div>
 
                     <div className="space-y-1">
@@ -1490,7 +1525,9 @@ export const MapsView: React.FC<MapsViewProps> = ({
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
                   <div className="text-[11px] text-emerald-800">MCLP Coverage</div>
                   <div className="text-sm font-bold text-emerald-700 mt-0.5">
-                    {coveredZoneCodes.has(selectedZone.code) ? 'Covered (≤15m)' : 'Uncovered Gap'}
+                    {coveredZoneCodes.has(selectedApiZoneMeta?.properties.zone_code ?? selectedZone.code)
+                      ? 'Covered (≤15m)'
+                      : 'Uncovered Gap'}
                   </div>
                 </div>
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">

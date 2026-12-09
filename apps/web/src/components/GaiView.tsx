@@ -57,9 +57,14 @@ export const GaiView: React.FC<GaiViewProps> = ({
       {/* Navy Header Band */}
       <section className="rounded-2xl border border-[#163469] bg-gradient-to-r from-[#0a1d42] via-[#102c5e] to-[#0c244f] p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md">
         <div>
-          <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
-            <ShieldAlert className="h-3.5 w-3.5" />
-            Stage 2 · Gap Assessment Index (0–100)
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
+              <ShieldAlert className="h-3.5 w-3.5" />
+              Stage 2 · Gap Assessment Index (0–100)
+            </div>
+            <span className="rounded-full border border-amber-300/40 bg-amber-500/20 px-2.5 py-0.5 text-[10px] font-bold text-amber-200">
+              Illustrative Pilot Model · Analytics API Pending
+            </span>
           </div>
           <h1 className="text-xl sm:text-2xl font-bold text-white mt-0.5">
             Charging Gap Assessment (GAI) &amp; AHP Sensitivity

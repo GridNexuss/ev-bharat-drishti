@@ -137,9 +137,14 @@ export const DemandView: React.FC<DemandViewProps> = ({ selectedVehicle, onSelec
       {/* Navy Header Band */}
       <section className="rounded-2xl border border-[#163469] bg-gradient-to-r from-[#0a1d42] via-[#102c5e] to-[#0c244f] p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-md">
         <div>
-          <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
-            <BarChart3 className="h-3.5 w-3.5" />
-            Stage 1 · Daily Public-Charging Demand
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
+              <BarChart3 className="h-3.5 w-3.5" />
+              Stage 1 · Daily Public-Charging Demand
+            </div>
+            <span className="rounded-full border border-amber-300/40 bg-amber-500/20 px-2.5 py-0.5 text-[10px] font-bold text-amber-200">
+              Illustrative Pilot Model · Analytics API Pending
+            </span>
           </div>
           <h1 className="text-xl sm:text-2xl font-bold text-white mt-0.5">
             EV Fleet &amp; Energy Demand by Category

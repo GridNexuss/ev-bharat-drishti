@@ -30,12 +30,16 @@ import {
   getZoneTotalEvs,
 } from '../data/puneData';
 
+import { BackendDataState } from '../hooks/useBackendData';
+import { findPilotZoneForCanonicalCode } from '../utils/zoneMapping';
+
 interface OverviewViewProps {
   selectedVehicle: VehicleCategory;
   onNavigateTab: (tab: TabId) => void;
   onSelectZoneAndMap: (zoneId: string) => void;
   onSelectZoneAndGai: (zoneId: string) => void;
   weights: { deficit: number; ratio: number; traffic: number; grid: number };
+  backendData: BackendDataState;
 }
 
 export const OverviewView: React.FC<OverviewViewProps> = ({
@@ -44,14 +48,24 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   onSelectZoneAndMap,
   onSelectZoneAndGai,
   weights,
+  backendData,
 }) => {
   const [activeImage, setActiveImage] = useState<GalleryImage | null>(null);
   const [hoveredMonthIdx, setHoveredMonthIdx] = useState<number | null>(null);
 
+  const hasLiveStations = backendData.stations !== null;
+  const hasLiveZones = backendData.zones !== null;
+  const hasLiveOpt = backendData.defaultOptimisation !== null;
+  const liveZoneCount =
+    backendData.zones?.pagination?.total ?? backendData.zones?.features.length ?? PUNE_ZONES.length;
+  const liveStationCount = hasLiveStations ? backendData.stationSummary.total : null;
+  const liveOptCandidates = backendData.defaultOptimisation?.selected_candidates ?? [];
+
   const totals = useMemo(() => {
     const evs = PUNE_ZONES.reduce((acc, z) => acc + getZoneTotalEvs(z, selectedVehicle), 0);
     const demand = PUNE_ZONES.reduce((acc, z) => acc + getZoneDailyDemand(z, selectedVehicle), 0);
-    const stations = PUNE_ZONES.reduce((acc, z) => acc + z.stations, 0);
+    const pilotStations = PUNE_ZONES.reduce((acc, z) => acc + z.stations, 0);
+    const stations = liveStationCount ?? pilotStations;
     const connectors = PUNE_ZONES.reduce(
       (acc, z) => acc + z.connectors.slow + z.connectors.fast + z.connectors.ultra,
       0
@@ -78,7 +92,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       evPerStation,
       proposedDemand,
     };
-  }, [selectedVehicle, weights]);
+  }, [selectedVehicle, weights, liveStationCount]);
 
   const topGaiZones = useMemo(() => {
     return [...PUNE_ZONES]
@@ -189,13 +203,15 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </div>
             <div className="rounded-xl bg-white/10 border border-emerald-400/30 px-4 py-3 backdrop-blur-sm">
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-                MCLP Hubs Proposed
+                {hasLiveOpt ? 'Live MCLP Hubs (₹2.5 Cr)' : 'MCLP Hubs Proposed (Pilot)'}
               </div>
               <div className="text-2xl sm:text-3xl font-black text-emerald-300 tabular-nums mt-0.5">
-                {totals.filteredSites.length} hubs
+                {hasLiveOpt ? `${liveOptCandidates.length} hubs` : `${totals.filteredSites.length} hubs`}
               </div>
               <div className="text-[11px] font-semibold text-slate-200 mt-0.5">
-                Covers {(totals.proposedDemand / 1000).toFixed(1)}k kWh/day
+                {hasLiveOpt && backendData.defaultOptimisation
+                  ? `${backendData.defaultOptimisation.coverage_percentage.toFixed(1)}% coverage (${backendData.defaultOptimisation.covered_zone_ids.length} zones)`
+                  : `Covers ${(totals.proposedDemand / 1000).toFixed(1)}k kWh/day`}
               </div>
             </div>
           </div>
@@ -276,16 +292,25 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
         <div className="rounded-2xl border border-slate-200 border-t-4 border-t-emerald-500 bg-white p-4 shadow-sm">
           <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-            <span>Public Stations</span>
+            <span>{hasLiveStations ? 'DB Stations (Live)' : 'Pilot Stations (Offline)'}</span>
             <span className="p-1.5 rounded-lg bg-emerald-50 text-emerald-700">
               <BatteryCharging className="h-4 w-4" />
             </span>
           </div>
           <div className="text-3xl sm:text-4xl font-black tracking-tight text-[#0b1f44] tabular-nums mt-2">
-            {totals.stations}
+            {backendData.loading && !hasLiveStations ? '…' : totals.stations}
           </div>
           <div className="mt-2 text-xs text-slate-600 font-medium">
-            <b className="text-emerald-700">{totals.connectors}</b> connectors · +8.5%
+            {hasLiveStations ? (
+              <>
+                <b className="text-emerald-700">{backendData.stationSummary.osmCount}</b> OSM actual ·{' '}
+                <b className="text-purple-700">{backendData.stationSummary.syntheticCount}</b> synthetic
+              </>
+            ) : (
+              <>
+                <b className="text-emerald-700">{totals.connectors}</b> pilot connectors (offline)
+              </>
+            )}
           </div>
         </div>
 
@@ -305,29 +330,33 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
         <div className="rounded-2xl border border-slate-200 border-t-4 border-t-amber-500 bg-white p-4 shadow-sm">
           <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-            <span>Underserved Zones</span>
+            <span>{hasLiveZones ? 'Planning Zones (Live)' : 'Underserved Zones'}</span>
             <span className="p-1.5 rounded-lg bg-amber-50 text-amber-700">
               <ShieldAlert className="h-4 w-4" />
             </span>
           </div>
           <div className="text-3xl sm:text-4xl font-black tracking-tight text-amber-600 tabular-nums mt-2">
-            {totals.underserved} <span className="text-base text-slate-400 font-bold">/ 10</span>
+            {totals.underserved} <span className="text-base text-slate-400 font-bold">/ {liveZoneCount}</span>
           </div>
-          <div className="mt-2 text-xs text-slate-600 font-medium">Zones with GAI ≥ 60</div>
+          <div className="mt-2 text-xs text-slate-600 font-medium">
+            {hasLiveZones ? `${liveZoneCount} canonical zones · Pilot GAI ≥ 60` : 'Zones with GAI ≥ 60'}
+          </div>
         </div>
 
         <div className="rounded-2xl border border-slate-200 border-t-4 border-t-emerald-600 bg-white p-4 shadow-sm">
           <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-            <span>Candidate Sites</span>
+            <span>{hasLiveOpt ? 'MCLP Selected (Live)' : 'Candidate Sites'}</span>
             <span className="p-1.5 rounded-lg bg-[#0a1d42]/10 text-[#0a1d42]">
               <MapPin className="h-4 w-4" />
             </span>
           </div>
           <div className="text-3xl sm:text-4xl font-black tracking-tight text-[#0b1f44] tabular-nums mt-2">
-            {totals.filteredSites.length}
+            {hasLiveOpt ? liveOptCandidates.length : totals.filteredSites.length}
           </div>
           <div className="mt-2 text-xs text-emerald-700 font-semibold">
-            +{(totals.proposedDemand / 1000).toFixed(1)}k kWh/day capacity
+            {hasLiveOpt && backendData.defaultOptimisation
+              ? `₹${(backendData.defaultOptimisation.total_cost_inr / 100000).toFixed(1)} L allocated (synthetic_demo)`
+              : `+${(totals.proposedDemand / 1000).toFixed(1)}k kWh/day capacity`}
           </div>
         </div>
       </section>
@@ -600,45 +629,81 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               onClick={() => onNavigateTab('sites')}
               className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition"
             >
-              View all ({SITE_RECOMMENDATIONS.length})
+              {hasLiveOpt
+                ? `View MCLP (${liveOptCandidates.length} live)`
+                : `View all (${SITE_RECOMMENDATIONS.length})`}
             </button>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {totals.filteredSites.slice(0, 4).map((site) => (
-              <button
-                key={site.id}
-                onClick={() => onSelectZoneAndMap(site.zoneId)}
-                className="text-left rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-white hover:border-emerald-400 p-4 transition group shadow-sm"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="text-sm font-bold text-[#0b1f44] group-hover:text-emerald-700 transition">
-                      {site.title}
-                    </div>
-                    <div className="text-xs text-slate-500">{site.zoneName}</div>
-                  </div>
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
-                      site.priority === 'High'
-                        ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                        : 'bg-amber-50 text-amber-800 border border-amber-200'
-                    }`}
+            {hasLiveOpt && liveOptCandidates.length > 0
+              ? liveOptCandidates.slice(0, 4).map((cand) => {
+                  const mappedPilot = findPilotZoneForCanonicalCode(cand.zone_id);
+                  return (
+                    <button
+                      key={cand.candidate_id}
+                      onClick={() => onSelectZoneAndMap(mappedPilot?.id ?? 'hinjawadi')}
+                      className="text-left rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-white hover:border-emerald-400 p-4 transition group shadow-sm"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="text-sm font-bold text-[#0b1f44] group-hover:text-emerald-700 transition">
+                            {cand.candidate_name}
+                          </div>
+                          <div className="text-xs text-slate-500">
+                            {cand.zone_id} · {cand.site_type}
+                          </div>
+                        </div>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-800 border border-purple-200">
+                          {cand.data_status}
+                        </span>
+                      </div>
+                      <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                        <span className="text-[#0f2d63] font-semibold">{cand.capacity_kw} kW</span>
+                        <span>·</span>
+                        <span>{cand.charger_count} bays</span>
+                        <span>·</span>
+                        <span className="text-emerald-700 font-semibold">
+                          ₹{(cand.capex_inr / 100000).toFixed(1)} Lakh
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })
+              : totals.filteredSites.slice(0, 4).map((site) => (
+                  <button
+                    key={site.id}
+                    onClick={() => onSelectZoneAndMap(site.zoneId)}
+                    className="text-left rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-white hover:border-emerald-400 p-4 transition group shadow-sm"
                   >
-                    {site.priority}
-                  </span>
-                </div>
-                <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-slate-600">
-                  <span className="text-[#0f2d63] font-semibold">
-                    {site.estDemandKwh.toLocaleString()} kWh/day
-                  </span>
-                  <span>·</span>
-                  <span>{site.suggestedCharger}</span>
-                  <span>·</span>
-                  <span className="text-emerald-700 font-semibold">₹{site.estCostLakh} Lakh</span>
-                </div>
-              </button>
-            ))}
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="text-sm font-bold text-[#0b1f44] group-hover:text-emerald-700 transition">
+                          {site.title}
+                        </div>
+                        <div className="text-xs text-slate-500">{site.zoneName}</div>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                          site.priority === 'High'
+                            ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                            : 'bg-amber-50 text-amber-800 border border-amber-200'
+                        }`}
+                      >
+                        {site.priority}
+                      </span>
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                      <span className="text-[#0f2d63] font-semibold">
+                        {site.estDemandKwh.toLocaleString()} kWh/day
+                      </span>
+                      <span>·</span>
+                      <span>{site.suggestedCharger}</span>
+                      <span>·</span>
+                      <span className="text-emerald-700 font-semibold">₹{site.estCostLakh} Lakh</span>
+                    </div>
+                  </button>
+                ))}
           </div>
         </div>
       </section>
@@ -656,7 +721,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </p>
           </div>
           <span className="rounded-lg bg-white/10 border border-white/20 px-2.5 py-1 text-[11px] text-emerald-200 font-medium">
-            Classical Optimisation (MCLP) · PostGIS + H3 + OSRM
+            Classical Optimisation (HiGHS MCLP) · PostGIS + Valhalla / Haversine
           </span>
         </div>
 
@@ -678,7 +743,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             { step: '01 · GATHER', desc: 'VAHAN · EV Yatra · OSM · OCPI' },
             { step: '02 · PREPARE', desc: '50m DBSCAN dedupe · PostGIS · H3' },
             { step: '03 · ASSESS', desc: 'Daily kWh deficit · 0–100 GAI' },
-            { step: '04 · PLAN', desc: 'OSRM travel times · MCLP budget' },
+            { step: '04 · PLAN', desc: 'Valhalla / Haversine travel times · MCLP budget' },
           ].map((p) => (
             <div
               key={p.step}

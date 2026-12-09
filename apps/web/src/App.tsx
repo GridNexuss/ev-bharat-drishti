@@ -9,8 +9,11 @@ import {
   LayoutGrid,
   Lightbulb,
   Map as MapIcon,
+  RefreshCw,
   Search,
   ShieldAlert,
+  Wifi,
+  WifiOff,
   Zap,
 } from 'lucide-react';
 import { TabId, VehicleCategory } from './data/puneData';
@@ -22,6 +25,8 @@ import { SitesView } from './components/SitesView';
 import { DataView } from './components/DataView';
 import { ReportsView } from './components/ReportsView';
 import { DataInfoTooltip } from './components/DataInfoTooltip';
+import { useBackendData } from './hooks/useBackendData';
+import { API_BASE_URL } from './services/api';
 
 const NAV_TABS: {
   id: TabId;
@@ -42,7 +47,7 @@ export function App() {
   // First thing seen on open MUST be Maps
   const [activeTab, setActiveTab] = useState<TabId>('maps');
   const [selectedVehicle, setSelectedVehicle] = useState<VehicleCategory>('All');
-  // Canonical backend zone code for Hinjawadi is PNQ-PAZ-03
+  // Canonical backend zone code for Hinjewadi IT Corridor is PNQ-PAZ-01 (see utils/zoneMapping.ts)
   const [selectedZoneId, setSelectedZoneId] = useState<string>('hinjawadi');
   const [focusSiteId, setFocusSiteId] = useState<string | null>(null);
   const [globalSearch, setGlobalSearch] = useState('');
@@ -58,6 +63,7 @@ export function App() {
     grid: 15,
   });
 
+  const backendData = useBackendData();
   const headerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -105,9 +111,12 @@ export function App() {
     setActiveTab('maps');
   };
 
+  const liveZoneCount = backendData.zones?.pagination?.total ?? backendData.zones?.features.length ?? null;
+  const liveStationCount = backendData.stations ? backendData.stationSummary.total : null;
+
   return (
     <div className="min-h-screen bg-slate-50 text-[#0b1f44] flex">
-      {/* Permanent Left Navy Vertical Sidebar (Always visible — no hamburger toggle, no duplicate horizontal tabs) */}
+      {/* Permanent Left Navy Vertical Sidebar */}
       <aside className="no-print sticky top-0 left-0 z-40 h-screen w-48 sm:w-56 shrink-0 border-r border-[#173466] bg-[#0a1d42] flex flex-col justify-between p-3.5 sm:p-4 overflow-y-auto">
         <div className="space-y-5">
           {/* Brand Logo */}
@@ -163,14 +172,51 @@ export function App() {
           </nav>
         </div>
 
-        {/* Bottom Pilot Region Badge */}
-        <div className="rounded-xl border border-white/15 bg-[#0f2857] p-3 text-xs space-y-1 mt-4">
+        {/* Bottom Pilot Region & API Status Badge */}
+        <div className="rounded-xl border border-white/15 bg-[#0f2857] p-3 text-xs space-y-1.5 mt-4">
           <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">
             Pilot Region
           </div>
           <div className="font-bold text-white">Pune District, Maharashtra</div>
           <div className="text-[10px] text-slate-300">
-            10 Pilot Zones · Techfest IIT Bombay
+            {liveZoneCount !== null && liveStationCount !== null
+              ? `${liveZoneCount} Live Zones · ${liveStationCount} DB Stations`
+              : '10 Pilot Zones · Techfest IIT Bombay'}
+          </div>
+          <div className="pt-1 border-t border-white/10 flex items-center justify-between text-[10px]">
+            <span
+              className={`inline-flex items-center gap-1 font-semibold ${
+                backendData.loading
+                  ? 'text-sky-300'
+                  : backendData.isDbConnected
+                  ? 'text-emerald-300'
+                  : backendData.isApiReachable
+                  ? 'text-amber-300'
+                  : 'text-rose-300'
+              }`}
+            >
+              {backendData.isApiReachable ? (
+                <Wifi className="h-3 w-3" />
+              ) : (
+                <WifiOff className="h-3 w-3" />
+              )}
+              {backendData.loading
+                ? 'Connecting...'
+                : backendData.isDbConnected
+                ? 'FastAPI + PostGIS'
+                : backendData.isApiReachable
+                ? 'API Up · DB 503'
+                : 'API Offline'}
+            </span>
+            <button
+              type="button"
+              onClick={backendData.refresh}
+              disabled={backendData.loading}
+              title={`Refresh from ${API_BASE_URL}`}
+              className="text-slate-300 hover:text-white disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3 w-3 ${backendData.loading ? 'animate-spin' : ''}`} />
+            </button>
           </div>
         </div>
       </aside>
@@ -224,7 +270,7 @@ export function App() {
                   type="text"
                   value={globalSearch}
                   onChange={(e) => setGlobalSearch(e.target.value)}
-                  placeholder="Search stations, operators, zones…"
+                  placeholder="Search stations, operators, sources…"
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 py-1.5 text-xs text-[#0b1f44] placeholder-slate-400 focus:outline-none focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15"
                 />
               </div>
@@ -293,16 +339,21 @@ export function App() {
                 {notifOpen && (
                   <div className="absolute right-0 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-3 shadow-xl z-50 space-y-2 text-xs">
                     <div className="font-bold text-[#0b1f44] pb-1 border-b border-slate-100">
-                      Planning Alerts (3)
+                      System &amp; Planning Notices
                     </div>
-                    <div className="rounded-lg bg-rose-50 border border-rose-200 p-2 text-rose-800">
-                      <b>Purandar–Saswad</b> GAI at 88/100 (Critical deficit).
+                    <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-2 text-emerald-900">
+                      <b>Backend API:</b>{' '}
+                      {backendData.isDbConnected
+                        ? `Connected (${backendData.stationSummary.total} stations, ${liveZoneCount ?? 0} zones).`
+                        : backendData.isApiReachable
+                        ? 'FastAPI reachable; PostGIS database unavailable (503).'
+                        : `Offline at ${API_BASE_URL}; showing local pilot fixtures.`}
                     </div>
-                    <div className="rounded-lg bg-amber-50 border border-amber-200 p-2 text-amber-800">
-                      <b>Chakan NH-60</b> IOCL DC unit marked Under Maintenance.
+                    <div className="rounded-lg bg-amber-50 border border-amber-200 p-2 text-amber-900">
+                      <b>Analytics Engine:</b> Demand, supply, and GAI views use illustrative pilot figures until analytics endpoints are integrated.
                     </div>
-                    <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-2 text-emerald-800">
-                      <b>VAHAN MH-61</b> transition active alongside MH-12 RTO series.
+                    <div className="rounded-lg bg-slate-50 border border-slate-200 p-2 text-slate-700">
+                      <b>Provenance:</b> Real OSM records (`is_synthetic=false`), unverified attributes, and synthetic samples (`is_synthetic=true`) are labelled separately.
                     </div>
                   </div>
                 )}
@@ -323,15 +374,40 @@ export function App() {
 
         {/* Main Workspace */}
         <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto space-y-4">
-          {/* Illustrative Disclaimer Bar */}
+          {/* Provenance & Live API Status Bar */}
           <div className="no-print rounded-xl border border-emerald-200 bg-emerald-50/80 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-950">
             <div className="flex items-center gap-2 min-w-0">
               <AlertTriangle className="h-4 w-4 text-emerald-700 shrink-0" />
               <span>
-                Illustrative pilot model values shown alongside sourced Maharashtra/Pune figures — to be calibrated with live VAHAN &amp; MSEDCL feeds.
+                {backendData.isDbConnected ? (
+                  <>
+                    <b>Live FastAPI + PostGIS connected</b> ({backendData.stationSummary.osmCount} OSM actual +{' '}
+                    {backendData.stationSummary.syntheticCount} synthetic station records,{' '}
+                    {liveZoneCount ?? 0} canonical planning zones). Demand, supply &amp; GAI figures remain illustrative pilot values pending analytics integration.
+                  </>
+                ) : backendData.isApiReachable ? (
+                  <>
+                    <b>FastAPI reachable ({API_BASE_URL})</b> — optimisation &amp; exports are live, while PostGIS station/zone endpoints returned unavailable (503).
+                  </>
+                ) : (
+                  <>
+                    <b>FastAPI offline ({API_BASE_URL})</b> — displaying clearly labelled local illustrative pilot fixtures until the backend is started.
+                  </>
+                )}
               </span>
             </div>
-            <DataInfoTooltip compact align="right" />
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={backendData.refresh}
+                disabled={backendData.loading}
+                className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 transition"
+              >
+                <RefreshCw className={`h-3 w-3 ${backendData.loading ? 'animate-spin' : ''}`} />
+                {backendData.loading ? 'Syncing…' : 'Sync API'}
+              </button>
+              <DataInfoTooltip compact align="right" />
+            </div>
           </div>
 
           {activeTab === 'maps' && (
@@ -343,6 +419,7 @@ export function App() {
               focusSiteId={focusSiteId}
               onClearFocusSite={() => setFocusSiteId(null)}
               weights={gaiWeights}
+              backendData={backendData}
             />
           )}
 
@@ -353,6 +430,7 @@ export function App() {
               onSelectZoneAndMap={handleSelectZoneAndMap}
               onSelectZoneAndGai={handleSelectZoneAndGai}
               weights={gaiWeights}
+              backendData={backendData}
             />
           )}
 
@@ -377,6 +455,7 @@ export function App() {
             <SitesView
               selectedVehicle={selectedVehicle}
               onLocateSiteOnMap={handleLocateSiteOnMap}
+              backendData={backendData}
             />
           )}
 
@@ -384,10 +463,13 @@ export function App() {
             <DataView
               globalSearch={globalSearch}
               onChangeGlobalSearch={setGlobalSearch}
+              backendData={backendData}
             />
           )}
 
-          {activeTab === 'reports' && <ReportsView weights={gaiWeights} />}
+          {activeTab === 'reports' && (
+            <ReportsView weights={gaiWeights} backendData={backendData} />
+          )}
         </main>
 
         {/* Footer */}
