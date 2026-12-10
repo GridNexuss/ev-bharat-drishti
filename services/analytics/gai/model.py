@@ -56,10 +56,9 @@ def _validate_zone(zone: Mapping[str, Any]) -> None:
     if not isinstance(zone_id, str) or not zone_id.strip():
         raise ValueError("zone_id must be a non-empty string.")
 
-    for field in ("traffic_metric", "traffic_source", "data_status"):
-        value = zone[field]
-        if not isinstance(value, str) or not value.strip():
-            raise ValueError(f"{field} for zone {zone_id} must be non-empty.")
+    data_status = zone["data_status"]
+    if not isinstance(data_status, str) or not data_status.strip():
+        raise ValueError(f"data_status for zone {zone_id} must be non-empty.")
 
     traffic = zone["traffic_throughput"]
     if traffic is not None:
@@ -73,6 +72,22 @@ def _validate_zone(zone: Mapping[str, Any]) -> None:
                 f"traffic_throughput for zone {zone_id} "
                 "must be finite and non-negative or None."
             )
+        for field in ("traffic_metric", "traffic_source"):
+            value = zone[field]
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(
+                    f"{field} for zone {zone_id} must be non-empty "
+                    "when traffic_throughput is supplied."
+                )
+    else:
+        for field in ("traffic_metric", "traffic_source"):
+            value = zone[field]
+            if value is not None and (
+                not isinstance(value, str) or not value.strip()
+            ):
+                raise ValueError(
+                    f"{field} for zone {zone_id} must be None or a non-empty string."
+                )
 
     grid_risk = zone["grid_risk"]
     if grid_risk is not None:
@@ -123,11 +138,16 @@ def calculate_gai(
     if len(zone_ids) != len(set(zone_ids)):
         raise ValueError("Duplicate zone_id values are not allowed.")
 
-    traffic_metrics = {zone["traffic_metric"] for zone in zones}
+    traffic_metrics = {
+        zone["traffic_metric"]
+        for zone in zones
+        if zone["traffic_throughput"] is not None
+    }
 
-    if len(traffic_metrics) != 1:
+    if len(traffic_metrics) > 1:
         raise ValueError(
-            "All zones must use the same traffic_metric for comparison."
+            "All zones with traffic throughput must use the same "
+            "traffic_metric for comparison."
         )
 
     indicators = [calculate_zone_indicators(zone) for zone in zones]
