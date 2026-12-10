@@ -644,4 +644,3 @@ def test_demo_stations_are_checked_by_etl_adapter_and_match_zone_inputs(
     path = _write_json(tmp_path / "demo-stations.json", payload)
     loaded = AnalyticsInputProvider(_settings(demo_file=path)).load("illustrative_demo")
     assert loaded.stations is not None and len(loaded.stations) == 1
-
