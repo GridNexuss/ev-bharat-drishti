@@ -9,6 +9,7 @@
       "source_id": "SRC-OSM-01",
       "source_name": "OpenStreetMap (Overpass / Geofabrik)",
       "access_classification": "OPEN",
+      "is_synthetic": false,
       "record_count": 38,
       "source_record_ids": [
         "OSM-NODE-763446417",
@@ -54,9 +55,12 @@
       "operational_status_known_count": 0,
       "notes": "No real power ratings (total_power_kw=null) or verified operational status (reported_status='unknown') in source records."
     },
-    "zones": {
-      "source_id": "SRC-OGD-02",
-      "source_name": "Pune Pilot Analysis Zones (PNQ-PAZ-01..10)",
+    "planning_zones": {
+      "source_name": "GridNexus Pilot Zone Fixture (WGS84)",
+      "dataset_path": "data/sample/pune_pilot_zones.geojson",
+      "data_status": "synthetic_pilot_boundary",
+      "is_synthetic": true,
+      "reference_date": "2026-11-28",
       "zone_codes": [
         "PNQ-PAZ-01",
         "PNQ-PAZ-02",
@@ -69,7 +73,7 @@
         "PNQ-PAZ-09",
         "PNQ-PAZ-10"
       ],
-      "notes": "Canonical zone codes only; no real VAHAN EV registration counts, traffic throughput, or grid-risk telemetry committed."
+      "notes": "Existing planning polygons are synthetic GridNexus pilot boundaries, not verified OGD boundaries."
     }
   },
   "unavailable_real_datasets": {
