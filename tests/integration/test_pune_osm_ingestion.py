@@ -87,60 +87,11 @@ def _verify_empty_test_database(
     return {"database": actual_database, "migration_revision": migration_revision, **counts}
 
 
-def _insert_curated_seeds(test_session: sessionmaker[Session]) -> list[tuple[str, str]]:
-    sample_records = json.loads(SAMPLE_PATH.read_text(encoding="utf-8"))
-    seeds = [
-        record
-        for record in sample_records
-        if record["source_record_id"] in CURATED_SEED_IDS
-    ]
-    assert len(seeds) == 3
-    assert all(
-        record.get("data_status") == "unverified_sample_seed" for record in seeds
-    )
-
-    qa_records = run_station_qa_pipeline(seeds)["records"]
-    owned_keys: list[tuple[str, str]] = []
-    with test_session.begin() as db:
-        for record in qa_records:
-            record_id = record["source_record_id"]
-            data_status = record["data_status"]
-            raw_payload = {
-                **record,
-                "data_status": data_status,
-            }
-            db.add(
-                Station(
-                    source_id=SOURCE_ID if record_id.startswith("OSM-") else None,
-                    source_name=record["source_name"],
-                    source_record_id=record_id,
-                    source_url=record["source_url"],
-                    access_classification=record["access_classification"],
-                    station_name=record["station_name"],
-                    operator=record["operator"],
-                    connectors=record["connectors"],
-                    reported_status=record["reported_status"],
-                    qa_status=record["qa_status"],
-                    qa_flags=record["qa_flags"],
-                    raw_payload=raw_payload,
-                    is_synthetic=bool(record.get("is_synthetic", False)),
-                    geom=WKTElement(
-                        f"POINT({record['longitude']} {record['latitude']})",
-                        srid=4326,
-                    ),
-                )
-            )
-            owned_keys.append((record["source_name"], record_id))
-    return owned_keys
-
-
 def _remove_test_records(
     test_session: sessionmaker[Session],
     osm_ids: set[str],
-    seed_keys: list[tuple[str, str]],
-) -> None:
+ ) -> None:
     owned_keys = [("OpenStreetMap Overpass", record_id) for record_id in osm_ids]
-    owned_keys.extend(seed_keys)
     with test_session.begin() as db:
         db.execute(
             delete(Station).where(
@@ -182,7 +133,6 @@ def test_pune_osm_ingestion_registers_source_and_reports_api_counts() -> None:
     test_session = sessionmaker(bind=database_engine, expire_on_commit=False)
     original_overrides = app.dependency_overrides.copy()
     writes_started = False
-    seed_keys: list[tuple[str, str]] = []
     geojson = json.loads(OSM_GEOJSON.read_text(encoding="utf-8"))
     osm_ids = {
         feature["properties"]["station_code"] for feature in geojson["features"]
@@ -200,8 +150,6 @@ def test_pune_osm_ingestion_registers_source_and_reports_api_counts() -> None:
 
         writes_started = True
         register_osm_source(database_engine)
-        seed_keys = _insert_curated_seeds(test_session)
-
         first_result = ingest_pune_osm_stations(database_engine, OSM_GEOJSON)
         second_result = ingest_pune_osm_stations(database_engine, OSM_GEOJSON)
         assert first_result["load_summary"] == {"loaded_count": 38, "skipped_count": 0}
@@ -248,21 +196,26 @@ def test_pune_osm_ingestion_registers_source_and_reports_api_counts() -> None:
                 select(func.count())
                 .select_from(Station)
                 .where(func.ST_SRID(Station.geom) == 4326)
-            ) == 41
+            ) == 38
             assert db.scalar(
                 text(
                     "SELECT count(*) FROM stations "
                     "WHERE raw_payload->>'data_status' = 'unverified_sample_seed'"
                 )
-            ) == 3
+            ) == 0
+            assert all(station.source_id == SOURCE_ID for station in osm_stations)
+            assert len({(station.source_id, station.source_record_id) for station in osm_stations}) == 38
+            assert not ({ "OSM-NODE-1001", "EVY-PUNE-2001", "OSM-NODE-1002" } & {
+                station.source_record_id for station in osm_stations
+            })
 
         app.dependency_overrides[get_db] = override_get_db
         with TestClient(app) as client:
             response = client.get("/api/v1/stations")
             assert response.status_code == 200
             payload = response.json()
-            assert payload["pagination"]["total"] == 41
-            assert len(payload["features"]) == 41
+            assert payload["pagination"]["total"] == 38
+            assert len(payload["features"]) == 38
             api_osm = [
                 feature["properties"]
                 for feature in payload["features"]
@@ -276,12 +229,10 @@ def test_pune_osm_ingestion_registers_source_and_reports_api_counts() -> None:
                 Counter(item["station_accessibility"] for item in api_osm)
                 == accessibility_counts
             )
-            api_seeds = [
-                feature["properties"]
+            assert not any(
+                feature["properties"].get("data_status") == "unverified_sample_seed"
                 for feature in payload["features"]
-                if feature["properties"].get("data_status") == "unverified_sample_seed"
-            ]
-            assert len(api_seeds) == 3
+            )
 
             detail_id = next(
                 feature["id"]
@@ -302,7 +253,7 @@ def test_pune_osm_ingestion_registers_source_and_reports_api_counts() -> None:
     finally:
         try:
             if writes_started:
-                _remove_test_records(test_session, osm_ids, seed_keys)
+                _remove_test_records(test_session, osm_ids)
         finally:
             app.dependency_overrides.clear()
             app.dependency_overrides.update(original_overrides)
