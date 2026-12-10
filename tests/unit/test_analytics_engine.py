@@ -223,3 +223,42 @@ def test_engine_excludes_synthetic_supply_unless_explicitly_included():
     assert included.response["zones"][0]["supply_kwh_day"] == 100.0
     assert included.excluded_stations == ()
     assert included.scenario_provenance["include_synthetic_inputs"] is True
+
+
+def test_engine_marks_invalid_grid_risk_unavailable_without_aborting_run():
+    zone = CANONICAL_ZONE_IDS[0]
+    result = run_analytics(
+        run_id="run-invalid-grid-risk",
+        grid_risk_inputs={
+            zone: {
+                "value": 1.2,
+                "metric": "risk_index_0_1",
+                "source_name": "invalid-test-source",
+                "data_status": "provisional",
+            }
+        },
+    )
+
+    first_zone = result.response["zones"][0]
+    audit = result.input_provenance["zones"][zone]["grid_risk"]
+
+    assert first_zone["grid_risk"] is None
+    assert first_zone["gai_components"]["grid_risk_score"] is None
+    assert first_zone["gai_score"] is None
+    assert audit["value"] == 1.2
+    assert audit["validation"]["status"] == "invalid"
+    assert audit["validation"]["raw_value"] == 1.2
+    assert audit["validation"]["value_used_for_gai"] is None
+    assert result.response["calculation_status"] == "unavailable"
+    AnalyticsRunResponse.model_validate(result.response)
+
+
+def test_engine_accepts_missing_traffic_metadata_when_traffic_is_missing():
+    result = run_analytics(run_id="run-no-traffic-metadata")
+
+    assert all(
+        zone["traffic_throughput"] is None
+        and zone["traffic_metric"] is None
+        and zone["traffic_source"] is None
+        for zone in result.response["zones"]
+    )
