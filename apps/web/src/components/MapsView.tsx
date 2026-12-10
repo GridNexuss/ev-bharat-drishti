@@ -757,15 +757,17 @@ export const MapsView: React.FC<MapsViewProps> = ({
     );
   }, [apiZones, selectedZoneId, selectedZone]);
 
+  const isOfflineDemo = apiStatusMode === 'offline_fallback';
+
   const selectedZoneGai = useMemo<number | null>(() => {
-    if (!matchedPilotZone) return null;
+    if (!isOfflineDemo || !matchedPilotZone) return null;
     const base = computeGaiScore(matchedPilotZone, weights);
     const addedInZone = simulatedHubIds.filter((id) => {
       const site = allProposedHubs.find((s) => s.id === id);
       return site?.zoneId === matchedPilotZone.id;
     }).length;
     return Math.max(12, base - addedInZone * 11);
-  }, [matchedPilotZone, weights, simulatedHubIds, allProposedHubs]);
+  }, [isOfflineDemo, matchedPilotZone, weights, simulatedHubIds, allProposedHubs]);
 
   const toggleLayer = (key: keyof typeof visibleLayers) => {
     setVisibleLayers((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -899,11 +901,8 @@ export const MapsView: React.FC<MapsViewProps> = ({
               findPilotZoneForCanonicalCode(f.properties.zone_code) ??
               null;
             const canonicalId = matchedZone?.id ?? f.properties.zone_code;
-            const gai: number | null = matchedZone ? computeGaiScore(matchedZone, weights) : null;
-            const tier =
-              gai !== null
-                ? getGapTier(gai)
-                : { label: 'Unavailable', color: '#64748b' };
+            const gai: number | null = null;
+            const tier = { label: 'Unavailable', color: '#64748b' };
             const isSelected =
               canonicalId.toLowerCase() === selectedZoneId.toLowerCase() ||
               f.properties.zone_code.toLowerCase() === selectedZoneId.toLowerCase();
@@ -968,26 +967,28 @@ export const MapsView: React.FC<MapsViewProps> = ({
         }
       : { type: 'FeatureCollection', features: [] };
 
-    // 3. Demand Heat Polygons
+    // 3. Demand Heat Polygons (strictly offline demo only; hidden in live mode until analytics API exists)
     const maxDemandForScale = selectedVehicle === 'All' ? 25000 : 9000;
-    const demandFc: GeoJSON.FeatureCollection = {
-      type: 'FeatureCollection',
-      features: PUNE_ZONES.map((zone) => {
-        const demand = getZoneDailyDemand(zone, selectedVehicle);
-        const normalized = Math.min(1, demand / maxDemandForScale);
-        return {
-          type: 'Feature',
-          id: `demand-${zone.id}`,
-          geometry: {
-            type: 'Polygon',
-            coordinates: [makeCirclePolygon(zone.lng, zone.lat, 1500 + normalized * 3400, 32)],
-          },
-          properties: {
-            fillOpacity: 0.12 + normalized * 0.18,
-          },
-        };
-      }),
-    };
+    const demandFc: GeoJSON.FeatureCollection = isOfflineDemo
+      ? {
+          type: 'FeatureCollection',
+          features: PUNE_ZONES.map((zone) => {
+            const demand = getZoneDailyDemand(zone, selectedVehicle);
+            const normalized = Math.min(1, demand / maxDemandForScale);
+            return {
+              type: 'Feature',
+              id: `demand-${zone.id}`,
+              geometry: {
+                type: 'Polygon',
+                coordinates: [makeCirclePolygon(zone.lng, zone.lat, 1500 + normalized * 3400, 32)],
+              },
+              properties: {
+                fillOpacity: 0.12 + normalized * 0.18,
+              },
+            };
+          }),
+        }
+      : { type: 'FeatureCollection', features: [] };
 
     // 4. MCLP Coverage / Catchment Rings (15-min road/circuity coverage around proposed hubs)
     const catchmentsFc: GeoJSON.FeatureCollection = {
@@ -1219,12 +1220,20 @@ export const MapsView: React.FC<MapsViewProps> = ({
         : [];
 
       zonesForPills.forEach((zone) => {
-        const baseGai = computeGaiScore(zone, weights);
-        const addedInZone = simulatedHubIds.filter(
-          (id) => allProposedHubs.find((s) => s.id === id)?.zoneId === zone.id
-        ).length;
-        const gai = Math.max(12, baseGai - addedInZone * 11);
-        const zTier = getGapTier(gai);
+        const gai = isOfflineDemo
+          ? Math.max(
+              12,
+              computeGaiScore(zone, weights) -
+                simulatedHubIds.filter(
+                  (id) => allProposedHubs.find((s) => s.id === id)?.zoneId === zone.id
+                ).length *
+                  11
+            )
+          : null;
+        const zTier =
+          gai !== null
+            ? getGapTier(gai)
+            : { label: 'Unavailable', color: '#64748b' };
         const isSelected = zone.id === selectedZoneId;
         const isCovered = coveredZoneCodes.has(
           PILOT_TO_CANONICAL_ZONE_CODE[zone.id] ?? zone.code
@@ -1341,10 +1350,11 @@ export const MapsView: React.FC<MapsViewProps> = ({
   const tier = selectedZoneGai !== null
     ? getGapTier(selectedZoneGai)
     : { label: 'Unavailable', color: '#64748b', badgeClass: 'bg-slate-100 text-slate-700 border border-slate-200' };
-  const zoneEvs = selectedZone ? getZoneTotalEvs(selectedZone, selectedVehicle) : null;
-  const zoneDemand = selectedZone ? getZoneDailyDemand(selectedZone, selectedVehicle) : null;
-  const totalConnectors = selectedZone
-    ? selectedZone.connectors.slow + selectedZone.connectors.fast + selectedZone.connectors.ultra
+  const demoZone = isOfflineDemo ? selectedZone : null;
+  const zoneEvs = demoZone ? getZoneTotalEvs(demoZone, selectedVehicle) : null;
+  const zoneDemand = demoZone ? getZoneDailyDemand(demoZone, selectedVehicle) : null;
+  const totalConnectors = demoZone
+    ? demoZone.connectors.slow + demoZone.connectors.fast + demoZone.connectors.ultra
     : null;
 
   const activeZoneCode = selectedApiZoneMeta?.properties.zone_code ?? selectedZone?.code ?? selectedZoneId;
@@ -1543,8 +1553,16 @@ export const MapsView: React.FC<MapsViewProps> = ({
                       { key: 'stations', label: 'Existing Stations', dot: '#059669' },
                       { key: 'proposed', label: 'Proposed MCLP Hubs', dot: '#d97706' },
                       { key: 'catchments', label: 'MCLP Coverage Areas', dot: '#7c3aed' },
-                      { key: 'gap', label: 'Planning Zones (GAI)', dot: '#e11d48' },
-                      { key: 'demand', label: 'Demand Heat', dot: '#0284c7' },
+                      {
+                        key: 'gap',
+                        label: isOfflineDemo ? 'Planning Zones (GAI Demo)' : 'Planning Zones (GAI: Unavailable)',
+                        dot: '#e11d48',
+                      },
+                      {
+                        key: 'demand',
+                        label: isOfflineDemo ? 'Demand Heat (Demo)' : 'Demand Heat (Demo · Hidden in Live)',
+                        dot: '#0284c7',
+                      },
                       { key: 'corridors', label: 'Road Corridors', dot: '#0f2d63' },
                     ] as const
                   ).map((item) => {
@@ -1715,8 +1733,8 @@ export const MapsView: React.FC<MapsViewProps> = ({
             </div>
             <div className="flex flex-wrap gap-2">
               {PUNE_ZONES.map((z) => {
-                const gai = computeGaiScore(z, weights);
-                const zTier = getGapTier(gai);
+                const gai = isOfflineDemo ? computeGaiScore(z, weights) : null;
+                const zTier = gai !== null ? getGapTier(gai) : { label: 'Unavailable', color: '#64748b' };
                 const active = z.id === selectedZoneId;
                 return (
                   <button
@@ -1738,7 +1756,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                         active ? 'text-emerald-300' : 'text-slate-500'
                       }`}
                     >
-                      {gai}
+                      {gai !== null ? gai : 'N/A'}
                     </span>
                   </button>
                 );
@@ -1804,11 +1822,11 @@ export const MapsView: React.FC<MapsViewProps> = ({
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                   <div className="text-[11px] text-slate-500">Area / Pop.</div>
                   <div className="text-lg font-bold text-[#0b1f44] mt-0.5">
-                    {selectedZone ? (
+                    {demoZone ? (
                       <>
-                        {selectedZone.areaKm2} km²{' '}
+                        {demoZone.areaKm2} km²{' '}
                         <span className="text-xs text-slate-500 font-normal">
-                          · {selectedZone.populationM}M
+                          · {demoZone.populationM}M
                         </span>
                       </>
                     ) : (
@@ -1827,29 +1845,29 @@ export const MapsView: React.FC<MapsViewProps> = ({
                   </span>
                   <span className="text-[11px] text-slate-500">Slow / Fast / Ultra</span>
                 </div>
-                {selectedZone && totalConnectors ? (
+                {demoZone && totalConnectors ? (
                   <>
                     <div className="h-2.5 w-full rounded-full bg-slate-200 overflow-hidden flex">
                       <div
-                        style={{ width: `${(selectedZone.connectors.slow / totalConnectors) * 100}%` }}
+                        style={{ width: `${(demoZone.connectors.slow / totalConnectors) * 100}%` }}
                         className="bg-emerald-500"
-                        title={`Slow AC: ${selectedZone.connectors.slow}`}
+                        title={`Slow AC: ${demoZone.connectors.slow}`}
                       />
                       <div
-                        style={{ width: `${(selectedZone.connectors.fast / totalConnectors) * 100}%` }}
+                        style={{ width: `${(demoZone.connectors.fast / totalConnectors) * 100}%` }}
                         className="bg-[#0f2d63]"
-                        title={`Fast DC: ${selectedZone.connectors.fast}`}
+                        title={`Fast DC: ${demoZone.connectors.fast}`}
                       />
                       <div
-                        style={{ width: `${(selectedZone.connectors.ultra / totalConnectors) * 100}%` }}
+                        style={{ width: `${(demoZone.connectors.ultra / totalConnectors) * 100}%` }}
                         className="bg-sky-500"
-                        title={`Ultra DC: ${selectedZone.connectors.ultra}`}
+                        title={`Ultra DC: ${demoZone.connectors.ultra}`}
                       />
                     </div>
                     <div className="flex justify-between text-[11px] text-slate-600 font-medium">
-                      <span>Slow: {selectedZone.connectors.slow}</span>
-                      <span>Fast: {selectedZone.connectors.fast}</span>
-                      <span>Ultra: {selectedZone.connectors.ultra}</span>
+                      <span>Slow: {demoZone.connectors.slow}</span>
+                      <span>Fast: {demoZone.connectors.fast}</span>
+                      <span>Ultra: {demoZone.connectors.ultra}</span>
                     </div>
                   </>
                 ) : (
@@ -1863,10 +1881,10 @@ export const MapsView: React.FC<MapsViewProps> = ({
                   <Route className="h-3.5 w-3.5 text-[#0f2d63]" />
                   Key Corridors
                 </div>
-                {selectedZone ? (
+                {demoZone ? (
                   <>
                     <div className="flex flex-wrap gap-1.5">
-                      {selectedZone.corridors.map((c) => (
+                      {demoZone.corridors.map((c) => (
                         <span
                           key={c}
                           className="rounded-lg bg-[#0a1d42]/5 border border-[#0a1d42]/15 px-2 py-0.5 text-[11px] font-medium text-[#0a1d42]"
@@ -1876,7 +1894,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                       ))}
                     </div>
                     <p className="text-xs leading-relaxed text-slate-600 pt-1">
-                      {selectedZone.summary}
+                      {demoZone.summary}
                     </p>
                   </>
                 ) : (
