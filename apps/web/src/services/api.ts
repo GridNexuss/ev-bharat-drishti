@@ -4,6 +4,7 @@ import {
   GeoJSONFeatureCollection,
   HealthResponse,
   MCLPResult,
+  PaginatedZoneAnalyticsMetricsResponse,
   PuneOptimisationRequest,
   RecommendedHubsCollection,
   StationFeature,
@@ -13,6 +14,7 @@ import {
   ZoneQueryParams,
   ZoneRead,
 } from '../types/api';
+import { fetchZoneAnalyticsMetricsResult } from './analyticsApi';
 
 const DEFAULT_BASE_URL = 'http://127.0.0.1:8000';
 
@@ -27,6 +29,8 @@ export const API_ROUTES = {
   zoneMetrics: `${API_BASE_URL}/api/v1/zones/metrics`,
   stations: `${API_BASE_URL}/api/v1/stations`,
   analyticsRuns: `${API_BASE_URL}/api/v1/analytics/runs`,
+  analyticsRun: (runId: string) =>
+    `${API_BASE_URL}/api/v1/analytics/runs/${encodeURIComponent(runId)}`,
   optimisationRun: `${API_BASE_URL}/api/v1/optimisation/run`,
   exportOptimisationGeoJson: `${API_BASE_URL}/api/v1/exports/optimisation/geojson`,
   exportOptimisationCsv: `${API_BASE_URL}/api/v1/exports/optimisation/csv`,
@@ -347,3 +351,18 @@ export {
   fetchAnalyticsRunResult,
   fetchZoneAnalyticsMetricsResult,
 } from './analyticsApi';
+
+/** Backward-compatible camelCase wrapper used by MapsView / shared callers. */
+export async function fetchZoneMetricsResult(params: {
+  runId: string;
+  zoneCode?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<ApiResult<PaginatedZoneAnalyticsMetricsResponse>> {
+  return fetchZoneAnalyticsMetricsResult({
+    run_id: params.runId,
+    zone_code: params.zoneCode,
+    limit: params.limit,
+    offset: params.offset,
+  });
+}

@@ -12,6 +12,8 @@ import {
   MCLPResult,
   PuneOptimisationRequest,
   StationFeature,
+  StoredAnalyticsRunResponse,
+  ZoneAnalyticsMetrics,
   ZoneFeature,
 } from '../types/api';
 import { AnalyticsRunState, useAnalyticsRun } from './useAnalyticsRun';
@@ -85,6 +87,14 @@ export interface BackendDataState {
   stationSummary: StationSourceSummary;
   /** Centralized persisted analytics run state shared across Overview, Demand, GAI, Reports & Maps */
   analytics: AnalyticsRunState;
+  /** Explicit persisted analytics run_id UUID; null until provided (synced with analytics.activeRunId) */
+  analyticsRunId: string | null;
+  setAnalyticsRunId: (runId: string | null) => void;
+  analyticsRun: StoredAnalyticsRunResponse | null;
+  /** Persisted zone analytics keyed strictly by canonical zone_code */
+  zoneMetricsByCode: Record<string, ZoneAnalyticsMetrics>;
+  analyticsLoading: boolean;
+  analyticsError: ApiErrorInfo | null;
   refresh: () => void;
 }
 
@@ -113,6 +123,18 @@ export function useBackendData(): BackendDataState {
   const optimisationRequestSeqRef = useRef<number>(0);
 
   const analytics = useAnalyticsRun();
+
+  const setAnalyticsRunId = useCallback(
+    (runId: string | null) => {
+      const trimmed = runId?.trim() || null;
+      if (!trimmed) {
+        analytics.clearRun();
+      } else {
+        void analytics.loadRun(trimmed);
+      }
+    },
+    [analytics.clearRun, analytics.loadRun]
+  );
 
   const scenarioRequest = useMemo<PuneOptimisationRequest>(
     () => toOptimisationRequest(scenario),
@@ -159,7 +181,8 @@ export function useBackendData(): BackendDataState {
 
   const refresh = useCallback(() => {
     setReloadToken((n) => n + 1);
-  }, []);
+    analytics.refreshRun();
+  }, [analytics.refreshRun]);
 
   const rerunOptimisation = useCallback(() => {
     setOptimisationReloadToken((n) => n + 1);
@@ -367,6 +390,12 @@ export function useBackendData(): BackendDataState {
     isDbConnected,
     stationSummary,
     analytics,
+    analyticsRunId: analytics.activeRunId,
+    setAnalyticsRunId,
+    analyticsRun: analytics.activeRun,
+    zoneMetricsByCode: analytics.zoneMetricsByCode,
+    analyticsLoading: analytics.loading,
+    analyticsError: analytics.error,
     refresh,
   };
 }
