@@ -12,10 +12,10 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 from services.analytics.contracts import AnalyticsEngineResult
-from services.analytics.gai.config import GAI_MODEL_VERSION, GAI_WEIGHTS
-from services.analytics.gai.model import calculate_gai
 from services.analytics.demand.config import VEHICLE_PARAMETERS
 from services.analytics.demand.model import calculate_demand
+from services.analytics.gai.config import GAI_MODEL_VERSION, GAI_WEIGHTS
+from services.analytics.gai.model import calculate_gai
 from services.analytics.supply.model import calculate_station_supply
 from services.etl.mapping.zone_adapter import CANONICAL_ZONE_IDS, prepare_zone_supply_inputs
 
@@ -101,7 +101,10 @@ def run_analytics(
     if hours is None or utilisation is None:
         supply_provenance = {
             "data_status": "missing",
-            "missing_reason": "supply scenario requires explicit operating_hours_per_day and utilisation_factor",
+            "missing_reason": (
+                "supply scenario requires explicit operating_hours_per_day "
+                "and utilisation_factor"
+            ),
             "operating_hours_per_day": hours,
             "utilisation_factor": utilisation,
         }
@@ -117,7 +120,10 @@ def run_analytics(
             operating_hours_per_day=hours,
             utilisation_factor=utilisation,
         )
-        excluded_stations = list(prepared["excluded_stations"]) + list(supply_result["excluded_stations"])
+        excluded_stations = (
+            list(prepared["excluded_stations"])
+            + list(supply_result["excluded_stations"])
+        )
         totals: dict[str, float] = defaultdict(float)
         for station in supply_result["calculated_stations"]:
             code = station.get("zone_code") or station.get("zone_id")
@@ -160,16 +166,31 @@ def run_analytics(
             continue
         factor = factor_config.get(vehicle_type)
         if not isinstance(factor, Mapping):
-            demand_missing.append({"zone_code": raw_zone, "vehicle_type": vehicle_type, "missing_reason": "single public charging factor not supplied"})
+            demand_missing.append({
+                "zone_code": raw_zone,
+                "vehicle_type": vehicle_type,
+                "missing_reason": "single public charging factor not supplied",
+            })
             continue
         factor_value = factor.get("value")
         factor_kind = factor.get("kind")
         if factor_kind not in {"public_share", "public_dependency_ratio"} or factor_value is None:
-            demand_missing.append({"zone_code": raw_zone, "vehicle_type": vehicle_type, "missing_reason": "factor requires value and kind (public_share or public_dependency_ratio)"})
+            demand_missing.append({
+                "zone_code": raw_zone,
+                "vehicle_type": vehicle_type,
+                "missing_reason": (
+                    "factor requires value and kind "
+                    "(public_share or public_dependency_ratio)"
+                ),
+            })
             continue
         category_parameters = parameter_config.get(vehicle_type, {})
         if not isinstance(category_parameters, Mapping):
-            demand_missing.append({"zone_code": raw_zone, "vehicle_type": vehicle_type, "missing_reason": "vehicle_parameters must be a mapping"})
+            demand_missing.append({
+                "zone_code": raw_zone,
+                "vehicle_type": vehicle_type,
+                "missing_reason": "vehicle_parameters must be a mapping",
+            })
             continue
         overrides = {
             vehicle_type: {
@@ -187,7 +208,11 @@ def run_analytics(
         try:
             calculated = calculate_demand([normalized_row], parameter_overrides=overrides)[0]
         except (TypeError, ValueError) as exc:
-            demand_missing.append({"zone_code": raw_zone, "vehicle_type": vehicle_type, "missing_reason": str(exc)})
+            demand_missing.append({
+                "zone_code": raw_zone,
+                "vehicle_type": vehicle_type,
+                "missing_reason": str(exc),
+            })
             continue
         provenance = {
             "factor_kind": factor_kind,
@@ -220,7 +245,10 @@ def run_analytics(
         "zone_status": demand_zone_status,
         "factor_configuration": factor_config,
         "vehicle_parameter_overrides": parameter_config,
-        "aggregation_policy": "zone demand is null unless every configured vehicle category is calculated",
+        "aggregation_policy": (
+            "zone demand is null unless every configured vehicle category "
+            "is calculated"
+        ),
     }
 
     gai_inputs: list[dict[str, Any]] = []
@@ -237,15 +265,30 @@ def run_analytics(
         traffic_metric = traffic.get("metric")
         traffic_source = traffic.get("source_name") or traffic.get("source_id")
         grid_value = grid.get("value")
-        grid_metric = grid.get("metric")
-        grid_source = grid.get("source_name") or grid.get("source_id")
         field_records = [base, traffic, grid]
         status = _zone_status(field_records)
         zone_audit[code] = {
-            "demand": ({"value": demand_value, "data_status": "provisional", "missing_reason": None} if demand_value is not None else _missing_record("one or more vehicle-category demand inputs or public factors are unavailable")),
+            "demand": (
+                {
+                    "value": demand_value,
+                    "data_status": "provisional",
+                    "missing_reason": None,
+                }
+                if demand_value is not None
+                else _missing_record(
+                    "one or more vehicle-category demand inputs or public factors "
+                    "are unavailable"
+                )
+            ),
             "supply": (
                 {"value": supply_value, "data_status": "provisional", "missing_reason": None}
-                if supply_value is not None else _missing_record(supply_provenance.get("missing_reason", "no eligible station supply calculated"))
+                if supply_value is not None
+                else _missing_record(
+                    supply_provenance.get(
+                        "missing_reason",
+                        "no eligible station supply calculated",
+                    )
+                )
             ),
             "traffic": traffic or _missing_record("traffic throughput not supplied"),
             "grid_risk": grid or _missing_record("grid risk not supplied"),
@@ -283,13 +326,21 @@ def run_analytics(
             ) if components[key] is None
         ]
         available_count = 4 - len(missing)
-        calculation_status = "complete" if not missing else ("unavailable" if available_count == 0 else "incomplete")
+        calculation_status = (
+            "complete"
+            if not missing
+            else ("unavailable" if available_count == 0 else "incomplete")
+        )
         zones.append({
             "zone_code": code,
             "data_status": _zone_status([source, traffic, grid]),
             "demand_kwh_day": demand_value,
             "supply_kwh_day": supply_by_zone[code],
-            "deficit_kwh_day": (round(max(0.0, demand_value - supply_by_zone[code]), 2) if demand_value is not None and supply_by_zone[code] is not None else None),
+            "deficit_kwh_day": (
+                round(max(0.0, demand_value - supply_by_zone[code]), 2)
+                if demand_value is not None and supply_by_zone[code] is not None
+                else None
+            ),
             "ev_count": source.get("ev_count"),
             "charger_count": source.get("charger_count"),
             "ev_to_charger_ratio": gai["raw_indicators"]["ev_charger_ratio"],
@@ -320,13 +371,25 @@ def run_analytics(
             "is_synthetic": (
                 True if include_synthetic_inputs and any(
                     bool(record.get("is_synthetic")) for record in [source, traffic, grid]
-                ) else (False if any("is_synthetic" in record for record in [source, traffic, grid]) else None)
+                )
+                else (
+                    False
+                    if any(
+                        "is_synthetic" in record
+                        for record in [source, traffic, grid]
+                    )
+                    else None
+                )
             ),
             "qa_flags": None,
         })
 
     statuses = {zone["calculation_status"] for zone in zones}
-    run_status = "complete" if statuses == {"complete"} else ("unavailable" if statuses == {"unavailable"} else "incomplete")
+    run_status = (
+        "complete"
+        if statuses == {"complete"}
+        else ("unavailable" if statuses == {"unavailable"} else "incomplete")
+    )
     response = {
         "run_id": run_id,
         "calculation_status": run_status,
