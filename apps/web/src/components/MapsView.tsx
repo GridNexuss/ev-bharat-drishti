@@ -791,7 +791,35 @@ export const MapsView: React.FC<MapsViewProps> = ({
   }, [isDemoMode, apiZones, selectedZoneId]);
 
   const analyticsRunId = backendData?.analyticsRunId ?? null;
-  const zoneMetricsByCode = backendData?.zoneMetricsByCode ?? {};
+  const analyticsRun = backendData?.analyticsRun ?? null;
+  const rawZoneMetricsByCode = backendData?.zoneMetricsByCode ?? {};
+
+  // Strictly block synthetic or unverified-provenance persisted analytics in Real-Data Mode,
+  // including when run metadata fails to load (analyticsRun === null).
+  const isRunMetadataVerifiedNonSynthetic =
+    analyticsRun !== null && analyticsRun.request_snapshot?.include_synthetic === false;
+  const zoneMetricsByCode = useMemo(() => {
+    if (isDemoMode || !isRunMetadataVerifiedNonSynthetic) return {};
+    const filtered: Record<string, (typeof rawZoneMetricsByCode)[string]> = {};
+    for (const [code, metric] of Object.entries(rawZoneMetricsByCode)) {
+      if (metric.is_synthetic !== false || metric.data_status === 'synthetic') {
+        continue;
+      }
+      filtered[code] = metric;
+    }
+    return filtered;
+  }, [isDemoMode, isRunMetadataVerifiedNonSynthetic, rawZoneMetricsByCode]);
+
+  const hasPersistedGaiScores = useMemo(
+    () =>
+      Object.values(zoneMetricsByCode).some(
+        (m) =>
+          m.calculation_status === 'complete' &&
+          typeof m.gai_score === 'number' &&
+          Number.isFinite(m.gai_score)
+      ),
+    [zoneMetricsByCode]
+  );
 
   const hasPersistedDemandData = useMemo(
     () =>
@@ -1146,6 +1174,8 @@ export const MapsView: React.FC<MapsViewProps> = ({
     normalizedStations,
     coveredZoneCodes,
     isDemoMode,
+    zoneMetricsByCode,
+    hasPersistedDemandData,
   ]);
 
   // Add / update MapLibre vector sources & layers + interactive markers
@@ -1346,17 +1376,33 @@ export const MapsView: React.FC<MapsViewProps> = ({
           const centroid = getZoneFeatureCentroid(feat);
           if (!centroid) return;
           const zoneCode = feat.properties.zone_code;
+          const persisted = zoneMetricsByCode[zoneCode] ?? null;
+          const persistedGai =
+            persisted &&
+            persisted.calculation_status === 'complete' &&
+            typeof persisted.gai_score === 'number' &&
+            Number.isFinite(persisted.gai_score)
+              ? persisted.gai_score
+              : null;
+          const gaiTier = persistedGai !== null ? getGapTier(persistedGai) : null;
           const isSelected =
             zoneCode.toLowerCase() ===
             (selectedApiZoneMeta?.properties.zone_code ?? selectedZoneId).toLowerCase();
           const isCovered = coveredZoneCodes.has(zoneCode);
-          const dotColor = isCovered ? '#059669' : '#64748b';
+          const dotColor = gaiTier ? gaiTier.color : isCovered ? '#059669' : '#64748b';
+          const borderColor = isSelected
+            ? '#a7f3d0'
+            : gaiTier
+            ? gaiTier.color
+            : isCovered
+            ? '#34d399'
+            : '#64748b';
 
           const pillBtn = el(
             'button',
             `display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:9999px;cursor:pointer;background:${
               isSelected ? '#059669' : 'rgba(10,29,66,0.92)'
-            };border:1px solid ${isSelected ? '#a7f3d0' : isCovered ? '#34d399' : '#64748b'};color:#ffffff;font-size:11px;font-weight:700;white-space:nowrap;box-shadow:0 4px 12px rgba(10,29,66,0.28);`
+            };border:1px solid ${borderColor};color:#ffffff;font-size:11px;font-weight:700;white-space:nowrap;box-shadow:0 4px 12px rgba(10,29,66,0.28);`
           );
           pillBtn.type = 'button';
           pillBtn.append(
@@ -1368,7 +1414,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
             el(
               'span',
               `color:${isSelected ? '#d1fae5' : '#cbd5e1'};font-weight:600;`,
-              'GAI: N/A'
+              persistedGai !== null ? `GAI: ${Math.round(persistedGai)}` : 'GAI: N/A'
             )
           );
           pillBtn.addEventListener('click', (e) => {
@@ -1435,6 +1481,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
     onSelectZone,
     apiZones,
     isDemoMode,
+    zoneMetricsByCode,
   ]);
 
   // Smooth flyTo when Quick Zone Jump or Focus Site changes
@@ -1509,7 +1556,21 @@ export const MapsView: React.FC<MapsViewProps> = ({
     : selectedPersistedMetric?.demand_kwh_day ?? null;
   const totalConnectors = demoZone
     ? demoZone.connectors.slow + demoZone.connectors.fast + demoZone.connectors.ultra
+    : typeof selectedPersistedMetric?.charger_count === 'number'
+    ? selectedPersistedMetric.charger_count
     : null;
+
+  const zoneExtraProps = selectedApiZoneMeta?.properties.properties as
+    | Record<string, unknown>
+    | undefined;
+  const apiZoneAreaKm2 =
+    typeof zoneExtraProps?.area_km2 === 'number' && Number.isFinite(zoneExtraProps.area_km2)
+      ? zoneExtraProps.area_km2
+      : null;
+  const apiZonePopulation =
+    typeof zoneExtraProps?.population === 'number' && Number.isFinite(zoneExtraProps.population)
+      ? zoneExtraProps.population
+      : null;
 
   const activeZoneCode = isDemoMode
     ? demoZone?.code ?? selectedZoneId
@@ -1536,7 +1597,9 @@ export const MapsView: React.FC<MapsViewProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-200">
                 <Radio className="h-3 w-3 animate-pulse text-emerald-400" />
-                Live Spatial Planning · Pune District
+                {isDemoMode
+                  ? 'Illustrative Demo Spatial Planning · Pune District'
+                  : 'Live Spatial Planning · Pune District'}
               </div>
               <span className="inline-flex items-center rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[10px] font-medium text-slate-200">
                 {isDemoMode
@@ -1717,6 +1780,8 @@ export const MapsView: React.FC<MapsViewProps> = ({
                         key: 'gap',
                         label: isDemoMode
                           ? 'Planning Zones (Weighted GAI Demo)'
+                          : hasPersistedGaiScores
+                          ? 'Planning Zones (Weighted GAI)'
                           : 'Planning Zones (Weighted GAI: Unavailable)',
                         dot: '#e11d48',
                       },
@@ -1925,7 +1990,11 @@ export const MapsView: React.FC<MapsViewProps> = ({
                     Filter: <strong className="text-emerald-700">{selectedVehicle}</strong>
                   </>
                 ) : (
-                  <span>Weighted GAI: Unavailable in Real-Data Mode</span>
+                  <span>
+                    {hasPersistedGaiScores
+                      ? 'Weighted GAI: Persisted Run'
+                      : 'Weighted GAI: Unavailable in Real-Data Mode'}
+                  </span>
                 )}
               </span>
             </div>
@@ -1963,10 +2032,20 @@ export const MapsView: React.FC<MapsViewProps> = ({
               ) : apiZones?.features?.length ? (
                 apiZones.features.map((f) => {
                   const code = f.properties.zone_code;
+                  const persisted = zoneMetricsByCode[code] ?? null;
+                  const persistedGai =
+                    persisted &&
+                    persisted.calculation_status === 'complete' &&
+                    typeof persisted.gai_score === 'number' &&
+                    Number.isFinite(persisted.gai_score)
+                      ? persisted.gai_score
+                      : null;
+                  const zTier = persistedGai !== null ? getGapTier(persistedGai) : null;
                   const active =
                     code.toLowerCase() ===
                     (selectedApiZoneMeta?.properties.zone_code ?? selectedZoneId).toLowerCase();
                   const isCovered = coveredZoneCodes.has(code);
+                  const dotColor = zTier ? zTier.color : isCovered ? '#059669' : '#64748b';
                   return (
                     <button
                       key={code}
@@ -1979,16 +2058,20 @@ export const MapsView: React.FC<MapsViewProps> = ({
                     >
                       <span
                         className="w-2 h-2 rounded-full"
-                        style={{ backgroundColor: isCovered ? '#059669' : '#64748b' }}
+                        style={{ backgroundColor: dotColor }}
                       />
                       <span className="font-mono text-[11px]">{code}</span>
                       <span className="truncate max-w-[140px]">{f.properties.zone_name}</span>
                       <span
                         className={`font-mono text-[10px] ${
-                          active ? 'text-emerald-300' : 'text-slate-400'
+                          active
+                            ? 'text-emerald-300'
+                            : persistedGai !== null
+                            ? 'text-slate-700 font-bold'
+                            : 'text-slate-400'
                         }`}
                       >
-                        N/A
+                        {persistedGai !== null ? Math.round(persistedGai) : 'N/A'}
                       </span>
                     </button>
                   );
@@ -2042,7 +2125,9 @@ export const MapsView: React.FC<MapsViewProps> = ({
                   className={`px-2.5 py-1 rounded-full text-xs font-bold shrink-0 ${tier.badgeClass}`}
                 >
                   {selectedZoneGai !== null
-                    ? `Weighted GAI (Demo) ${selectedZoneGai}/100`
+                    ? isDemoMode
+                      ? `Weighted GAI (Demo) ${selectedZoneGai}/100`
+                      : `Weighted GAI ${Math.round(selectedZoneGai)}/100`
                     : 'Weighted GAI: Unavailable'}
                 </span>
               </div>
@@ -2092,6 +2177,15 @@ export const MapsView: React.FC<MapsViewProps> = ({
                           · {demoZone.populationM}M
                         </span>
                       </>
+                    ) : apiZoneAreaKm2 !== null || apiZonePopulation !== null ? (
+                      <>
+                        {apiZoneAreaKm2 !== null ? `${apiZoneAreaKm2} km²` : 'Area N/A'}{' '}
+                        {apiZonePopulation !== null && (
+                          <span className="text-xs text-slate-500 font-normal">
+                            · {(apiZonePopulation / 1_000_000).toFixed(2)}M
+                          </span>
+                        )}
+                      </>
                     ) : (
                       'Unavailable'
                     )}
@@ -2104,7 +2198,11 @@ export const MapsView: React.FC<MapsViewProps> = ({
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-[#0b1f44] flex items-center gap-1.5">
                     <Zap className="h-3.5 w-3.5 text-emerald-600" />
-                    Connector Mix ({totalConnectors !== null ? `${totalConnectors} ports` : 'Unavailable'})
+                    Connector Mix (
+                    {totalConnectors !== null
+                      ? `${totalConnectors} ${demoZone ? 'ports' : 'chargers'}`
+                      : 'Unavailable'}
+                    )
                   </span>
                   <span className="text-[11px] text-slate-500">Slow / Fast / Ultra</span>
                 </div>
@@ -2133,6 +2231,10 @@ export const MapsView: React.FC<MapsViewProps> = ({
                       <span>Ultra: {demoZone.connectors.ultra}</span>
                     </div>
                   </>
+                ) : totalConnectors !== null ? (
+                  <div className="text-xs text-slate-600">
+                    Total persisted chargers: <b>{totalConnectors}</b> (Slow / Fast / Ultra port split unavailable).
+                  </div>
                 ) : (
                   <div className="text-xs text-slate-500">Connector breakdown unavailable for this zone.</div>
                 )}
@@ -2181,6 +2283,39 @@ export const MapsView: React.FC<MapsViewProps> = ({
                           <div className="text-amber-800">
                             Missing GAI components:{' '}
                             {selectedPersistedMetric.missing_components.join(', ')}
+                          </div>
+                        )}
+                        {(selectedPersistedMetric.supply_kwh_day !== null ||
+                          selectedPersistedMetric.deficit_kwh_day !== null ||
+                          selectedPersistedMetric.ev_to_charger_ratio !== null ||
+                          selectedPersistedMetric.traffic_throughput !== null ||
+                          selectedPersistedMetric.grid_risk !== null) && (
+                          <div className="text-slate-700 pt-0.5">
+                            {selectedPersistedMetric.supply_kwh_day !== null && (
+                              <span>
+                                Supply: <b>{selectedPersistedMetric.supply_kwh_day.toLocaleString()} kWh</b> ·{' '}
+                              </span>
+                            )}
+                            {selectedPersistedMetric.deficit_kwh_day !== null && (
+                              <span>
+                                Deficit: <b>{selectedPersistedMetric.deficit_kwh_day.toLocaleString()} kWh</b> ·{' '}
+                              </span>
+                            )}
+                            {selectedPersistedMetric.ev_to_charger_ratio !== null && (
+                              <span>
+                                EV/Charger: <b>{selectedPersistedMetric.ev_to_charger_ratio.toFixed(1)}</b> ·{' '}
+                              </span>
+                            )}
+                            {selectedPersistedMetric.traffic_throughput !== null && (
+                              <span>
+                                Traffic: <b>{selectedPersistedMetric.traffic_throughput.toLocaleString()}</b> ·{' '}
+                              </span>
+                            )}
+                            {selectedPersistedMetric.grid_risk !== null && (
+                              <span>
+                                Grid Risk: <b>{selectedPersistedMetric.grid_risk}</b>
+                              </span>
+                            )}
                           </div>
                         )}
                         {selectedPersistedMetric.qa_flags &&

@@ -135,6 +135,7 @@ export function useBackendData(): BackendDataState {
   const [optimisationReloadToken, setOptimisationReloadToken] = useState<number>(0);
   const hasRunInitialOptimisationRef = useRef<boolean>(false);
   const optimisationRequestSeqRef = useRef<number>(0);
+  const analyticsRequestSeqRef = useRef<number>(0);
 
   const scenarioRequest = useMemo<PuneOptimisationRequest>(
     () => toOptimisationRequest(scenario),
@@ -366,6 +367,8 @@ export function useBackendData(): BackendDataState {
   }, [stations]);
 
   useEffect(() => {
+    const requestSeq = ++analyticsRequestSeqRef.current;
+
     if (!analyticsRunId) {
       setAnalyticsRun(null);
       setZoneMetricsByCode({});
@@ -375,6 +378,9 @@ export function useBackendData(): BackendDataState {
     }
 
     let active = true;
+    // Clear stale analytics immediately when run_id changes so old run metrics never flash
+    setAnalyticsRun(null);
+    setZoneMetricsByCode({});
     setAnalyticsLoading(true);
     setAnalyticsError(null);
 
@@ -383,7 +389,7 @@ export function useBackendData(): BackendDataState {
       fetchZoneMetricsResult({ runId: analyticsRunId, limit: 500 }),
     ])
       .then(([runRes, metricsRes]) => {
-        if (!active) return;
+        if (!active || requestSeq !== analyticsRequestSeqRef.current) return;
 
         if (runRes.ok) {
           setAnalyticsRun(runRes.data);
@@ -405,7 +411,9 @@ export function useBackendData(): BackendDataState {
         }
       })
       .finally(() => {
-        if (active) setAnalyticsLoading(false);
+        if (active && requestSeq === analyticsRequestSeqRef.current) {
+          setAnalyticsLoading(false);
+        }
       });
 
     return () => {
