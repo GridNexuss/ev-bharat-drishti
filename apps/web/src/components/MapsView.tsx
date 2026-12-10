@@ -794,12 +794,25 @@ export const MapsView: React.FC<MapsViewProps> = ({
   const analyticsRun = backendData?.analyticsRun ?? null;
   const rawZoneMetricsByCode = backendData?.zoneMetricsByCode ?? {};
 
-  // Strictly block synthetic or unverified-provenance persisted analytics in Real-Data Mode,
-  // including when run metadata fails to load (analyticsRun === null).
-  const isRunMetadataVerifiedNonSynthetic =
-    analyticsRun !== null && analyticsRun.request_snapshot?.include_synthetic === false;
+  // Render-time run_id coupling + fail-closed effective provenance verification:
+  // Require active analyticsRunId, matching analyticsRun.run_id, and
+  // provenance_snapshot.orchestration.effective_include_synthetic_inputs === false (missing/invalid fails closed).
+  const isRunCurrentAndVerifiedNonSynthetic = useMemo(() => {
+    if (!analyticsRunId || !analyticsRun) return false;
+    if (analyticsRun.run_id.trim().toLowerCase() !== analyticsRunId.trim().toLowerCase()) {
+      return false;
+    }
+    const provSnapshot = analyticsRun.provenance_snapshot;
+    if (!provSnapshot || typeof provSnapshot !== 'object') return false;
+    const orchestration = (provSnapshot as Record<string, unknown>).orchestration;
+    if (!orchestration || typeof orchestration !== 'object') return false;
+    const effectiveIncludeSynthetic = (orchestration as Record<string, unknown>)
+      .effective_include_synthetic_inputs;
+    return effectiveIncludeSynthetic === false;
+  }, [analyticsRunId, analyticsRun]);
+
   const zoneMetricsByCode = useMemo(() => {
-    if (isDemoMode || !isRunMetadataVerifiedNonSynthetic) return {};
+    if (isDemoMode || !isRunCurrentAndVerifiedNonSynthetic) return {};
     const filtered: Record<string, (typeof rawZoneMetricsByCode)[string]> = {};
     for (const [code, metric] of Object.entries(rawZoneMetricsByCode)) {
       if (metric.is_synthetic !== false || metric.data_status === 'synthetic') {
@@ -808,7 +821,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
       filtered[code] = metric;
     }
     return filtered;
-  }, [isDemoMode, isRunMetadataVerifiedNonSynthetic, rawZoneMetricsByCode]);
+  }, [isDemoMode, isRunCurrentAndVerifiedNonSynthetic, rawZoneMetricsByCode]);
 
   const hasPersistedGaiScores = useMemo(
     () =>
@@ -2264,7 +2277,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                   </>
                 ) : (
                   <div className="space-y-2">
-                    {selectedPersistedMetric && analyticsRunId ? (
+                    {selectedPersistedMetric && analyticsRunId && isRunCurrentAndVerifiedNonSynthetic ? (
                       <div className="rounded-lg border border-sky-200 bg-sky-50/70 p-2.5 text-[11px] text-slate-700 space-y-1">
                         <div className="font-semibold text-[#0b1f44]">
                           Persisted Analytics Run: <span className="font-mono">{analyticsRunId}</span>

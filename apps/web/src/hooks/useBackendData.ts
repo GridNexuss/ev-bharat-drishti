@@ -121,6 +121,7 @@ export function useBackendData(): BackendDataState {
     const param = new URLSearchParams(window.location.search).get('run_id')?.trim();
     return param ? param : null;
   });
+  const [analyticsLoadedRunId, setAnalyticsLoadedRunId] = useState<string | null>(null);
   const [analyticsRun, setAnalyticsRun] = useState<StoredAnalyticsRunResponse | null>(null);
   const [zoneMetricsByCode, setZoneMetricsByCode] = useState<Record<string, ZoneAnalyticsMetrics>>({});
   const [analyticsLoading, setAnalyticsLoading] = useState<boolean>(false);
@@ -368,8 +369,10 @@ export function useBackendData(): BackendDataState {
 
   useEffect(() => {
     const requestSeq = ++analyticsRequestSeqRef.current;
+    const targetRunId = analyticsRunId;
 
-    if (!analyticsRunId) {
+    if (!targetRunId) {
+      setAnalyticsLoadedRunId(null);
       setAnalyticsRun(null);
       setZoneMetricsByCode({});
       setAnalyticsError(null);
@@ -379,23 +382,35 @@ export function useBackendData(): BackendDataState {
 
     let active = true;
     // Clear stale analytics immediately when run_id changes so old run metrics never flash
+    setAnalyticsLoadedRunId(null);
     setAnalyticsRun(null);
     setZoneMetricsByCode({});
     setAnalyticsLoading(true);
     setAnalyticsError(null);
 
     Promise.all([
-      fetchAnalyticsRunResult(analyticsRunId),
-      fetchZoneMetricsResult({ runId: analyticsRunId, limit: 500 }),
+      fetchAnalyticsRunResult(targetRunId),
+      fetchZoneMetricsResult({ runId: targetRunId, limit: 500 }),
     ])
       .then(([runRes, metricsRes]) => {
         if (!active || requestSeq !== analyticsRequestSeqRef.current) return;
 
-        if (runRes.ok) {
+        const runMatchesTarget =
+          runRes.ok && runRes.data.run_id.trim().toLowerCase() === targetRunId.toLowerCase();
+
+        if (runMatchesTarget) {
           setAnalyticsRun(runRes.data);
         } else {
           setAnalyticsRun(null);
-          setAnalyticsError(runRes.error);
+          setAnalyticsError(
+            runRes.ok
+              ? {
+                  status: 500,
+                  kind: 'error',
+                  message: `Analytics run metadata mismatch (requested ${targetRunId}, received ${runRes.data.run_id}).`,
+                }
+              : runRes.error
+          );
         }
 
         if (metricsRes.ok) {
@@ -404,9 +419,11 @@ export function useBackendData(): BackendDataState {
             map[item.zone_code] = item;
           }
           setZoneMetricsByCode(map);
-          if (runRes.ok) setAnalyticsError(null);
+          setAnalyticsLoadedRunId(targetRunId);
+          if (runMatchesTarget) setAnalyticsError(null);
         } else {
           setZoneMetricsByCode({});
+          setAnalyticsLoadedRunId(null);
           setAnalyticsError(metricsRes.error);
         }
       })
@@ -420,6 +437,19 @@ export function useBackendData(): BackendDataState {
       active = false;
     };
   }, [analyticsRunId, reloadToken]);
+
+  // Render-time guard: never expose analytics metadata or metrics unless they belong to the active analyticsRunId
+  const isAnalyticsCurrentForRunId =
+    analyticsRunId !== null &&
+    analyticsLoadedRunId !== null &&
+    analyticsLoadedRunId.toLowerCase() === analyticsRunId.toLowerCase() &&
+    (analyticsRun === null || analyticsRun.run_id.trim().toLowerCase() === analyticsRunId.toLowerCase());
+
+  const currentAnalyticsRun = isAnalyticsCurrentForRunId ? analyticsRun : null;
+  const currentZoneMetricsByCode = useMemo(
+    () => (isAnalyticsCurrentForRunId ? zoneMetricsByCode : {}),
+    [isAnalyticsCurrentForRunId, zoneMetricsByCode]
+  );
 
   return {
     loading,
@@ -446,8 +476,8 @@ export function useBackendData(): BackendDataState {
     stationSummary,
     analyticsRunId,
     setAnalyticsRunId,
-    analyticsRun,
-    zoneMetricsByCode,
+    analyticsRun: currentAnalyticsRun,
+    zoneMetricsByCode: currentZoneMetricsByCode,
     analyticsLoading,
     analyticsError,
     refresh,
