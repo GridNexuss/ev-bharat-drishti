@@ -53,13 +53,16 @@ marked provisional in code and must not be treated as final product calibration.
 - Invalid requested zones return 422. An unavailable engine or unresolved
   required configuration returns 503. Internal engine, output-validation, and
   persistence failures return a sanitized 500.
-- The production engine and scenario/provenance configuration providers are
-  intentionally unavailable by default. This foundation does not calculate
-  analytics or implement analytical input inclusion rules.
+- The production engine remains unavailable by default. The canonical input
+  provider resolves one mode-specific full-pilot dataset snapshot for each
+  request; requested zones are retained separately for output filtering. It
+  does not calculate analytics or convert inputs to an engine-specific
+  contract.
 - The API resolves omitted or `null` `include_synthetic` to `false`; explicit
   `true` opts in. Non-boolean values are rejected, and a request conflicting
-  with an explicitly configured policy returns 422. This API boundary policy
-  does not settle how the analytical adapter filters its inputs.
+  with an explicitly configured policy returns 422. The input provider selects
+  the real dataset and PostGIS station source for `false`, or the isolated demo
+  dataset for `true`; engine filtering within those inputs remains unresolved.
 - `ZoneAnalyticsMetrics.is_synthetic` accepts only a strict boolean or `null`.
   Integer and string boolean substitutes are rejected before persistence for
   both list-valued and tuple-valued engine zone collections.
@@ -73,9 +76,28 @@ marked provisional in code and must not be treated as final product calibration.
   provenance, and excluded stations have separate keys. Envelope metadata is
   copied, checked as finite JSON, and cannot replace orchestration fields.
 - Request, scenario, and provenance inputs are copied before they are passed to
-  the engine. The persisted provenance snapshot records selected `zone_code`
-  values, the explicit synthetic-input policy, and each planning boundary's
-  separate source and synthetic provenance.
+  the engine. All ten canonical zones and their analytical inputs remain in
+  the request-scoped snapshot even when `zone_codes` requests one output zone.
+  The persisted provenance snapshot records selected output `zone_code`
+  values, the full analytical scope, the explicit synthetic-input policy, and
+  each planning boundary's separate source and synthetic provenance.
+- Preconfigured input snapshots are checked against a freshly resolved
+  mode-specific snapshot. A mismatched synthetic policy, dataset mode, zone
+  selection, or incomplete canonical zone scope is rejected before engine
+  execution.
+- Real station inputs are spatially assigned through Tanveer's ETL adapter.
+  The full configured-source candidate population is retained separately from
+  eligible station inputs and exclusion audit records. Eligible stations alone
+  count as supply inputs; assigned exclusions remain visible for completeness
+  accounting. Excluded records retain their station/source identities, original
+  `zone_assignment_status`, `candidate_zone_ids`, and ETL-derived exclusion
+  reason codes. Outside, ambiguous, synthetic, unverified/unknown-provenance,
+  and nonconfigured-source cases remain distinguishable. A station is not
+  excluded solely because its zone is absent from requested output zones.
+- PostGIS UUIDs are serialized as strings and dates/timestamps as ISO-8601
+  strings in station snapshots. Numeric values remain JSON numbers; booleans,
+  nulls, and nested metadata retain their types. Strict finite JSON validation
+  remains enabled at orchestration and persistence boundaries.
 - The persisted provenance object nests the caller's original metadata under
   `source_provenance` (retaining the established snapshot key); its
   `orchestration` object contains `selected_zone_codes`,
@@ -88,8 +110,9 @@ marked provisional in code and must not be treated as final product calibration.
 ### Proposed decisions in this document
 
 Scenario parameters and whether runs should be synchronous or queued remain
-unresolved. The POST response and error envelope are implemented, but the
-production endpoint remains unavailable until required providers are integrated.
+unresolved. The POST response and error envelope are implemented; production
+execution remains unavailable until the engine contract and real-mode scenario
+configuration are integrated.
 
 ### Unresolved dependencies
 
@@ -114,6 +137,11 @@ as settled behavior.
   run reads, pagination, filtering, snapshots, nulls, provenance and errors.
 - Analytics persistence models and repository functions are implemented. The
   repository stores validated results but does not calculate them.
+- `AnalyticsInputProvider` selects the canonical real or demo dataset per
+  request, and the API passes that same validated snapshot through the
+  orchestration context. Real stations are retrieved through
+  `assign_station_zones_postgis`; demo stations remain isolated in the demo
+  fixture.
 - `services/etl/loading/postgis_loader.py` maps the zone input's `zone_id` (or
   `zone_code`) to the public `zones.zone_code`. No shared analytics zone adapter
   contract or demand/supply/GAI engine interface is currently agreed. Tanveer's
@@ -164,13 +192,34 @@ not transform these rows into an engine-specific shape or apply any demand
 factor. The engine adapter must agree how to map `public_share` and ensure it
 is consumed once.
 
-This provider remains provisional and is not registered as the production
-engine or connected to POST orchestration while PR #53 is pending. It preserves
-canonical demand rows and their inline vehicle parameters without selecting an
-engine-specific row or parameter-override shape. The final adapter must agree
-how `public_share`, scenario assumptions, real PostGIS stations, demo station
-fixtures, traffic and grid-risk inputs map to the integrated engine, and must
-consume each input exactly once. Missing or uncalibrated inputs remain
+The provider now resolves one request-scoped input snapshot from the selected
+mode while retaining the full ten-zone analytical dataset. Requested
+`zone_codes` are stored separately for output filtering and do not truncate
+demand, traffic, grid-risk, zone, or station inputs before engine processing.
+Real station rows are read and spatially assigned by Tanveer's existing
+PostGIS zone adapter. The full configured-source candidate population,
+eligible analytical station inputs, and exclusions are held separately.
+Only eligible station inputs count as supply; assigned exclusions remain
+available for completeness accounting. Excluded and nonconfigured-source
+records remain available in an audit list with their identities, original
+assignment status, candidate zone IDs, and reason codes. Output zone selection
+does not make a station ineligible. UUID and temporal provenance values are
+explicitly serialized while numeric and nested JSON metadata retain their
+types. Demo station rows remain in the full demo
+fixture and never come from PostGIS. The API derives scenario and provenance
+snapshots from this same validated dataset and passes an opaque copy through
+the orchestration context; it does not convert the snapshot into an
+engine-specific shape.
+
+The provider is not registered as the production engine while PR #53 is
+pending. The production engine adapter must agree how `public_share`, scenario
+assumptions, real PostGIS stations, demo station fixtures, traffic, and
+grid-risk inputs map to the integrated engine, and ensure each input is
+consumed once. When real-mode scenario assumptions are not configured, the API
+passes an explicit unavailable/missing scenario snapshot with no numerical
+defaults. A compatible injected engine may return incomplete/null results for
+that resolved unavailable scenario. Empty, invalid, or conflicting scenario
+configuration remains fail-closed. Missing or uncalibrated inputs remain
 unavailable; the provider does not supply defaults or duplicate formulas.
 
 ## Proposed service boundaries
@@ -399,6 +448,7 @@ name and must not inherit the development loopback address blindly.
    synthetic/unavailable fields.
 
 The read endpoints are available for stored runs. The POST endpoint foundation
-is available for dependency-overridden tests, but production execution remains
-unavailable until the adapter, engine, scenario and provenance providers are
-integrated. Do not represent mocked test responses as production analytics.
+is available for dependency-overridden tests and receives request-scoped input
+snapshots, but production execution remains unavailable until PR #53's engine
+contract and real-mode scenario configuration are integrated. Do not represent
+mocked test responses as production analytics.

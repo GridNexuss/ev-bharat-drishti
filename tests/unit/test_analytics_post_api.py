@@ -5,12 +5,19 @@ from uuid import UUID
 import pytest
 from app.api.v1.endpoints.analytics import (
     get_analytics_engine,
+    get_analytics_input_provider,
     get_analytics_persister,
     get_analytics_run_configuration,
 )
+from app.core.config import Settings
 from app.database.session import get_db
 from app.main import app
 from app.schemas.analytics import AnalyticsRunResponse
+from app.services.analytics_input_provider import (
+    AnalyticsInputProvider,
+    AnalyticsInputSnapshot,
+    AnalyticsInputUnavailableError,
+)
 from app.services.analytics_orchestration import (
     AnalyticsEngineContext,
     AnalyticsRunConfiguration,
@@ -47,6 +54,7 @@ class StubSession:
 def client() -> Iterator[TestClient]:
     original_overrides = app.dependency_overrides.copy()
     try:
+        app.dependency_overrides[get_analytics_input_provider] = _test_input_provider
         with TestClient(app, raise_server_exceptions=False) as test_client:
             yield test_client
     finally:
@@ -75,6 +83,37 @@ def _configuration() -> AnalyticsRunConfiguration:
         provenance_snapshot={"fixture": "test-only"},
         include_synthetic_inputs=False,
     )
+
+
+def _test_input_provider() -> object:
+    class Provider:
+        def resolve_request_snapshot(
+            self,
+            *,
+            include_synthetic_inputs: bool,
+            zone_codes: list[str] | None,
+            engine: Engine,
+        ) -> AnalyticsInputSnapshot:
+            provider = AnalyticsInputProvider(
+                Settings(
+                    _env_file=None,
+                    database_url="postgresql://test-only:test-only@127.0.0.1/test-only",
+                )
+            )
+            kind = "illustrative_demo" if include_synthetic_inputs else "real_data"
+            dataset = provider.load(kind)
+            selected = provider._selected_zone_codes(zone_codes)
+            stations = tuple(dataset.stations or ()) if include_synthetic_inputs else ()
+            return AnalyticsInputSnapshot(
+                dataset=dataset,
+                selected_zone_codes=selected,
+                candidate_station_inputs=stations,
+                station_inputs=stations,
+                excluded_station_inputs=(),
+                include_synthetic_inputs=include_synthetic_inputs,
+            )
+
+    return Provider()
 
 
 def _metrics(zone_code: str = "PNQ-PAZ-01") -> dict[str, object]:
@@ -140,7 +179,8 @@ def test_production_engine_unavailable_returns_503_without_persistence(
 
     def persister(*args: object, **kwargs: object) -> UUID:
         persistence_calls.append((args, kwargs))
-        return UUID(int=0)
+        result = args[1]
+        return UUID(result.run_id)  # type: ignore[attr-defined]
 
     app.dependency_overrides[get_analytics_run_configuration] = _configuration
     app.dependency_overrides[get_analytics_persister] = lambda: persister
@@ -160,17 +200,27 @@ def test_production_engine_unavailable_returns_503_without_persistence(
         session.close()
 
 
-def test_unresolved_scenario_configuration_returns_503_without_persistence(
+def test_explicitly_unavailable_real_scenario_reaches_engine(
     client: TestClient,
 ) -> None:
     session = _session()
     _override_session(session)
-    app.dependency_overrides[get_analytics_engine] = lambda: _engine
+    observed: list[Mapping[str, object]] = []
+
+    def engine(context: AnalyticsEngineContext) -> Mapping[str, object]:
+        observed.append(context.scenario_snapshot)
+        return _engine(context)
+
+    app.dependency_overrides[get_analytics_engine] = lambda: engine
+    app.dependency_overrides[get_analytics_run_configuration] = lambda: AnalyticsRunConfiguration(
+        include_synthetic_inputs=False
+    )
     persistence_calls: list[object] = []
 
     def persister(*args: object, **kwargs: object) -> UUID:
         persistence_calls.append((args, kwargs))
-        return UUID(int=0)
+        result = args[1]
+        return UUID(result.run_id)  # type: ignore[attr-defined]
 
     app.dependency_overrides[get_analytics_persister] = lambda: persister
     try:
@@ -178,10 +228,18 @@ def test_unresolved_scenario_configuration_returns_503_without_persistence(
             "/api/v1/analytics/runs",
             json={"include_synthetic": False},
         )
-        assert response.status_code == 503
+        assert response.status_code == 201
         assert len(session.statements) == 1
-        assert "Location" not in response.headers
-        assert persistence_calls == []
+        assert "Location" in response.headers
+        assert len(persistence_calls) == 1
+        assert observed == [
+            {
+                "availability": "unavailable",
+                "data_status": "missing",
+                "unavailable_inputs": ["scenario_assumptions"],
+                "reason": "Real-mode scenario assumptions are not configured.",
+            }
+        ]
     finally:
         session.close()
 
@@ -208,6 +266,12 @@ def test_unknown_zone_returns_422_before_engine_or_persistence(
     _override_session(session)
     engine_called = False
     persistence_calls: list[object] = []
+    engine_calls: list[object] = []
+
+    def engine_fn(context: AnalyticsEngineContext) -> Mapping[str, object]:
+        engine_calls.append(context)
+        return {}
+
 
     def engine(_context: AnalyticsEngineContext) -> Mapping[str, object]:
         nonlocal engine_called
@@ -327,9 +391,16 @@ def test_successful_mocked_orchestration_returns_201_and_location(
         assert response.json()["zones"][0]["demand_kwh_day"] is None
         assert len(persisted) == 1
         stored_provenance = persisted[0]["snapshots"]["provenance_snapshot"]
-        assert stored_provenance["source_provenance"] == {
+        assert stored_provenance["source_provenance"]["configuration_provenance"] == {
             "fixture": "test-only"
         }
+        assert stored_provenance["source_provenance"]["validated_input_provenance"][
+            "analytical_scope_zone_codes"
+        ] == [
+            "PNQ-PAZ-01", "PNQ-PAZ-02", "PNQ-PAZ-03", "PNQ-PAZ-04",
+            "PNQ-PAZ-05", "PNQ-PAZ-06", "PNQ-PAZ-07", "PNQ-PAZ-08",
+            "PNQ-PAZ-09", "PNQ-PAZ-10",
+        ]
         assert stored_provenance["engine_provenance"]["input_provenance"] == {
             "fixture_label": "synthetic_test_fixture"
         }
@@ -355,6 +426,168 @@ def test_successful_mocked_orchestration_returns_201_and_location(
         assert stored_provenance["orchestration"][
             "planning_boundary_provenance"
         ][0]["is_synthetic"] is True
+    finally:
+        session.close()
+
+
+def test_request_scoped_demo_snapshot_is_the_engine_input(
+    client: TestClient,
+) -> None:
+    session = _session()
+    _override_session(session)
+    provider = AnalyticsInputProvider(
+        Settings(
+            _env_file=None,
+            database_url="postgresql://test-only:test-only@127.0.0.1/test-only",
+        )
+    )
+    observed: list[object] = []
+
+    def engine(context: AnalyticsEngineContext) -> Mapping[str, object]:
+        observed.append(context.input_snapshot)
+        return _engine(context)
+
+    app.dependency_overrides[get_analytics_input_provider] = lambda: provider
+    app.dependency_overrides[get_analytics_engine] = lambda: engine
+    app.dependency_overrides[get_analytics_persister] = lambda: (
+        lambda _engine, result, **_snapshots: UUID(result.run_id)
+    )
+    try:
+        response = client.post(
+            "/api/v1/analytics/runs",
+            json={"zone_codes": ["PNQ-PAZ-01"], "include_synthetic": True},
+        )
+        assert response.status_code == 201
+        assert len(observed) == 1
+        snapshot = observed[0]
+        assert isinstance(snapshot, AnalyticsInputSnapshot)
+        assert snapshot.include_synthetic_inputs is True
+        assert snapshot.dataset.dataset_kind == "synthetic_demo_only"
+        assert snapshot.selected_zone_codes == ("PNQ-PAZ-01",)
+        assert len(snapshot.dataset.zone_inputs) == 10
+        assert len(snapshot.dataset.demand_rows) == 40
+        assert len(snapshot.station_inputs) == 111
+        assert snapshot.dataset.stations == snapshot.station_inputs
+    finally:
+        session.close()
+
+
+@pytest.mark.parametrize(
+    ("snapshot_policy", "snapshot_zone", "request_policy"),
+    [(True, "PNQ-PAZ-01", False), (False, "PNQ-PAZ-02", False)],
+)
+def test_injected_snapshot_cannot_bypass_request_policy_or_zone_selection(
+    client: TestClient,
+    snapshot_policy: bool,
+    snapshot_zone: str,
+    request_policy: bool,
+) -> None:
+    session = _session()
+    _override_session(session)
+    provider = _test_input_provider()
+    engine = create_engine("sqlite://")
+    try:
+        injected_snapshot = provider.resolve_request_snapshot(
+            include_synthetic_inputs=snapshot_policy,
+            zone_codes=[snapshot_zone],
+            engine=engine,
+        )
+    finally:
+        engine.dispose()
+    persistence_calls: list[object] = []
+    engine_calls: list[object] = []
+
+    def engine_fn(context: AnalyticsEngineContext) -> Mapping[str, object]:
+        engine_calls.append(context)
+        return {}
+
+    app.dependency_overrides[get_analytics_run_configuration] = lambda: AnalyticsRunConfiguration(
+        scenario_snapshot={"fixture": "test-only"},
+        input_snapshot=injected_snapshot,
+    )
+    app.dependency_overrides[get_analytics_engine] = lambda: engine_fn
+    app.dependency_overrides[get_analytics_persister] = lambda: (
+        lambda *args, **kwargs: persistence_calls.append((args, kwargs))
+    )
+    try:
+        response = client.post(
+            "/api/v1/analytics/runs",
+            json={"zone_codes": ["PNQ-PAZ-01"], "include_synthetic": request_policy},
+        )
+        assert response.status_code == 422
+        assert response.json() == {
+            "detail": "Request conflicts with the resolved analytics policy."
+        }
+        assert persistence_calls == []
+        assert engine_calls == []
+    finally:
+        session.close()
+
+
+def test_legacy_zone_alias_is_canonicalized_for_orchestration(
+    client: TestClient,
+) -> None:
+    session = _session()
+    _override_session(session)
+    observed: list[AnalyticsEngineContext] = []
+
+    def engine(context: AnalyticsEngineContext) -> Mapping[str, object]:
+        observed.append(context)
+        return _engine(context)
+
+    def persister(
+        _engine: Engine, result: AnalyticsRunResponse, **_snapshots: object
+    ) -> UUID:
+        return UUID(result.run_id)
+
+    app.dependency_overrides[get_analytics_engine] = lambda: engine
+    app.dependency_overrides[get_analytics_persister] = lambda: persister
+    app.dependency_overrides[get_analytics_run_configuration] = (
+        lambda: AnalyticsRunConfiguration()
+    )
+    try:
+        response = client.post(
+            "/api/v1/analytics/runs",
+            json={"zone_codes": ["ZONE_01"], "include_synthetic": False},
+        )
+        assert response.status_code == 201
+        assert observed[0].request.zone_codes == ["PNQ-PAZ-01"]
+        assert [zone.zone_code for zone in observed[0].zones] == ["PNQ-PAZ-01"]
+    finally:
+        session.close()
+
+
+def test_invalid_input_configuration_returns_sanitized_503(
+    client: TestClient,
+) -> None:
+    session = _session()
+    _override_session(session)
+    persistence_calls: list[object] = []
+
+    class BrokenProvider:
+        def resolve_request_snapshot(self, **_kwargs: object) -> object:
+            raise AnalyticsInputUnavailableError(
+                "Configured file unavailable at C:\\private\\dataset.json"
+            )
+
+    def persister(*args: object, **kwargs: object) -> UUID:
+        persistence_calls.append((args, kwargs))
+        return UUID(int=0)
+
+    app.dependency_overrides[get_analytics_input_provider] = lambda: BrokenProvider()
+    app.dependency_overrides[get_analytics_engine] = lambda: _engine
+    app.dependency_overrides[get_analytics_persister] = lambda: persister
+    try:
+        response = client.post(
+            "/api/v1/analytics/runs",
+            json={"zone_codes": ["PNQ-PAZ-01"], "include_synthetic": True},
+        )
+        assert response.status_code == 503
+        assert response.json() == {
+            "detail": "Configured analytics inputs are unavailable or invalid."
+        }
+        assert "private" not in response.text
+        assert persistence_calls == []
     finally:
         session.close()
 
@@ -409,7 +642,6 @@ def test_api_resolves_synthetic_policy_and_keeps_boundary_independent(
     app.dependency_overrides[get_analytics_engine] = lambda: engine
     app.dependency_overrides[get_analytics_persister] = lambda: persister
     app.dependency_overrides[get_analytics_run_configuration] = lambda: AnalyticsRunConfiguration(
-        scenario_snapshot={"fixture": "test-only"},
         provenance_snapshot={"fixture": "test-only"},
         include_synthetic_inputs=None,
     )
