@@ -137,6 +137,9 @@ def run_analytics(
     # Calculate demand by category only when the single public factor is explicit.
     demand_rows_list = list(demand_rows)
     factor_config = demand_config.get("public_factor_by_vehicle_type", {})
+    parameter_config = demand_config.get("vehicle_parameters", {})
+    if not isinstance(parameter_config, Mapping):
+        raise ValueError("demand_scenario.vehicle_parameters must be a mapping.")
     if not isinstance(factor_config, Mapping):
         raise ValueError("demand_scenario.public_factor_by_vehicle_type must be a mapping.")
     demand_results: list[dict[str, Any]] = []
@@ -164,9 +167,13 @@ def run_analytics(
         if factor_kind not in {"public_share", "public_dependency_ratio"} or factor_value is None:
             demand_missing.append({"zone_code": raw_zone, "vehicle_type": vehicle_type, "missing_reason": "factor requires value and kind (public_share or public_dependency_ratio)"})
             continue
+        category_parameters = parameter_config.get(vehicle_type, {})
+        if not isinstance(category_parameters, Mapping):
+            demand_missing.append({"zone_code": raw_zone, "vehicle_type": vehicle_type, "missing_reason": "vehicle_parameters must be a mapping"})
+            continue
         overrides = {
             vehicle_type: {
-                factor_kind: factor_value,
+                **dict(category_parameters),
                 "public_dependency_ratio": 1.0 if factor_kind == "public_share" else factor_value,
                 "public_share": factor_value if factor_kind == "public_share" else 1.0,
             }
@@ -212,6 +219,7 @@ def run_analytics(
         "invalid_rows": demand_errors,
         "zone_status": demand_zone_status,
         "factor_configuration": factor_config,
+        "vehicle_parameter_overrides": parameter_config,
         "aggregation_policy": "zone demand is null unless every configured vehicle category is calculated",
     }
 
