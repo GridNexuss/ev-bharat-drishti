@@ -121,7 +121,7 @@ def run_analytics(
         totals: dict[str, float] = defaultdict(float)
         for station in supply_result["calculated_stations"]:
             code = station.get("zone_code") or station.get("zone_id")
-            if code in totals:
+            if code in supply_by_zone:
                 totals[code] += station["supply_kwh_day"]
         for code, total in totals.items():
             supply_by_zone[code] = round(total, 2)
