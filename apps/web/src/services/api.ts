@@ -24,7 +24,9 @@ export const API_BASE_URL = (
 export const API_ROUTES = {
   health: `${API_BASE_URL}/health`,
   zones: `${API_BASE_URL}/api/v1/zones`,
+  zoneMetrics: `${API_BASE_URL}/api/v1/zones/metrics`,
   stations: `${API_BASE_URL}/api/v1/stations`,
+  analyticsRuns: `${API_BASE_URL}/api/v1/analytics/runs`,
   optimisationRun: `${API_BASE_URL}/api/v1/optimisation/run`,
   exportOptimisationGeoJson: `${API_BASE_URL}/api/v1/exports/optimisation/geojson`,
   exportOptimisationCsv: `${API_BASE_URL}/api/v1/exports/optimisation/csv`,
@@ -338,3 +340,10 @@ export async function downloadOptimisationCsv(
   const result = await downloadOptimisationCsvResult(payload);
   return result.ok;
 }
+
+export {
+  createAnalyticsRunResult,
+  fetchAllZoneAnalyticsMetricsResult,
+  fetchAnalyticsRunResult,
+  fetchZoneAnalyticsMetricsResult,
+} from './analyticsApi';

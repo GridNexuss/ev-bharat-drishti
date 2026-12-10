@@ -14,6 +14,7 @@ import {
   StationFeature,
   ZoneFeature,
 } from '../types/api';
+import { AnalyticsRunState, useAnalyticsRun } from './useAnalyticsRun';
 
 export interface OptimisationScenarioParams {
   budgetLakh: number;
@@ -82,6 +83,8 @@ export interface BackendDataState {
   isApiReachable: boolean;
   isDbConnected: boolean;
   stationSummary: StationSourceSummary;
+  /** Centralized persisted analytics run state shared across Overview, Demand, GAI, Reports & Maps */
+  analytics: AnalyticsRunState;
   refresh: () => void;
 }
 
@@ -108,6 +111,8 @@ export function useBackendData(): BackendDataState {
   const [optimisationReloadToken, setOptimisationReloadToken] = useState<number>(0);
   const hasRunInitialOptimisationRef = useRef<boolean>(false);
   const optimisationRequestSeqRef = useRef<number>(0);
+
+  const analytics = useAnalyticsRun();
 
   const scenarioRequest = useMemo<PuneOptimisationRequest>(
     () => toOptimisationRequest(scenario),
@@ -361,6 +366,7 @@ export function useBackendData(): BackendDataState {
     isApiReachable,
     isDbConnected,
     stationSummary,
+    analytics,
     refresh,
   };
 }
