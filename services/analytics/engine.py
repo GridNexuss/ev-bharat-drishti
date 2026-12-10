@@ -8,6 +8,7 @@ parameters.
 from __future__ import annotations
 
 from collections import defaultdict
+import math
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
@@ -268,7 +269,30 @@ def run_analytics(
         traffic_value = traffic.get("value")
         traffic_metric = traffic.get("metric")
         traffic_source = traffic.get("source_name") or traffic.get("source_id")
-        grid_value = grid.get("value")
+        raw_grid_value = grid.get("value")
+        grid_value_is_valid = (
+            raw_grid_value is None
+            or (
+                not isinstance(raw_grid_value, bool)
+                and isinstance(raw_grid_value, (int, float))
+                and math.isfinite(raw_grid_value)
+                and 0 <= raw_grid_value <= 1
+            )
+        )
+        grid_value = raw_grid_value if grid_value_is_valid else None
+        grid_audit = dict(grid)
+        if not grid_value_is_valid:
+            audit_raw_value = raw_grid_value
+            if not isinstance(raw_grid_value, (str, int, float, bool)):
+                audit_raw_value = repr(raw_grid_value)
+            if isinstance(raw_grid_value, float) and not math.isfinite(raw_grid_value):
+                audit_raw_value = repr(raw_grid_value)
+            grid_audit["validation"] = {
+                "status": "invalid",
+                "reason": "grid risk must be a finite number between 0 and 1",
+                "raw_value": audit_raw_value,
+                "value_used_for_gai": None,
+            }
         field_records = [base, traffic, grid]
         status = _zone_status(field_records)
         zone_audit[code] = {
@@ -295,7 +319,11 @@ def run_analytics(
                 )
             ),
             "traffic": traffic or _missing_record("traffic throughput not supplied"),
-            "grid_risk": grid or _missing_record("grid risk not supplied"),
+            "grid_risk": (
+                grid_audit
+                if grid
+                else _missing_record("grid risk not supplied")
+            ),
         }
         gai_inputs.append({
             "zone_id": code,
@@ -304,8 +332,8 @@ def run_analytics(
             "ev_count": ev_count,
             "charger_count": charger_count,
             "traffic_throughput": traffic_value,
-            "traffic_metric": traffic_metric if traffic_metric else "unavailable",
-            "traffic_source": traffic_source if traffic_source else "unavailable",
+            "traffic_metric": traffic_metric,
+            "traffic_source": traffic_source,
             "grid_risk": grid_value,
             "data_status": status,
         })
@@ -351,7 +379,7 @@ def run_analytics(
             "traffic_throughput": traffic.get("value"),
             "traffic_metric": traffic.get("metric"),
             "traffic_source": traffic.get("source_name") or traffic.get("source_id"),
-            "grid_risk": grid.get("value"),
+            "grid_risk": grid_value,
             "grid_risk_metric": grid.get("metric"),
             "grid_risk_source": grid.get("source_name") or grid.get("source_id"),
             "gai_components": {
@@ -418,7 +446,21 @@ def run_analytics(
         "demand": demand_provenance,
         "supply": supply_provenance,
         "traffic": traffic_data,
-        "grid_risk": grid_data,
+        "grid_risk": {
+            code: (
+                {
+                    **dict(grid_data.get(code, {})),
+                    **(
+                        {"validation": zone_audit[code]["grid_risk"]["validation"]}
+                        if "validation" in zone_audit[code]["grid_risk"]
+                        else {}
+                    ),
+                }
+                if code in grid_data
+                else _missing_record("grid risk not supplied")
+            )
+            for code in CANONICAL_ZONE_IDS
+        },
     }
     return AnalyticsEngineResult.build(
         response=response,
