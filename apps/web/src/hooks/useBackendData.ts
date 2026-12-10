@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  fetchAnalyticsRunResult,
   fetchHealth,
   fetchStationsResult,
+  fetchZoneMetricsResult,
   fetchZonesResult,
   runOptimisationResult,
 } from '../services/api';
@@ -12,6 +14,8 @@ import {
   MCLPResult,
   PuneOptimisationRequest,
   StationFeature,
+  StoredAnalyticsRunResponse,
+  ZoneAnalyticsMetrics,
   ZoneFeature,
 } from '../types/api';
 
@@ -82,6 +86,14 @@ export interface BackendDataState {
   isApiReachable: boolean;
   isDbConnected: boolean;
   stationSummary: StationSourceSummary;
+  /** Explicit persisted analytics run_id UUID; null until provided (never inferred) */
+  analyticsRunId: string | null;
+  setAnalyticsRunId: (runId: string | null) => void;
+  analyticsRun: StoredAnalyticsRunResponse | null;
+  /** Persisted zone analytics keyed strictly by canonical zone_code */
+  zoneMetricsByCode: Record<string, ZoneAnalyticsMetrics>;
+  analyticsLoading: boolean;
+  analyticsError: ApiErrorInfo | null;
   refresh: () => void;
 }
 
@@ -104,10 +116,27 @@ export function useBackendData(): BackendDataState {
   const [optimisationLoadingState, setOptimisationLoadingState] = useState<boolean>(true);
   const [optimisationError, setOptimisationError] = useState<ApiErrorInfo | null>(null);
 
+  const [analyticsRunId, setAnalyticsRunIdState] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const param = new URLSearchParams(window.location.search).get('run_id')?.trim();
+    return param ? param : null;
+  });
+  const [analyticsLoadedRunId, setAnalyticsLoadedRunId] = useState<string | null>(null);
+  const [analyticsRun, setAnalyticsRun] = useState<StoredAnalyticsRunResponse | null>(null);
+  const [zoneMetricsByCode, setZoneMetricsByCode] = useState<Record<string, ZoneAnalyticsMetrics>>({});
+  const [analyticsLoading, setAnalyticsLoading] = useState<boolean>(false);
+  const [analyticsError, setAnalyticsError] = useState<ApiErrorInfo | null>(null);
+
+  const setAnalyticsRunId = useCallback((runId: string | null) => {
+    const trimmed = runId?.trim() || null;
+    setAnalyticsRunIdState(trimmed);
+  }, []);
+
   const [reloadToken, setReloadToken] = useState<number>(0);
   const [optimisationReloadToken, setOptimisationReloadToken] = useState<number>(0);
   const hasRunInitialOptimisationRef = useRef<boolean>(false);
   const optimisationRequestSeqRef = useRef<number>(0);
+  const analyticsRequestSeqRef = useRef<number>(0);
 
   const scenarioRequest = useMemo<PuneOptimisationRequest>(
     () => toOptimisationRequest(scenario),
@@ -338,6 +367,90 @@ export function useBackendData(): BackendDataState {
     };
   }, [stations]);
 
+  useEffect(() => {
+    const requestSeq = ++analyticsRequestSeqRef.current;
+    const targetRunId = analyticsRunId;
+
+    if (!targetRunId) {
+      setAnalyticsLoadedRunId(null);
+      setAnalyticsRun(null);
+      setZoneMetricsByCode({});
+      setAnalyticsError(null);
+      setAnalyticsLoading(false);
+      return;
+    }
+
+    let active = true;
+    // Clear stale analytics immediately when run_id changes so old run metrics never flash
+    setAnalyticsLoadedRunId(null);
+    setAnalyticsRun(null);
+    setZoneMetricsByCode({});
+    setAnalyticsLoading(true);
+    setAnalyticsError(null);
+
+    Promise.all([
+      fetchAnalyticsRunResult(targetRunId),
+      fetchZoneMetricsResult({ runId: targetRunId, limit: 500 }),
+    ])
+      .then(([runRes, metricsRes]) => {
+        if (!active || requestSeq !== analyticsRequestSeqRef.current) return;
+
+        const runMatchesTarget =
+          runRes.ok && runRes.data.run_id.trim().toLowerCase() === targetRunId.toLowerCase();
+
+        if (runMatchesTarget) {
+          setAnalyticsRun(runRes.data);
+        } else {
+          setAnalyticsRun(null);
+          setAnalyticsError(
+            runRes.ok
+              ? {
+                  status: 500,
+                  kind: 'error',
+                  message: `Analytics run metadata mismatch (requested ${targetRunId}, received ${runRes.data.run_id}).`,
+                }
+              : runRes.error
+          );
+        }
+
+        if (metricsRes.ok) {
+          const map: Record<string, ZoneAnalyticsMetrics> = {};
+          for (const item of metricsRes.data.zones) {
+            map[item.zone_code] = item;
+          }
+          setZoneMetricsByCode(map);
+          setAnalyticsLoadedRunId(targetRunId);
+          if (runMatchesTarget) setAnalyticsError(null);
+        } else {
+          setZoneMetricsByCode({});
+          setAnalyticsLoadedRunId(null);
+          setAnalyticsError(metricsRes.error);
+        }
+      })
+      .finally(() => {
+        if (active && requestSeq === analyticsRequestSeqRef.current) {
+          setAnalyticsLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [analyticsRunId, reloadToken]);
+
+  // Render-time guard: never expose analytics metadata or metrics unless they belong to the active analyticsRunId
+  const isAnalyticsCurrentForRunId =
+    analyticsRunId !== null &&
+    analyticsLoadedRunId !== null &&
+    analyticsLoadedRunId.toLowerCase() === analyticsRunId.toLowerCase() &&
+    (analyticsRun === null || analyticsRun.run_id.trim().toLowerCase() === analyticsRunId.toLowerCase());
+
+  const currentAnalyticsRun = isAnalyticsCurrentForRunId ? analyticsRun : null;
+  const currentZoneMetricsByCode = useMemo(
+    () => (isAnalyticsCurrentForRunId ? zoneMetricsByCode : {}),
+    [isAnalyticsCurrentForRunId, zoneMetricsByCode]
+  );
+
   return {
     loading,
     lastSyncedAt,
@@ -361,6 +474,12 @@ export function useBackendData(): BackendDataState {
     isApiReachable,
     isDbConnected,
     stationSummary,
+    analyticsRunId,
+    setAnalyticsRunId,
+    analyticsRun: currentAnalyticsRun,
+    zoneMetricsByCode: currentZoneMetricsByCode,
+    analyticsLoading,
+    analyticsError,
     refresh,
   };
 }
