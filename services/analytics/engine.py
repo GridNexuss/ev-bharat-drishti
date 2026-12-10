@@ -99,6 +99,7 @@ def run_analytics(
 
     supply_by_zone: dict[str, float | None] = {code: None for code in CANONICAL_ZONE_IDS}
     excluded_stations: list[Mapping[str, Any]] = []
+    calculated_station_records: list[dict[str, Any]] = []
     supply_provenance: dict[str, Any]
     hours = scenario.get("operating_hours_per_day")
     utilisation = scenario.get("utilisation_factor")
@@ -129,6 +130,7 @@ def run_analytics(
             list(prepared["excluded_stations"])
             + list(supply_result["excluded_stations"])
         )
+        calculated_station_records = list(supply_result["calculated_stations"])
         totals: dict[str, float] = defaultdict(float)
         for station in supply_result["calculated_stations"]:
             code = station.get("zone_code") or station.get("zone_id")
@@ -219,7 +221,20 @@ def run_analytics(
                 "missing_reason": str(exc),
             })
             continue
+        effective_parameters = {
+            name: overrides[vehicle_type].get(
+                name, VEHICLE_PARAMETERS[vehicle_type].get(name)
+            )
+            for name in (
+                "vmt_km_day",
+                "energy_kwh_km",
+                "public_share",
+                "public_dependency_ratio",
+            )
+        }
         provenance = {
+            "input_record": dict(row),
+            "effective_parameters": effective_parameters,
             "factor_kind": factor_kind,
             "factor_value": factor_value,
             "factor_source_id": factor.get("source_id"),
@@ -341,6 +356,90 @@ def run_analytics(
     # GAI normalization is performed on the complete canonical geography.
     gai_results = calculate_gai(gai_inputs)
     gai_by_zone = {item["zone_id"]: item for item in gai_results}
+    demand_results_by_zone: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for item in demand_results:
+        demand_results_by_zone[item["zone_id"]].append(item)
+    supply_results_by_zone: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for item in calculated_station_records:
+        item_zone = item.get("zone_code") or item.get("zone_id")
+        if item_zone in CANONICAL_ZONE_IDS:
+            supply_results_by_zone[item_zone].append(item)
+
+    for code, gai_result in gai_by_zone.items():
+        raw = gai_result["raw_indicators"]
+        scores = gai_result["component_scores"]
+        weights = gai_result["component_weights"]
+        base = dict(zone_data.get(code, {}))
+        traffic = dict(traffic_data.get(code, {}))
+        grid = dict(grid_data.get(code, {}))
+        demand_audit = zone_audit[code]["demand"]
+        supply_audit = zone_audit[code]["supply"]
+        demand_audit["category_results"] = demand_results_by_zone.get(code, [])
+        supply_audit["station_results"] = supply_results_by_zone.get(code, [])
+        zone_audit[code]["ev_count"] = {
+            "value": base.get("ev_count"),
+            "source_id": base.get("ev_count_source_id", base.get("source_id")),
+            "source_name": base.get("ev_count_source_name", base.get("source_name")),
+            "source_url": base.get("ev_count_source_url", base.get("source_url")),
+            "metric": base.get("ev_count_metric", base.get("metric")),
+            "unit": base.get("ev_count_unit", base.get("unit")),
+            "data_status": base.get("ev_count_data_status", base.get("data_status", "missing")),
+            "input_record": base,
+            "missing_reason": None if base.get("ev_count") is not None else "EV count not supplied",
+        }
+        zone_audit[code]["charger_count"] = {
+            "value": base.get("charger_count"),
+            "source_id": base.get("charger_count_source_id", base.get("source_id")),
+            "source_name": base.get("charger_count_source_name", base.get("source_name")),
+            "source_url": base.get("charger_count_source_url", base.get("source_url")),
+            "metric": base.get("charger_count_metric", base.get("metric")),
+            "unit": base.get("charger_count_unit", base.get("unit")),
+            "data_status": base.get("charger_count_data_status", base.get("data_status", "missing")),
+            "input_record": base,
+            "missing_reason": None if base.get("charger_count") is not None else "charger count not supplied",
+        }
+        zone_audit[code]["traffic"]["input_record"] = traffic
+        if grid:
+            zone_audit[code]["grid_risk"]["input_record"] = grid
+        zone_audit[code]["gai_components"] = {
+            "energy_deficit": {
+                "raw_value": raw["deficit_kwh_day"],
+                "unit": "kWh/day",
+                "demand": demand_audit,
+                "supply": supply_audit,
+                "normalized_score": scores["deficit"],
+                "weight": weights["deficit"],
+                "missing_reason": "demand or supply unavailable" if scores["deficit"] is None else None,
+            },
+            "ev_to_charger_ratio": {
+                "raw_value": raw["ev_charger_ratio"],
+                "unit": "EVs per operational public charging point",
+                "ev_count": zone_audit[code]["ev_count"],
+                "charger_count": zone_audit[code]["charger_count"],
+                "normalized_score": scores["ev_charger_ratio"],
+                "weight": weights["ev_charger_ratio"],
+                "missing_reason": raw["ratio_status"] if scores["ev_charger_ratio"] is None else None,
+            },
+            "traffic_throughput": {
+                "raw_value": traffic.get("value"),
+                "metric": traffic.get("metric"),
+                "source": zone_audit[code]["traffic"],
+                "normalized_score": scores["traffic_throughput"],
+                "weight": weights["traffic_throughput"],
+                "missing_reason": "traffic throughput not supplied" if scores["traffic_throughput"] is None else None,
+            },
+            "grid_risk": {
+                "raw_value": gai_result["grid_risk"],
+                "metric": grid.get("metric"),
+                "source": zone_audit[code]["grid_risk"],
+                "normalized_score": scores["grid_risk"],
+                "weight": weights["grid_risk"],
+                "missing_reason": (
+                    zone_audit[code]["grid_risk"].get("validation", {}).get("reason")
+                    or "grid risk not supplied"
+                ) if scores["grid_risk"] is None else None,
+            },
+        }
     zones: list[dict[str, Any]] = []
     for code in requested:
         source = zone_data.get(code, {})
@@ -439,6 +538,9 @@ def run_analytics(
             "normalization_scope": list(CANONICAL_ZONE_IDS),
             "normalization_applied_before_zone_filter": True,
             "component_weights": dict(GAI_WEIGHTS),
+            "normalization_bounds": (
+                gai_results[0]["normalization_bounds"] if gai_results else {}
+            ),
         },
     }
     input_provenance = {
@@ -446,6 +548,10 @@ def run_analytics(
         "demand": demand_provenance,
         "supply": supply_provenance,
         "traffic": traffic_data,
+        "gai_components": {
+            code: zone_audit[code].get("gai_components", {})
+            for code in CANONICAL_ZONE_IDS
+        },
         "grid_risk": {
             code: (
                 {
