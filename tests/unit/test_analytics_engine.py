@@ -419,12 +419,27 @@ def test_engine_filters_synthetic_inputs_across_analytics_sources():
         zone_inputs={
             first: {"ev_count": 900, "data_status": "synthetic", "source_id": "synthetic-ev"}
         },
-        traffic_inputs={
-            first: {"value": 9000, "metric": "vehicles_per_day", "data_status": "synthetic"},
-            second: {"value": 50, "metric": "vehicles_per_day", "data_status": "provisional"},
+       traffic_inputs={
+             first: {
+                 "value": 9000,
+                 "metric": "vehicles_per_day",
+                "source_name": "synthetic-test-traffic",
+                "data_status": "synthetic",
+            },
+            second: {
+                "value": 50,
+                "metric": "vehicles_per_day",
+                "source_name": "provisional-test-traffic",
+                "data_status": "provisional",
+            },
         },
         grid_risk_inputs={
-            first: {"value": 0.9, "metric": "risk_index_0_1", "data_status": "synthetic"}
+             first: {
+                "value": 0.9,
+                "metric": "risk_index_0_1",
+                "data_status": "synthetic",
+                "source_name": "synthetic-test-grid",
+            }
         },
     )
 
@@ -450,9 +465,19 @@ def test_engine_filters_synthetic_inputs_across_analytics_sources():
         zone_inputs={
             first: {"ev_count": 900, "data_status": "synthetic", "source_id": "synthetic-ev"}
         },
-        traffic_inputs={
-            first: {"value": 9000, "metric": "vehicles_per_day", "data_status": "synthetic"},
-            second: {"value": 50, "metric": "vehicles_per_day", "data_status": "provisional"},
+       traffic_inputs={
+             first: {
+                 "value": 9000,
+                 "metric": "vehicles_per_day",
+                "source_name": "synthetic-test-traffic",
+                "data_status": "synthetic",
+            },
+            second: {
+                "value": 50,
+                "metric": "vehicles_per_day",
+                "source_name": "provisional-test-traffic",
+                "data_status": "provisional",
+            },
         },
         grid_risk_inputs={
             first: {"value": 0.9, "metric": "risk_index_0_1", "data_status": "synthetic"}
