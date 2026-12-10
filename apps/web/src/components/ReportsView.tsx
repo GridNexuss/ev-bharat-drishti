@@ -592,28 +592,28 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     ? String(CHARGING_STATIONS.length)
     : hasLiveStations
     ? String(totalLiveStations)
-    : 'Unavailable';
+    : 'N/A';
   const zoneCountDisplay = demoMode
     ? String(PUNE_ZONES.length)
     : hasLiveZones
     ? String(backendData.zones?.pagination?.total ?? backendData.zones?.features.length ?? 0)
     : hasAnalyticsRun
     ? String(analytics.zoneMetrics.length)
-    : 'Unavailable';
+    : 'N/A';
   const siteCountDisplay = demoMode
     ? String(SITE_RECOMMENDATIONS.length)
     : isOptUpdating
     ? 'Updating…'
     : hasLiveOpt && activeOpt
     ? String(activeOpt.selected_candidates.length)
-    : 'Unavailable';
+    : 'N/A';
   const highGapDisplay = demoMode
     ? String(demoAggregates.highGap)
     : isAnalyticsLoading
     ? 'Loading…'
     : hasAnalyticsRun && analytics.rankedCompleteZones.length > 0
     ? String(persistedHighGapCount)
-    : 'Unavailable';
+    : 'N/A';
 
   const exportCards = [
     {
@@ -1033,13 +1033,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   })} EVs · ${
                     persistedDemandSummary.sum !== null
                       ? `${(persistedDemandSummary.sum / 1000).toFixed(1)}k kWh/day`
-                      : 'Unavailable'
+                      : 'N/A'
                   }${
                     persistedEvSummary.isPartial || persistedDemandSummary.isPartial
                       ? ' (Partial)'
                       : ''
                   }`
-                : 'Unavailable'}
+                : 'N/A'}
             </div>
           </div>
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
@@ -1059,7 +1059,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       ? ` (${persistedChargerSummary.reportedCount}/${persistedChargerSummary.totalCount} zones)`
                       : ''
                   }`
-                : 'Unavailable'}
+                : 'N/A'}
             </div>
           </div>
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
@@ -1268,15 +1268,17 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       {r.evs !== null ? (
                         formatAnalyticsNumber(r.evs, { maximumFractionDigits: 0 })
                       ) : (
-                        <span className="font-sans italic text-slate-400">Unavailable</span>
+                        <span className="font-sans italic text-slate-400" title="Unavailable (null)">
+                          N/A
+                        </span>
                       )}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono font-semibold text-[#0f2d63]">
                       {r.demand !== null ? (
                         formatAnalyticsNumber(r.demand, { maximumFractionDigits: 0 })
                       ) : (
-                        <span className="font-sans font-normal italic text-slate-400">
-                          Unavailable
+                        <span className="font-sans font-normal italic text-slate-400" title="Unavailable (null)">
+                          N/A
                         </span>
                       )}
                     </td>
@@ -1286,7 +1288,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                           maximumFractionDigits: 0,
                         })
                       ) : (
-                        <span className="font-sans italic text-slate-400">Unavailable</span>
+                        <span className="font-sans italic text-slate-400" title="Unavailable (null)">
+                          N/A
+                        </span>
                       )}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono font-bold text-[#0b1f44]">
@@ -1300,8 +1304,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                           )
                         )
                       ) : (
-                        <span className="font-sans font-normal italic text-slate-400">
-                          Unavailable
+                        <span className="font-sans font-normal italic text-slate-400" title="Unavailable (null)">
+                          N/A
                         </span>
                       )}
                     </td>
@@ -1315,7 +1319,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                         </span>
                       ) : (
                         <span className="text-slate-400 italic">
-                          {r.calculationStatus ? 'Unranked' : 'Unavailable'}
+                          {r.calculationStatus ? 'Unranked' : 'N/A'}
                         </span>
                       )}
                     </td>

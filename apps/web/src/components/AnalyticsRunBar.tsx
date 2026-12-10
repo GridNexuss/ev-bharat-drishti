@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   CheckCircle2,
   Database,
   FlaskConical,
@@ -35,6 +36,7 @@ export const AnalyticsRunBar: React.FC<AnalyticsRunBarProps> = ({ analytics }) =
   };
 
   const isMock = analytics.sourceMode === 'mock';
+  const isSyntheticOptIn = analytics.includeSynthetic === true;
   const calcBadge = analytics.calculationStatus
     ? getCalculationStatusMeta(analytics.calculationStatus)
     : null;
@@ -96,9 +98,15 @@ export const AnalyticsRunBar: React.FC<AnalyticsRunBarProps> = ({ analytics }) =
           )}
 
           {analytics.loading && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 border border-sky-200 px-2 py-0.5 text-[10px] font-semibold text-sky-800">
+            <span
+              role="status"
+              aria-live="polite"
+              className="inline-flex items-center gap-1 rounded-full bg-sky-50 border border-sky-200 px-2 py-0.5 text-[10px] font-semibold text-sky-800"
+            >
               <Loader2 className="h-3 w-3 animate-spin" />
-              {analytics.creatingRun ? 'Creating analytics run…' : 'Loading persisted run…'}
+              {analytics.creatingRun
+                ? 'Running analytics (POST /api/v1/analytics/runs)…'
+                : 'Loading persisted analytics run…'}
             </span>
           )}
 
@@ -129,13 +137,13 @@ export const AnalyticsRunBar: React.FC<AnalyticsRunBarProps> = ({ analytics }) =
 
           {!analytics.loading && !analytics.activeRun && !analytics.error && !isMock && (
             <span className="text-[11px] text-slate-500">
-              No active <code>run_id</code> loaded — metrics remain <b>Unavailable</b> until a
-              persisted run is loaded.
+              No active <code>run_id</code> loaded — metrics display as <b>N/A</b> until Run
+              Analytics completes or a persisted run is loaded.
             </span>
           )}
         </div>
 
-        {/* Right: Controls (Load by run_id, Mock Preset, Trigger POST Run, Synthetic Opt-in) */}
+        {/* Right: Controls (Load by run_id, Mock Preset, Explicit Synthetic Opt-In, Run Analytics) */}
         <div className="flex flex-wrap items-center gap-2">
           {isMock ? (
             <select
@@ -173,31 +181,54 @@ export const AnalyticsRunBar: React.FC<AnalyticsRunBarProps> = ({ analytics }) =
             </form>
           )}
 
+          {/* Explicit Synthetic-Data Opt-In Control (default false) */}
           <label
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 cursor-pointer select-none"
-            title="Explicit synthetic-data inclusion toggle sent on POST /api/v1/analytics/runs"
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold cursor-pointer select-none transition ${
+              isSyntheticOptIn
+                ? 'border-purple-400 bg-purple-100 text-purple-950'
+                : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300'
+            }`}
+            title="Synthetic inputs are excluded by default (include_synthetic=false). Check to explicitly opt in to synthetic analytical inputs."
           >
             <input
               type="checkbox"
-              checked={analytics.includeSynthetic === true}
+              aria-label="Include synthetic data opt-in"
+              checked={isSyntheticOptIn}
               onChange={(e) => analytics.setIncludeSynthetic(e.target.checked)}
               className="accent-purple-700"
             />
-            <span>Include synthetic</span>
+            <span>Include synthetic data (opt-in)</span>
+            <span
+              className={`rounded px-1 py-0.2 font-mono text-[9px] font-bold ${
+                isSyntheticOptIn
+                  ? 'bg-purple-700 text-white'
+                  : 'bg-slate-200 text-slate-700'
+              }`}
+            >
+              {isSyntheticOptIn ? 'true' : 'false'}
+            </span>
           </label>
 
           <button
             type="button"
             onClick={() => void analytics.createAndLoadRun()}
             disabled={analytics.loading}
-            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold text-white disabled:opacity-50 transition ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-[11px] font-bold text-white disabled:opacity-50 transition ${
               isMock
                 ? 'bg-purple-700 hover:bg-purple-800'
-                : 'bg-[#0a1d42] hover:bg-[#102c5e]'
+                : 'bg-emerald-600 hover:bg-emerald-700'
             }`}
           >
-            <Play className="h-3 w-3" />
-            {isMock ? 'POST Mock Run' : 'POST Run'}
+            {analytics.creatingRun ? (
+              <Loader2 className="h-3 w-3 animate-spin" />
+            ) : (
+              <Play className="h-3 w-3" />
+            )}
+            {analytics.creatingRun
+              ? 'Running…'
+              : isMock
+              ? 'Run Analytics (Mock)'
+              : 'Run Analytics'}
           </button>
 
           {analytics.activeRunId && (
@@ -227,6 +258,55 @@ export const AnalyticsRunBar: React.FC<AnalyticsRunBarProps> = ({ analytics }) =
         </div>
       </div>
 
+      {/* Explicit Synthetic-Data Opt-In Warning Banner */}
+      {isSyntheticOptIn && (
+        <div
+          role="note"
+          className="rounded-lg border border-purple-300 bg-purple-50 px-3 py-1.5 flex items-center gap-2 text-[11px] text-purple-950"
+        >
+          <AlertTriangle className="h-3.5 w-3.5 text-purple-700 shrink-0" />
+          <span>
+            <b>Synthetic Data Opt-In Enabled</b> (<code>include_synthetic=true</code>): Running
+            analytics will include synthetic inputs where configured and label resulting records
+            with <code>data_status=&quot;synthetic&quot;</code> and <code>is_synthetic=true</code>.
+          </span>
+        </div>
+      )}
+
+      {/* Explicit Success State Banner */}
+      {!analytics.loading && !analytics.error && analytics.successNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-emerald-950"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700 shrink-0" />
+            <span>
+              <b>
+                {analytics.successNotice.action === 'created'
+                  ? 'Run Analytics succeeded'
+                  : 'Persisted analytics run loaded'}
+              </b>{' '}
+              ({analytics.successNotice.sourceMode === 'mock' ? 'Isolated Contract Mock' : 'Live API'}
+              ) — <code className="font-mono">{analytics.successNotice.runId}</code> · status:{' '}
+              <b>{analytics.successNotice.calculationStatus}</b> ·{' '}
+              {analytics.successNotice.zoneCount} zone(s) ·{' '}
+              <code className="font-mono">{analytics.successNotice.modelVersion}</code>
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={analytics.dismissSuccessNotice}
+            aria-label="Dismiss analytics success notice"
+            className="rounded p-0.5 text-emerald-700 hover:bg-emerald-100 transition"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Explicit Error State Banner */}
       {analytics.error && (
         <div
           role="alert"
@@ -235,20 +315,33 @@ export const AnalyticsRunBar: React.FC<AnalyticsRunBarProps> = ({ analytics }) =
           <div className="flex items-center gap-2 min-w-0">
             <AlertCircle className="h-3.5 w-3.5 text-amber-700 shrink-0" />
             <span>
-              <b>Analytics API ({analytics.error.status ?? analytics.error.kind}):</b>{' '}
+              <b>Analytics API Error ({analytics.error.status ?? analytics.error.kind}):</b>{' '}
               {analytics.error.message}
             </span>
           </div>
-          {!isMock && (
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() => analytics.setSourceMode('mock')}
-              className="inline-flex items-center gap-1 rounded-md border border-purple-300 bg-purple-50 hover:bg-purple-100 px-2.5 py-1 text-[11px] font-bold text-purple-900 shrink-0 transition"
+              onClick={() =>
+                analytics.activeRunId
+                  ? void analytics.loadRun(analytics.activeRunId)
+                  : void analytics.createAndLoadRun()
+              }
+              className="rounded-md border border-amber-400 bg-white hover:bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-950 transition"
             >
-              <FlaskConical className="h-3 w-3" />
-              Use Isolated Contract Mock
+              Retry
             </button>
-          )}
+            {!isMock && (
+              <button
+                type="button"
+                onClick={() => analytics.setSourceMode('mock')}
+                className="inline-flex items-center gap-1 rounded-md border border-purple-300 bg-purple-50 hover:bg-purple-100 px-2.5 py-1 text-[11px] font-bold text-purple-900 transition"
+              >
+                <FlaskConical className="h-3 w-3" />
+                Use Isolated Contract Mock
+              </button>
+            )}
+          </div>
         </div>
       )}
     </section>

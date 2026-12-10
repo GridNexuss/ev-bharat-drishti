@@ -111,7 +111,7 @@ export const DataInfoTooltip: React.FC<DataInfoTooltipProps> = ({
                 total
               </div>
               <div>
-                Canonical Zones: <b>{liveZoneCount !== null ? liveZoneCount : 'Unavailable'}</b>
+                Canonical Zones: <b>{liveZoneCount !== null ? liveZoneCount : 'N/A'}</b>
               </div>
             </div>
           )}
@@ -145,6 +145,9 @@ export const DataInfoTooltip: React.FC<DataInfoTooltipProps> = ({
           )}
 
           <div className="space-y-1.5">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              Reference / Roadmap Pipeline Sources (Not All Live)
+            </div>
             {DATASET_METADATA.sources.map((src) => (
               <div
                 key={src.name}
@@ -165,8 +168,8 @@ export const DataInfoTooltip: React.FC<DataInfoTooltipProps> = ({
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0 mt-0.5" />
             <span>
               <b>Policy:</b> In Real-Data Mode, unavailable demand, EV counts, connector counts, and
-              Weighted GAI metrics display as <b>Unavailable</b>. Illustrative pilot analytics are
-              strictly isolated in Demo Mode.
+              Weighted GAI metrics display as <b>N/A</b> (never zero). Illustrative pilot analytics
+              are strictly isolated in Demo Mode.
             </span>
           </div>
         </div>

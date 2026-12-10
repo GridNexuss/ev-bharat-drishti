@@ -562,6 +562,9 @@ function buildPresetStoredRun(preset: AnalyticsMockPresetId): StoredAnalyticsRun
     provenance_snapshot: {
       is_mock_fixture: true,
       contract_mock_preset: preset,
+      orchestration: {
+        effective_include_synthetic_inputs: includeSynthetic,
+      },
       synthetic_policy: includeSynthetic
         ? 'synthetic_inputs_explicitly_labeled'
         : 'synthetic_inputs_excluded',
@@ -657,6 +660,7 @@ export async function mockCreateAnalyticsRun(
       : cloneValue(MIXED_PUNE_ZONES);
 
   const includeSynthetic = payload.include_synthetic ?? null;
+  const effectiveIncludeSynthetic = includeSynthetic === true;
   const filteredZones = (
     requestedZoneCodes
       ? baseZones.filter((z) => requestedZoneCodes?.includes(z.zone_code))
@@ -664,7 +668,7 @@ export async function mockCreateAnalyticsRun(
   )
     .map((zone) => {
       // Never silently drop a zone when synthetic inputs are excluded; represent it as unavailable.
-      if (includeSynthetic === false && (zone.is_synthetic === true || zone.data_status === 'synthetic')) {
+      if (!effectiveIncludeSynthetic && (zone.is_synthetic === true || zone.data_status === 'synthetic')) {
         return makeUnavailableZone(zone.zone_code, {
           dataStatus: 'unknown',
           isSynthetic: false,
@@ -697,6 +701,9 @@ export async function mockCreateAnalyticsRun(
       is_mock_fixture: true,
       contract_mock_preset: preset,
       include_synthetic: includeSynthetic,
+      orchestration: {
+        effective_include_synthetic_inputs: effectiveIncludeSynthetic,
+      },
       warning: 'Isolated frontend contract mock — not live backend analytics.',
     },
     created_at: nowIso,

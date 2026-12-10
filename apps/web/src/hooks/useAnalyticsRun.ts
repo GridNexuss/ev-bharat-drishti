@@ -17,6 +17,16 @@ import { ApiErrorInfo, PaginationMeta } from '../types/api';
 
 export type AnalyticsLifecycleStatus = 'idle' | 'loading' | 'ready' | 'error';
 
+export interface AnalyticsSuccessNotice {
+  action: 'created' | 'loaded';
+  runId: string;
+  calculationStatus: AnalyticsCalculationStatus;
+  modelVersion: string;
+  zoneCount: number;
+  sourceMode: AnalyticsSourceMode;
+  includeSyntheticRequested: boolean | null;
+}
+
 export interface AnalyticsStatusCounts {
   total: number;
   complete: number;
@@ -44,6 +54,9 @@ export interface AnalyticsRunState {
   loading: boolean;
   creatingRun: boolean;
   error: ApiErrorInfo | null;
+  /** Explicit success notification after a Run Analytics POST or persisted GET succeeds */
+  successNotice: AnalyticsSuccessNotice | null;
+  dismissSuccessNotice: () => void;
   /** Explicit synthetic inclusion preference for POST /api/v1/analytics/runs (defaults to false) */
   includeSynthetic: boolean | null;
   loadRun: (runId: string, overrideSourceMode?: AnalyticsSourceMode) => Promise<boolean>;
@@ -98,6 +111,7 @@ export function useAnalyticsRun(options?: UseAnalyticsRunOptions): AnalyticsRunS
   const [status, setStatus] = useState<AnalyticsLifecycleStatus>('idle');
   const [creatingRun, setCreatingRun] = useState<boolean>(false);
   const [error, setError] = useState<ApiErrorInfo | null>(null);
+  const [successNotice, setSuccessNotice] = useState<AnalyticsSuccessNotice | null>(null);
   const [includeSynthetic, setIncludeSynthetic] = useState<boolean | null>(false);
 
   const requestSeqRef = useRef<number>(0);
@@ -109,8 +123,16 @@ export function useAnalyticsRun(options?: UseAnalyticsRunOptions): AnalyticsRunS
   mockPresetRef.current = mockPreset;
   activeRunIdRef.current = activeRunId;
 
+  const dismissSuccessNotice = useCallback(() => {
+    setSuccessNotice(null);
+  }, []);
+
   const loadRun = useCallback(
-    async (runId: string, overrideSourceMode?: AnalyticsSourceMode): Promise<boolean> => {
+    async (
+      runId: string,
+      overrideSourceMode?: AnalyticsSourceMode,
+      actionType: 'loaded' | 'created' = 'loaded'
+    ): Promise<boolean> => {
       const trimmed = runId.trim();
       const targetMode = overrideSourceMode ?? sourceModeRef.current;
       const reqSeq = ++requestSeqRef.current;
@@ -121,6 +143,7 @@ export function useAnalyticsRun(options?: UseAnalyticsRunOptions): AnalyticsRunS
       setZoneMetrics([]);
       setZoneMetricsPagination(null);
       setError(null);
+      setSuccessNotice(null);
       setStatus('loading');
 
       const [runRes, metricsRes] = await Promise.all([
@@ -141,6 +164,20 @@ export function useAnalyticsRun(options?: UseAnalyticsRunOptions): AnalyticsRunS
         return false;
       }
 
+      // Render-time run_id coupling guard (matches MapsView fail-closed verification)
+      if (runRes.data.run_id.trim().toLowerCase() !== trimmed.toLowerCase()) {
+        setActiveRun(null);
+        setZoneMetrics([]);
+        setZoneMetricsPagination(null);
+        setError({
+          status: 500,
+          kind: 'error',
+          message: `Analytics run metadata mismatch (requested ${trimmed}, received ${runRes.data.run_id}).`,
+        });
+        setStatus('error');
+        return false;
+      }
+
       if (!metricsRes.ok) {
         setActiveRun(null);
         setZoneMetrics([]);
@@ -156,6 +193,15 @@ export function useAnalyticsRun(options?: UseAnalyticsRunOptions): AnalyticsRunS
       setZoneMetricsPagination(metricsRes.data.pagination);
       setError(null);
       setStatus('ready');
+      setSuccessNotice({
+        action: actionType,
+        runId: runRes.data.run_id,
+        calculationStatus: runRes.data.calculation_status,
+        modelVersion: runRes.data.model_version,
+        zoneCount: metricsRes.data.zones.length,
+        sourceMode: targetMode,
+        includeSyntheticRequested: runRes.data.request_snapshot?.include_synthetic ?? null,
+      });
       return true;
     },
     []
@@ -169,14 +215,20 @@ export function useAnalyticsRun(options?: UseAnalyticsRunOptions): AnalyticsRunS
 
       setCreatingRun(true);
       setError(null);
+      setSuccessNotice(null);
       setStatus('loading');
       setActiveRun(null);
       setZoneMetrics([]);
       setZoneMetricsPagination(null);
 
+      // Strict boolean (defaults to false at API boundary; explicit opt-in required for true)
+      const effectiveRequestedSynthetic =
+        request?.include_synthetic !== undefined
+          ? request.include_synthetic
+          : includeSynthetic === true;
+
       const payload: AnalyticsRunRequest = {
-        include_synthetic:
-          request?.include_synthetic !== undefined ? request.include_synthetic : includeSynthetic,
+        include_synthetic: effectiveRequestedSynthetic,
         ...(request?.zone_codes !== undefined ? { zone_codes: request.zone_codes } : {}),
       };
 
@@ -197,7 +249,7 @@ export function useAnalyticsRun(options?: UseAnalyticsRunOptions): AnalyticsRunS
       }
 
       const createdRunId = createRes.data.run_id;
-      const loaded = await loadRun(createdRunId, targetMode);
+      const loaded = await loadRun(createdRunId, targetMode, 'created');
       setCreatingRun(false);
       return loaded ? createdRunId : null;
     },
@@ -211,6 +263,7 @@ export function useAnalyticsRun(options?: UseAnalyticsRunOptions): AnalyticsRunS
     setZoneMetrics([]);
     setZoneMetricsPagination(null);
     setError(null);
+    setSuccessNotice(null);
     setCreatingRun(false);
     setStatus('idle');
   }, []);
@@ -339,6 +392,8 @@ export function useAnalyticsRun(options?: UseAnalyticsRunOptions): AnalyticsRunS
     loading,
     creatingRun,
     error,
+    successNotice,
+    dismissSuccessNotice,
     includeSynthetic,
     loadRun,
     createAndLoadRun,

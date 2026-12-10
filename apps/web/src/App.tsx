@@ -397,7 +397,13 @@ export function App() {
                   className="relative rounded-xl border border-slate-200 bg-white p-1.5 text-[#0b1f44] hover:bg-slate-50 transition"
                 >
                   <Bell className="h-4 w-4" />
-                  <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-500" />
+                  {(!backendData.isDbConnected ||
+                    backendData.zonesError ||
+                    backendData.stationsError ||
+                    backendData.optimisationError ||
+                    backendData.analytics.error) && (
+                    <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-500" />
+                  )}
                 </button>
 
                 {notifOpen && (
@@ -410,10 +416,10 @@ export function App() {
                       {backendData.isDbConnected &&
                       backendData.zones !== null &&
                       backendData.stations !== null
-                        ? `Connected (${nonSyntheticCount} non-synthetic + ${syntheticCount} synthetic = ${totalStations} total stations, ${liveZoneCount ?? 0} canonical zones).`
+                        ? `Connected (${nonSyntheticCount} non-synthetic + ${syntheticCount} synthetic = ${totalStations} total stations, ${liveZoneCount ?? 'N/A'} canonical zones).`
                         : backendData.isApiReachable
-                        ? 'FastAPI reachable with partial endpoint availability; failed endpoints are shown as Unavailable.'
-                        : `Offline at ${API_BASE_URL}; unavailable datasets remain labelled Unavailable in Real-Data Mode.`}
+                        ? 'FastAPI reachable with partial endpoint availability; failed endpoints display N/A.'
+                        : `Offline at ${API_BASE_URL}; unavailable datasets display as N/A in Real-Data Mode.`}
                     </div>
                     <div className="rounded-lg bg-purple-50 border border-purple-200 p-2 text-purple-900">
                       <b>Analytical Provenance Policy:</b> In Real-Data Mode, unavailable demand, EV counts, connector counts, and Weighted GAI display as <b>Unavailable</b>. Illustrative pilot analytics are isolated in Demo Mode.
@@ -472,7 +478,7 @@ export function App() {
                     <>
                       <b>Real-Data Mode · FastAPI + PostGIS connected</b> ({nonSyntheticCount}{' '}
                       non-synthetic + {syntheticCount} synthetic = {totalStations} total stations,{' '}
-                      {liveZoneCount ?? 0} canonical planning zones · Active scenario: ₹
+                      {liveZoneCount ?? 'N/A'} canonical planning zones · Active scenario: ₹
                       {backendData.scenario.budgetLakh} L / {backendData.scenario.maxTravelMinutes}m
                       / {backendData.scenario.avgSpeedKmph} km/h
                       {backendData.optimisationLoading ? ' · Recalculating…' : ''}).{' '}
@@ -486,12 +492,12 @@ export function App() {
                           {backendData.analytics.sourceMode === 'mock'
                             ? ' · Isolated Contract Mock'
                             : ''}
-                          ) active; null metrics stay <b>Unavailable</b>.
+                          ) active; null metrics stay <b>N/A</b>.
                         </>
                       ) : (
                         <>
-                          Load a persisted analytics <code>run_id</code> below or keep unintegrated
-                          metrics as <b>Unavailable</b>.
+                          Run Analytics or load a persisted <code>run_id</code> below; unavailable
+                          metrics display as <b>N/A</b>.
                         </>
                       )}
                     </>

@@ -144,7 +144,8 @@ function normalizeFallbackStations(): NormalizedStationRow[] {
     provenanceLabel: 'Offline Pilot Fixture (Synthetic)',
     provenanceShortLabel: 'Pilot Fixture',
     provenanceBadgeClass: 'bg-purple-50 text-purple-800 border border-purple-200',
-    provenanceDescription: 'Static local fixture displayed only when the backend API is unavailable.',
+    provenanceDescription:
+      'Static local fixture displayed only in explicit Illustrative Demo Mode.',
     lat: s.lat,
     lng: s.lng,
     isFromBackend: false,
@@ -382,7 +383,9 @@ export const DataView: React.FC<DataViewProps> = ({
             <h3 className="text-base font-bold text-[#0b1f44]">
               Main Data Sources &amp; Access Status (EV-Bharat Pipeline)
             </h3>
-            <span className="text-xs text-slate-500">7 Primary Feeds</span>
+            <span className="text-xs text-slate-500">
+              {DATA_SOURCES_PIPELINE.length} Reference Feeds
+            </span>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -633,13 +636,19 @@ export const DataView: React.FC<DataViewProps> = ({
                           </span>
                         </td>
                         <td className="py-3 px-2.5 text-slate-600">
-                          {stn.operator ?? <span className="italic text-slate-400">Unavailable</span>}
+                          {stn.operator ?? (
+                            <span className="italic text-slate-400" title="Unavailable (null)">
+                              N/A
+                            </span>
+                          )}
                         </td>
                         <td className="py-3 px-2.5 font-mono text-slate-700 whitespace-nowrap">
                           {stn.powerKw !== null ? (
                             `${stn.powerKw} kW`
                           ) : (
-                            <span className="italic text-slate-400 font-sans">Unavailable</span>
+                            <span className="italic text-slate-400 font-sans" title="Unavailable (null)">
+                              N/A
+                            </span>
                           )}
                         </td>
                         <td className="py-3 px-2.5 whitespace-nowrap">

@@ -78,6 +78,8 @@ function makeBackendDataStub(analyticsOverrides: Partial<AnalyticsRunState>): Ba
     loading: false,
     creatingRun: false,
     error: null,
+    successNotice: null,
+    dismissSuccessNotice: vi.fn(),
     includeSynthetic: false,
     loadRun: vi.fn().mockResolvedValue(true),
     createAndLoadRun: vi.fn().mockResolvedValue(null),
@@ -128,6 +130,12 @@ function makeBackendDataStub(analyticsOverrides: Partial<AnalyticsRunState>): Ba
       publicAccessCount: 16,
     },
     analytics: baseAnalytics,
+    analyticsRunId: baseAnalytics.activeRunId,
+    setAnalyticsRunId: vi.fn(),
+    analyticsRun: baseAnalytics.activeRun,
+    zoneMetricsByCode: baseAnalytics.zoneMetricsByCode,
+    analyticsLoading: baseAnalytics.loading,
+    analyticsError: baseAnalytics.error,
     refresh: vi.fn(),
   };
 }
@@ -349,8 +357,8 @@ describe('Frontend Views — Persisted Analytics Integration', () => {
 
     // Partial / Incomplete run banner visible
     expect(screen.getByText(/Partial \/ Incomplete Run:/i)).toBeInTheDocument();
-    // Zero-charger edge case (PNQ-PAZ-08): 0 chargers preserved, ratio explicitly Unavailable (0 chg)
-    expect(screen.getByText(/Unavailable \(0 chg\)/i)).toBeInTheDocument();
+    // Zero-charger edge case (PNQ-PAZ-08): 0 chargers preserved, ratio explicitly N/A (0 chg)
+    expect(screen.getByText(/N\/A \(0 chg\)/i)).toBeInTheDocument();
     // Source provenance and QA flags visible
     expect(screen.getAllByText(/OpenStreetMap Pune Charging Snapshot/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/zero_chargers_ratio_null/i)).toBeInTheDocument();
@@ -402,11 +410,11 @@ describe('Frontend Views — Persisted Analytics Integration', () => {
       />
     );
     expect(screen.getByText(/Unranked \(null\)/i)).toBeInTheDocument();
-    expect(screen.getByText(/Unavailable \(Missing\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/N\/A \(Missing\)/i)).toBeInTheDocument();
     expect(screen.getByText(/avg_daily_pcu_corridor/i)).toBeInTheDocument();
   });
 
-  it('ReportsView reflects persisted run metadata, provenance disclosure, and exports CSV preserving nulls and run_id', async () => {
+  it('ReportsView reflects persisted run metadata, provenance disclosure, and exports CSV preserving nulls as N/A and run_id', async () => {
     const mixedAnalytics = await buildLoadedAnalyticsState('mixed_pune_run', 'mock');
 
     let capturedCsv = '';
@@ -441,7 +449,7 @@ describe('Frontend Views — Persisted Analytics Integration', () => {
         screen.getByText(/Isolated Contract Mock analytics fixtures \(NOT live backend analytics\)/i)
       ).toBeInTheDocument();
 
-      // Export Zones CSV button produces contract-compliant CSV with nulls preserved as Unavailable
+      // Export Zones CSV button produces contract-compliant CSV with nulls preserved as N/A
       fireEvent.click(screen.getByRole('button', { name: /Export Zones CSV/i }));
 
       await waitFor(() => {
@@ -450,11 +458,11 @@ describe('Frontend Views — Persisted Analytics Integration', () => {
 
       expect(capturedCsv).toContain(ISOLATED_MOCK_RUN_IDS.mixed_pune_run);
       expect(capturedCsv).toContain('isolated_contract_mock');
-      // Incomplete zone PNQ-PAZ-05 is Unranked with Unavailable GAI score
+      // Incomplete zone PNQ-PAZ-05 is Unranked with N/A GAI score
       expect(capturedCsv).toContain('PNQ-PAZ-05');
       expect(capturedCsv).toContain('Unranked');
-      expect(capturedCsv).toContain('Unavailable');
-      // Zero-charger zone PNQ-PAZ-08 preserves 0 chargers and Unavailable ratio
+      expect(capturedCsv).toContain('N/A');
+      // Zero-charger zone PNQ-PAZ-08 preserves 0 chargers and N/A ratio
       expect(capturedCsv).toContain('zero_chargers_ratio_null');
     } finally {
       anchorClickSpy.mockRestore();
@@ -463,21 +471,28 @@ describe('Frontend Views — Persisted Analytics Integration', () => {
     }
   });
 
-  it('AnalyticsRunBar coordinates run_id loading, POST run creation, and explicit Contract Mock toggle', async () => {
+  it('AnalyticsRunBar coordinates Run Analytics, explicit synthetic opt-in, loading, success, and error states', async () => {
     const loadRun = vi.fn().mockResolvedValue(true);
     const createAndLoadRun = vi.fn().mockResolvedValue(ISOLATED_MOCK_RUN_IDS.mixed_pune_run);
     const setSourceMode = vi.fn();
     const setIncludeSynthetic = vi.fn();
+    const dismissSuccessNotice = vi.fn();
 
-    const stub = makeBackendDataStub({
-      sourceMode: 'live',
-      loadRun,
-      createAndLoadRun,
-      setSourceMode,
-      setIncludeSynthetic,
-    }).analytics;
-
-    render(<AnalyticsRunBar analytics={stub} />);
+    const { rerender } = render(
+      <AnalyticsRunBar
+        analytics={
+          makeBackendDataStub({
+            sourceMode: 'live',
+            includeSynthetic: false,
+            loadRun,
+            createAndLoadRun,
+            setSourceMode,
+            setIncludeSynthetic,
+            dismissSuccessNotice,
+          }).analytics
+        }
+      />
+    );
 
     // Enter a persisted run_id and click Load Run
     const input = screen.getByLabelText(/Persisted analytics run ID/i);
@@ -485,16 +500,62 @@ describe('Frontend Views — Persisted Analytics Integration', () => {
     fireEvent.click(screen.getByRole('button', { name: /Load Run/i }));
     expect(loadRun).toHaveBeenCalledWith(ISOLATED_MOCK_RUN_IDS.complete_pune_run);
 
-    // Toggle include synthetic checkbox explicitly
-    fireEvent.click(screen.getByRole('checkbox'));
+    // Toggle explicit synthetic-data opt-in checkbox
+    fireEvent.click(screen.getByLabelText(/Include synthetic data opt-in/i));
     expect(setIncludeSynthetic).toHaveBeenCalledWith(true);
 
-    // Trigger POST Run
-    fireEvent.click(screen.getByRole('button', { name: /POST Run/i }));
+    // Trigger Run Analytics
+    fireEvent.click(screen.getByRole('button', { name: /Run Analytics/i }));
     expect(createAndLoadRun).toHaveBeenCalledTimes(1);
 
     // Switch explicitly to Contract Mock
     fireEvent.click(screen.getByRole('button', { name: /Contract Mock/i }));
     expect(setSourceMode).toHaveBeenCalledWith('mock');
+
+    // Synthetic opt-in active warning + explicit Success banner rendered
+    rerender(
+      <AnalyticsRunBar
+        analytics={
+          makeBackendDataStub({
+            sourceMode: 'live',
+            includeSynthetic: true,
+            status: 'ready',
+            successNotice: {
+              action: 'created',
+              runId: ISOLATED_MOCK_RUN_IDS.complete_pune_run,
+              calculationStatus: 'complete',
+              modelVersion: 'engine-v1.0.0',
+              zoneCount: 10,
+              sourceMode: 'live',
+              includeSyntheticRequested: true,
+            },
+            dismissSuccessNotice,
+          }).analytics
+        }
+      />
+    );
+    expect(screen.getByText(/Synthetic Data Opt-In Enabled/i)).toBeInTheDocument();
+    expect(screen.getByText(/Run Analytics succeeded/i)).toBeInTheDocument();
+
+    // Error state banner with Retry button
+    rerender(
+      <AnalyticsRunBar
+        analytics={
+          makeBackendDataStub({
+            sourceMode: 'live',
+            status: 'error',
+            error: {
+              status: 503,
+              kind: 'unavailable',
+              message: 'Analytics engine or required configuration is unavailable.',
+            },
+            createAndLoadRun,
+          }).analytics
+        }
+      />
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(/Analytics API Error \(503\)/i);
+    fireEvent.click(screen.getByRole('button', { name: /Retry/i }));
+    expect(createAndLoadRun).toHaveBeenCalledTimes(2);
   });
 });

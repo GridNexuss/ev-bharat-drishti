@@ -263,7 +263,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 ) : hasAnalyticsRun && persistedEvSummary.sum !== null ? (
                   formatAnalyticsNumber(persistedEvSummary.sum, { maximumFractionDigits: 0 })
                 ) : (
-                  'Unavailable'
+                  <span title="Unavailable (null)">N/A</span>
                 )}
               </div>
               <div className="text-[11px] font-semibold text-emerald-300 mt-0.5">
@@ -309,7 +309,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     <span className="text-sm font-bold text-slate-200">kWh</span>
                   </>
                 ) : (
-                  'Unavailable'
+                  <span title="Unavailable (null)">N/A</span>
                 )}
               </div>
               <div className="text-[11px] font-semibold text-slate-200 mt-0.5">
@@ -349,7 +349,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     </span>
                   </>
                 ) : (
-                  'Unavailable'
+                  <span title="Unavailable (null)">N/A</span>
                 )}
               </div>
               <div className="text-[11px] font-semibold text-rose-200 mt-0.5">
@@ -388,7 +388,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 ) : hasLiveOpt ? (
                   `${liveOptCandidates.length} hubs`
                 ) : (
-                  'Unavailable'
+                  <span title="Unavailable">N/A</span>
                 )}
               </div>
               <div className="text-[11px] font-semibold text-slate-200 mt-0.5">
@@ -443,12 +443,18 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   <Expand className="h-3.5 w-3.5" />
                 </span>
                 <div className="absolute bottom-2.5 left-3 right-3">
-                  <div className="text-xs font-semibold text-emerald-300">{img.segment}</div>
+                  <div className="text-xs font-semibold text-emerald-300">
+                    {demoMode ? img.segment : 'Illustrative field typology'}
+                  </div>
                   <div className="text-sm font-bold text-white leading-snug">{img.title}</div>
                 </div>
               </div>
               <div className="p-3.5 flex-1 flex flex-col justify-between gap-2">
-                <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">{img.caption}</p>
+                <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
+                  {demoMode
+                    ? img.caption
+                    : `Illustrative charging typology concept for ${img.zoneTag} (not a live metric).`}
+                </p>
                 <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-semibold text-emerald-700">
                   <span>{demoMode ? `${img.metric} (Demo)` : 'Illustrative concept'}</span>
                   <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-0.5 transition-transform" />
@@ -475,7 +481,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               ? 'Loading…'
               : hasAnalyticsRun && persistedEvSummary.sum !== null
               ? formatAnalyticsNumber(persistedEvSummary.sum, { maximumFractionDigits: 0 })
-              : 'Unavailable'}
+              : 'N/A'}
           </div>
           <div className="mt-2 flex items-center gap-1.5 text-xs text-slate-600 font-medium">
             {demoMode ? (
@@ -512,7 +518,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               ? '…'
               : liveStationCount !== null
               ? liveStationCount
-              : 'Unavailable'}
+              : 'N/A'}
           </div>
           <div className="mt-2 text-xs text-slate-600 font-medium">
             {demoMode ? (
@@ -551,7 +557,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 <span className="text-sm font-bold text-slate-500">kWh</span>
               </>
             ) : (
-              'Unavailable'
+              'N/A'
             )}
           </div>
           <div className="mt-2 text-xs text-slate-600 font-medium">
@@ -606,7 +612,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             ) : liveZoneCount !== null ? (
               liveZoneCount
             ) : (
-              <span className="text-slate-500">Unavailable</span>
+              <span className="text-slate-500">N/A</span>
             )}
           </div>
           <div className="mt-2 text-xs text-slate-600 font-medium">
@@ -636,7 +642,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               ? 'Updating…'
               : hasLiveOpt
               ? liveOptCandidates.length
-              : 'Unavailable'}
+              : 'N/A'}
           </div>
           <div className="mt-2 text-xs text-emerald-700 font-semibold">
             {demoMode ? (
@@ -1043,7 +1049,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <div className="flex items-center justify-between">
             <h3 className="text-base font-bold text-[#0b1f44]">Connector Mix</h3>
             <span className="text-xs font-mono font-semibold text-emerald-700">
-              {demoMode ? `${demoTotals.connectors} connectors (Demo)` : 'Unavailable'}
+              {demoMode ? `${demoTotals.connectors} connectors (Demo)` : 'N/A'}
             </span>
           </div>
 
@@ -1080,7 +1086,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   item.count !== null ? item.color : 'bg-slate-100 text-slate-500 border-slate-200'
                 }`}
               >
-                {item.count !== null ? item.count : 'Unavailable'}
+                {item.count !== null ? item.count : 'N/A'}
               </span>
             </div>
           ))}
@@ -1239,9 +1245,16 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               key={item.label}
               className="rounded-xl border border-white/15 bg-white/10 p-3.5 backdrop-blur-sm"
             >
-              <div className="text-xl font-extrabold text-emerald-300">{item.value}</div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xl font-extrabold text-emerald-300">{item.value}</div>
+                <span className="rounded-full border border-white/20 bg-white/10 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-slate-200">
+                  Static Citation
+                </span>
+              </div>
               <div className="text-xs font-bold text-white mt-0.5">{item.label}</div>
-              <div className="text-[11px] text-slate-200 mt-1">{item.sub}</div>
+              <div className="text-[11px] text-slate-200 mt-1">
+                {item.sub.replace(/\s*\[\d+\]\s*$/g, '')}
+              </div>
             </div>
           ))}
         </div>

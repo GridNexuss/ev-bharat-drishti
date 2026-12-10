@@ -225,6 +225,28 @@ export const SitesView: React.FC<SitesViewProps> = ({
   const isLiveMode = !demoMode && liveOptResult !== null && !optLoading;
   const isOfflineFallback = demoMode;
   const isSolverUnavailable = !demoMode && !isLiveMode && !optLoading;
+
+  const liveDataStatuses = useMemo(() => {
+    const statuses = Array.from(
+      new Set(
+        (liveOptResult?.selected_candidates ?? [])
+          .map((c) => c.data_status)
+          .filter((v): v is string => Boolean(v))
+      )
+    );
+    return statuses.length > 0 ? statuses.join(', ') : null;
+  }, [liveOptResult]);
+
+  const liveGridFeasibilities = useMemo(() => {
+    const vals = Array.from(
+      new Set(
+        (liveOptResult?.selected_candidates ?? [])
+          .map((c) => c.grid_feasibility)
+          .filter((v): v is string => Boolean(v))
+      )
+    );
+    return vals.length > 0 ? vals.join(', ') : null;
+  }, [liveOptResult]);
   const availableLiveZoneIds = useMemo(() => {
     if (backendData.zones?.features?.length) {
       return backendData.zones.features.map((z) => ({
@@ -278,11 +300,17 @@ export const SitesView: React.FC<SitesViewProps> = ({
                 ? liveOptResult.routing_method
                 : optLoading
                 ? 'recalculating...'
-                : 'unavailable'}
+                : 'N/A'}
             </span>{' '}
             · Candidate provenance:{' '}
-            <span className="font-mono text-amber-200">synthetic_demo</span> (illustrative siting
-            inputs, grid feasibility: <span className="font-mono text-amber-200">unknown</span>).
+            <span className="font-mono text-amber-200">
+              {demoMode ? 'illustrative_demo' : liveDataStatuses ?? 'N/A'}
+            </span>{' '}
+            (grid feasibility:{' '}
+            <span className="font-mono text-amber-200">
+              {demoMode ? 'N/A' : liveGridFeasibilities ?? 'N/A'}
+            </span>
+            ).
           </p>
         </div>
 
@@ -301,7 +329,7 @@ export const SitesView: React.FC<SitesViewProps> = ({
                 ? liveOptResult.solver_status.toUpperCase()
                 : optLoading
                 ? 'Recalculating…'
-                : 'Unavailable'}
+                : 'N/A'}
             </div>
           </div>
           <div className="h-8 w-px bg-white/20" />
@@ -316,7 +344,7 @@ export const SitesView: React.FC<SitesViewProps> = ({
                 ? `${liveOptResult.selected_candidates.length} hubs · ${liveOptResult.coverage_percentage.toFixed(1)}% coverage`
                 : optLoading
                 ? 'Syncing scenario…'
-                : 'Unavailable'}
+                : 'N/A'}
             </div>
           </div>
           {demoMode && (
@@ -492,8 +520,12 @@ export const SitesView: React.FC<SitesViewProps> = ({
               </div>
               <div className="rounded-lg bg-white border border-emerald-200/80 px-2.5 py-1.5">
                 <div className="text-slate-500">Routing Basis</div>
-                <div className="font-mono font-bold text-slate-700 truncate" title={liveOptResult.routing_method}>
-                  {liveOptResult.routing_method === 'valhalla_road_network' ? 'Valhalla Road' : 'Haversine Est.'}
+                <div className="font-mono font-bold text-slate-700 truncate" title={liveOptResult.routing_method ?? 'N/A'}>
+                  {liveOptResult.routing_method === 'valhalla_road_network'
+                    ? 'Valhalla Road'
+                    : liveOptResult.routing_method === 'haversine_circuity_estimate'
+                    ? 'Haversine Est.'
+                    : liveOptResult.routing_method ?? 'N/A'}
                 </div>
               </div>
             </div>
@@ -584,7 +616,7 @@ export const SitesView: React.FC<SitesViewProps> = ({
               </span>
             </span>
             <span className="rounded-full bg-purple-50 border border-purple-200 px-2.5 py-0.5 text-[10px] font-bold text-purple-800">
-              Provenance: synthetic_demo candidate inputs
+              Provenance: {liveDataStatuses ?? 'N/A'}
             </span>
           </div>
 
@@ -595,7 +627,7 @@ export const SitesView: React.FC<SitesViewProps> = ({
               </div>
               <p className="text-xs text-slate-500">
                 {liveOptResult.selected_candidates.length === 0
-                  ? `Budget ₹${districtBudgetLakh} Lakh is below the minimum candidate capex. Increase the District Budget slider above ₹50 Lakh.`
+                  ? `Budget ₹${districtBudgetLakh} Lakh is below the minimum candidate capex for this run. Increase the District Budget slider to fund candidate hubs.`
                   : 'No selected candidate matches your active zone or max capex filter.'}
               </p>
             </div>
@@ -882,9 +914,12 @@ export const SitesView: React.FC<SitesViewProps> = ({
                 Provenance &amp; Assumptions
               </div>
               <p>
-                Cost basis: <b className="font-mono">{activeCandidate.cost_basis}</b>. Routing method:{' '}
-                <b className="font-mono">{liveOptResult?.routing_method ?? 'unknown'}</b>. Candidate sites are illustrative{' '}
-                <b>synthetic_demo</b> inputs, not field-verified MSEDCL siting approvals.
+                Cost basis: <b className="font-mono">{activeCandidate.cost_basis || 'N/A'}</b>.
+                Routing method:{' '}
+                <b className="font-mono">{liveOptResult?.routing_method ?? 'N/A'}</b>. Candidate
+                data status: <b className="font-mono">{activeCandidate.data_status || 'N/A'}</b>{' '}
+                (grid feasibility:{' '}
+                <b className="font-mono">{activeCandidate.grid_feasibility || 'N/A'}</b>).
               </p>
             </div>
 

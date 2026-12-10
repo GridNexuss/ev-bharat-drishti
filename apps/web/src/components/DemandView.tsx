@@ -365,7 +365,7 @@ export const DemandView: React.FC<DemandViewProps> = ({
               ) : hasAnalyticsRun && persistedEvSummary.sum !== null ? (
                 formatAnalyticsNumber(persistedEvSummary.sum, { maximumFractionDigits: 0 })
               ) : (
-                <span className="text-slate-500">Unavailable</span>
+                <span className="text-slate-500" title="Unavailable (null)">N/A</span>
               )}
             </div>
             <div className="text-xs text-slate-500 mt-1">
@@ -392,7 +392,7 @@ export const DemandView: React.FC<DemandViewProps> = ({
                   <span className="text-sm font-bold text-slate-500">kWh</span>
                 </>
               ) : (
-                <span className="text-slate-500">Unavailable</span>
+                <span className="text-slate-500" title="Unavailable (null)">N/A</span>
               )}
             </div>
             <div className="text-xs text-slate-500 mt-1">
@@ -421,7 +421,7 @@ export const DemandView: React.FC<DemandViewProps> = ({
                   <span className="text-sm font-bold text-slate-500">deficit</span>
                 </>
               ) : (
-                <span className="text-slate-500">Unavailable</span>
+                <span className="text-slate-500" title="Unavailable (null)">N/A</span>
               )}
             </div>
             <div className="text-xs text-slate-600 font-medium mt-1">
@@ -445,7 +445,7 @@ export const DemandView: React.FC<DemandViewProps> = ({
               ) : hasAnalyticsRun && topPersistedDemandZone ? (
                 topPersistedDemandZone.zone_code
               ) : (
-                <span className="text-slate-500">Unavailable</span>
+                <span className="text-slate-500" title="Unavailable (null)">N/A</span>
               )}
             </div>
             <div className="text-xs text-slate-600 mt-1 truncate">
@@ -509,8 +509,8 @@ export const DemandView: React.FC<DemandViewProps> = ({
                       {demand !== null ? (
                         formatAnalyticsNumber(demand, { maximumFractionDigits: 0 })
                       ) : (
-                        <span className="font-sans font-normal italic text-slate-400">
-                          Unavailable
+                        <span className="font-sans font-normal italic text-slate-400" title="Unavailable (null)">
+                          N/A
                         </span>
                       )}
                     </span>
@@ -649,21 +649,25 @@ export const DemandView: React.FC<DemandViewProps> = ({
                           {m && m.ev_count !== null ? (
                             formatAnalyticsNumber(m.ev_count, { maximumFractionDigits: 0 })
                           ) : (
-                            <span className="font-sans italic text-slate-400">Unavailable</span>
+                            <span className="font-sans italic text-slate-400" title="Unavailable (null)">
+                              N/A
+                            </span>
                           )}
                         </td>
                         <td className="py-2.5 px-2 text-right font-mono text-slate-700">
                           {m && m.charger_count !== null ? (
                             formatAnalyticsNumber(m.charger_count, { maximumFractionDigits: 0 })
                           ) : (
-                            <span className="font-sans italic text-slate-400">Unavailable</span>
+                            <span className="font-sans italic text-slate-400" title="Unavailable (null)">
+                              N/A
+                            </span>
                           )}
                         </td>
                         <td
                           className="py-2.5 px-2 text-right font-mono text-amber-800"
                           title={
                             zeroChargersNullRatio
-                              ? 'charger_count is 0; ev_to_charger_ratio is preserved as null (Unavailable).'
+                              ? 'charger_count is 0; ev_to_charger_ratio is preserved as null (N/A).'
                               : undefined
                           }
                         >
@@ -673,7 +677,7 @@ export const DemandView: React.FC<DemandViewProps> = ({
                             })
                           ) : (
                             <span className="font-sans italic text-slate-400">
-                              Unavailable{zeroChargersNullRatio ? ' (0 chg)' : ''}
+                              N/A{zeroChargersNullRatio ? ' (0 chg)' : ''}
                             </span>
                           )}
                         </td>
@@ -681,8 +685,8 @@ export const DemandView: React.FC<DemandViewProps> = ({
                           {m && m.demand_kwh_day !== null ? (
                             formatAnalyticsNumber(m.demand_kwh_day, { maximumFractionDigits: 0 })
                           ) : (
-                            <span className="font-sans font-normal italic text-slate-400">
-                              Unavailable
+                            <span className="font-sans font-normal italic text-slate-400" title="Unavailable (null)">
+                              N/A
                             </span>
                           )}
                         </td>
@@ -690,15 +694,17 @@ export const DemandView: React.FC<DemandViewProps> = ({
                           {m && m.supply_kwh_day !== null ? (
                             formatAnalyticsNumber(m.supply_kwh_day, { maximumFractionDigits: 0 })
                           ) : (
-                            <span className="font-sans italic text-slate-400">Unavailable</span>
+                            <span className="font-sans italic text-slate-400" title="Unavailable (null)">
+                              N/A
+                            </span>
                           )}
                         </td>
                         <td className="py-2.5 pl-2 text-right font-mono font-semibold text-rose-700">
                           {m && m.deficit_kwh_day !== null ? (
                             formatAnalyticsNumber(m.deficit_kwh_day, { maximumFractionDigits: 0 })
                           ) : (
-                            <span className="font-sans font-normal italic text-slate-400">
-                              Unavailable
+                            <span className="font-sans font-normal italic text-slate-400" title="Unavailable (null)">
+                              N/A
                             </span>
                           )}
                         </td>

@@ -323,7 +323,7 @@ export const GaiView: React.FC<GaiViewProps> = ({
             <span className="text-xl font-extrabold text-rose-700">
               {hasAnalyticsRun && analytics.rankedCompleteZones.length > 0
                 ? `${persistedTierCounts.high} zones`
-                : 'Unavailable'}
+                : 'N/A'}
             </span>
           </div>
           <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 flex items-center justify-between shadow-sm">
@@ -334,7 +334,7 @@ export const GaiView: React.FC<GaiViewProps> = ({
             <span className="text-xl font-extrabold text-amber-700">
               {hasAnalyticsRun && analytics.rankedCompleteZones.length > 0
                 ? `${persistedTierCounts.moderate} zones`
-                : 'Unavailable'}
+                : 'N/A'}
             </span>
           </div>
           <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 flex items-center justify-between shadow-sm">
@@ -345,7 +345,7 @@ export const GaiView: React.FC<GaiViewProps> = ({
             <span className="text-xl font-extrabold text-emerald-700">
               {hasAnalyticsRun && analytics.rankedCompleteZones.length > 0
                 ? `${persistedTierCounts.low} zones`
-                : 'Unavailable'}
+                : 'N/A'}
             </span>
           </div>
           <div className="rounded-2xl border border-slate-300 bg-slate-100 p-4 flex items-center justify-between shadow-sm">
@@ -356,7 +356,7 @@ export const GaiView: React.FC<GaiViewProps> = ({
               <div className="text-xs text-slate-600 mt-0.5">Null GAI preserved</div>
             </div>
             <span className="text-xl font-extrabold text-slate-700">
-              {hasAnalyticsRun ? `${persistedTierCounts.unranked} zones` : 'Unavailable'}
+              {hasAnalyticsRun ? `${persistedTierCounts.unranked} zones` : 'N/A'}
             </span>
           </div>
         </section>
@@ -491,8 +491,8 @@ export const GaiView: React.FC<GaiViewProps> = ({
                               >
                                 {calcMeta.shortLabel}
                               </span>
-                              <span className="italic text-slate-500 font-semibold">
-                                Unavailable
+                              <span className="italic text-slate-500 font-semibold" title="Unavailable (null)">
+                                N/A
                               </span>
                             </div>
                           </div>
@@ -665,7 +665,7 @@ export const GaiView: React.FC<GaiViewProps> = ({
                             </span>
                           ) : (
                             <span className="text-[11px] italic font-semibold text-amber-700">
-                              Unavailable{isMissing ? ' (Missing)' : ''}
+                              N/A{isMissing ? ' (Missing)' : ''}
                             </span>
                           )}
                         </div>
@@ -716,7 +716,7 @@ export const GaiView: React.FC<GaiViewProps> = ({
                     {selectedPersistedZone.source_names &&
                     selectedPersistedZone.source_names.length > 0
                       ? selectedPersistedZone.source_names.join(', ')
-                      : 'Unavailable'}
+                      : 'N/A'}
                     {selectedPersistedZone.source_ids &&
                     selectedPersistedZone.source_ids.length > 0
                       ? ` [${selectedPersistedZone.source_ids.join(', ')}]`
@@ -868,36 +868,44 @@ export const GaiView: React.FC<GaiViewProps> = ({
                           {m && m.gai_components.energy_deficit_score !== null ? (
                             formatNormalizedScore(m.gai_components.energy_deficit_score)
                           ) : (
-                            <span className="font-sans italic text-slate-400">Unavailable</span>
+                            <span className="font-sans italic text-slate-400" title="Unavailable (null)">
+                              N/A
+                            </span>
                           )}
                         </td>
                         <td className="py-2.5 px-2 text-right font-mono text-slate-700">
                           {m && m.gai_components.ev_to_charger_ratio_score !== null ? (
                             formatNormalizedScore(m.gai_components.ev_to_charger_ratio_score)
                           ) : (
-                            <span className="font-sans italic text-slate-400">Unavailable</span>
+                            <span className="font-sans italic text-slate-400" title="Unavailable (null)">
+                              N/A
+                            </span>
                           )}
                         </td>
                         <td className="py-2.5 px-2 text-right font-mono text-slate-700">
                           {m && m.gai_components.traffic_throughput_score !== null ? (
                             formatNormalizedScore(m.gai_components.traffic_throughput_score)
                           ) : (
-                            <span className="font-sans italic text-slate-400">Unavailable</span>
+                            <span className="font-sans italic text-slate-400" title="Unavailable (null)">
+                              N/A
+                            </span>
                           )}
                         </td>
                         <td className="py-2.5 px-2 text-right font-mono text-slate-700">
                           {m && m.gai_components.grid_risk_score !== null ? (
                             formatNormalizedScore(m.gai_components.grid_risk_score)
                           ) : (
-                            <span className="font-sans italic text-slate-400">Unavailable</span>
+                            <span className="font-sans italic text-slate-400" title="Unavailable (null)">
+                              N/A
+                            </span>
                           )}
                         </td>
                         <td className="py-2.5 px-2 text-right font-mono font-bold text-[#0b1f44]">
                           {m && m.calculation_status === 'complete' && m.gai_score !== null ? (
                             formatPersistedGaiScore(m.gai_score, m.calculation_status)
                           ) : (
-                            <span className="font-sans font-normal italic text-slate-400">
-                              Unavailable
+                            <span className="font-sans font-normal italic text-slate-400" title="Unavailable (null)">
+                              N/A
                             </span>
                           )}
                         </td>

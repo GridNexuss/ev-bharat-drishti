@@ -53,7 +53,7 @@ export function formatGaiComponentLabel(component: GAIComponentName): string {
 }
 
 /**
- * Formats nullable numeric metrics while preserving `0` and rendering `null` as `Unavailable`.
+ * Formats nullable numeric metrics while preserving `0` and rendering `null` as `N/A`.
  */
 export function formatAnalyticsNumber(
   value: number | null | undefined,
@@ -64,7 +64,7 @@ export function formatAnalyticsNumber(
   }
 ): string {
   if (value === null || value === undefined || !Number.isFinite(value)) {
-    return 'Unavailable';
+    return 'N/A';
   }
   const formatted = value.toLocaleString(undefined, {
     maximumFractionDigits: options?.maximumFractionDigits ?? 1,
@@ -78,7 +78,7 @@ export function formatAnalyticsNumber(
  */
 export function formatNormalizedScore(score: number | null | undefined): string {
   if (score === null || score === undefined || !Number.isFinite(score)) {
-    return 'Unavailable';
+    return 'N/A';
   }
   return score.toFixed(2);
 }
@@ -96,7 +96,7 @@ export function formatPersistedGaiScore(
     score === undefined ||
     !Number.isFinite(score)
   ) {
-    return 'Unavailable';
+    return 'N/A';
   }
   return score.toFixed(1);
 }
