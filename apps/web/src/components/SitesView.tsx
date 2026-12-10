@@ -6,11 +6,13 @@ import {
   Cpu,
   Download,
   FileSpreadsheet,
+  FlaskConical,
   IndianRupee,
   Lightbulb,
   Loader2,
   MapPin,
   RefreshCw,
+  ShieldCheck,
   X,
   Zap,
 } from 'lucide-react';
@@ -32,6 +34,8 @@ interface SitesViewProps {
   selectedVehicle: VehicleCategory;
   onLocateSiteOnMap: (siteId: string) => void;
   backendData: BackendDataState;
+  demoMode: boolean;
+  onToggleDemoMode: (enabled: boolean) => void;
 }
 
 function downloadBlob(filename: string, content: string, mime: string) {
@@ -54,6 +58,8 @@ export const SitesView: React.FC<SitesViewProps> = ({
   selectedVehicle,
   onLocateSiteOnMap,
   backendData,
+  demoMode,
+  onToggleDemoMode,
 }) => {
   const [zoneFilter, setZoneFilter] = useState<string>('all');
   const [vehicleFilter, setVehicleFilter] = useState<VehicleCategory>(selectedVehicle);
@@ -216,14 +222,9 @@ export const SitesView: React.FC<SitesViewProps> = ({
     return sorted;
   }, [filteredFallbackSites, fallbackMclpSolution.selectedIds, budgetViewFilter]);
 
-  const isLiveMode = liveOptResult !== null;
-  const isOfflineFallback =
-    !isLiveMode &&
-    !optLoading &&
-    !backendData.loading &&
-    !backendData.isApiReachable &&
-    optError?.kind === 'network';
-  const isSolverUnavailable = !isLiveMode && !isOfflineFallback && !optLoading;
+  const isLiveMode = !demoMode && liveOptResult !== null && !optLoading;
+  const isOfflineFallback = demoMode;
+  const isSolverUnavailable = !demoMode && !isLiveMode && !optLoading;
   const availableLiveZoneIds = useMemo(() => {
     if (backendData.zones?.features?.length) {
       return backendData.zones.features.map((z) => ({
@@ -240,13 +241,30 @@ export const SitesView: React.FC<SitesViewProps> = ({
   return (
     <div className="space-y-5">
       {/* Navy Header Band */}
-      <section className="rounded-2xl border border-[#163469] bg-gradient-to-r from-[#0a1d42] via-[#102c5e] to-[#0c244f] p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md">
+      <section
+        className={`rounded-2xl border p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md ${
+          demoMode
+            ? 'border-purple-700/60 bg-gradient-to-r from-[#0a1d42] via-[#1c2563] to-[#2e1659]'
+            : 'border-[#163469] bg-gradient-to-r from-[#0a1d42] via-[#102c5e] to-[#0c244f]'
+        }`}
+      >
         <div className="space-y-1">
-          <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
-            <Lightbulb className="h-3.5 w-3.5" />
-            {isLiveMode
-              ? 'Live Backend MCLP Solver (POST /api/v1/optimisation/run)'
-              : 'Stage 3 · Maximal Covering Location Problem (MCLP)'}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
+              <Lightbulb className="h-3.5 w-3.5" />
+              {demoMode
+                ? 'Stage 3 · Illustrative Demo Budget Simulator'
+                : 'Live Backend MCLP Solver (POST /api/v1/optimisation/run)'}
+            </div>
+            <span
+              className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${
+                demoMode
+                  ? 'border-purple-300/40 bg-purple-500/30 text-purple-100'
+                  : 'border-sky-300/40 bg-sky-500/20 text-sky-100'
+              }`}
+            >
+              {demoMode ? 'Illustrative Demo Mode' : 'Real-Data Mode'}
+            </span>
           </div>
           <h1 className="text-xl sm:text-2xl font-bold text-white">
             Smart Site Recommendations &amp; Budget Optimizer
@@ -254,12 +272,17 @@ export const SitesView: React.FC<SitesViewProps> = ({
           <p className="text-xs sm:text-sm text-slate-200">
             Routing:{' '}
             <span className="font-mono text-emerald-200">
-              {liveOptResult?.routing_method ??
-                (isOfflineFallback ? 'offline_local_fallback' : optLoading ? 'syncing...' : 'unavailable')}
+              {demoMode
+                ? 'illustrative_demo_knapsack'
+                : isLiveMode && liveOptResult?.routing_method
+                ? liveOptResult.routing_method
+                : optLoading
+                ? 'recalculating...'
+                : 'unavailable'}
             </span>{' '}
             · Candidate provenance:{' '}
-            <span className="font-mono text-amber-200">synthetic_demo</span> (illustrative siting inputs, grid feasibility:{' '}
-            <span className="font-mono text-amber-200">unknown</span>).
+            <span className="font-mono text-amber-200">synthetic_demo</span> (illustrative siting
+            inputs, grid feasibility: <span className="font-mono text-amber-200">unknown</span>).
           </p>
         </div>
 
@@ -269,40 +292,48 @@ export const SitesView: React.FC<SitesViewProps> = ({
               {isLiveMode ? 'Solver Status' : 'Mode'}
             </div>
             <div className="text-sm font-bold text-white flex items-center gap-1.5">
-              {optLoading && <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-300" />}
-              {isLiveMode
+              {!demoMode && optLoading && (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-300" />
+              )}
+              {demoMode
+                ? 'Demo Mode'
+                : isLiveMode && liveOptResult
                 ? liveOptResult.solver_status.toUpperCase()
                 : optLoading
-                ? 'Running…'
-                : isOfflineFallback
-                ? 'Offline Fallback'
+                ? 'Recalculating…'
                 : 'Unavailable'}
             </div>
           </div>
           <div className="h-8 w-px bg-white/20" />
           <div>
             <div className="text-[10px] uppercase tracking-wider text-emerald-300">
-              {isLiveMode
-                ? 'Backend MCLP Result'
-                : isOfflineFallback
-                ? 'Local Simulation'
-                : 'Solver Response'}
+              {demoMode ? 'Demo Simulation' : isLiveMode ? 'Backend MCLP Result' : 'Solver Response'}
             </div>
             <div className="text-sm font-bold text-emerald-300">
-              {isLiveMode
+              {demoMode
+                ? `${fallbackMclpSolution.count} hubs · ${fallbackMclpSolution.coveragePct}% demo demand`
+                : isLiveMode && liveOptResult
                 ? `${liveOptResult.selected_candidates.length} hubs · ${liveOptResult.coverage_percentage.toFixed(1)}% coverage`
                 : optLoading
-                ? 'Calculating…'
-                : isOfflineFallback
-                ? `${fallbackMclpSolution.count} hubs · ${fallbackMclpSolution.coveragePct}% demand`
-                : 'No live result'}
+                ? 'Syncing scenario…'
+                : 'Unavailable'}
             </div>
           </div>
+          {demoMode && (
+            <button
+              type="button"
+              onClick={() => onToggleDemoMode(false)}
+              className="inline-flex items-center gap-1 rounded-lg border border-white/25 bg-white/15 hover:bg-white/25 px-2.5 py-1.5 text-[11px] font-bold text-white transition"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Real-Data Mode
+            </button>
+          )}
         </div>
       </section>
 
-      {/* Error / Unavailable Alert */}
-      {optError && (
+      {/* Error / Unavailable Alert (Real-Data Mode only) */}
+      {!demoMode && optError && (
         <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-950 shadow-sm">
           <div className="flex items-start gap-2.5">
             <AlertCircle className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
@@ -312,26 +343,32 @@ export const SitesView: React.FC<SitesViewProps> = ({
                   ? 'Optimisation Parameter Validation Error (HTTP 422)'
                   : optError.kind === 'unavailable'
                   ? 'Optimisation Datasets Unavailable (HTTP 503)'
-                  : isOfflineFallback
-                  ? `Backend Solver Offline (${API_BASE_URL})`
                   : `Optimisation Request Failed (${API_BASE_URL})`}
               </div>
               <p className="text-amber-900 mt-0.5">
-                {optError.message}{' '}
-                {isOfflineFallback
-                  ? 'Showing offline local pilot simulation below until the FastAPI solver responds.'
-                  : 'Demo pilot recommendations are not substituted during partial or server API errors.'}
+                {optError.message} Local illustrative demo recommendations are never substituted in
+                Real-Data Mode.
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={backendData.rerunOptimisation}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-700 hover:bg-amber-800 px-3 py-1.5 text-xs font-bold text-white transition"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Retry Solver
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={backendData.rerunOptimisation}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-700 hover:bg-amber-800 px-3 py-1.5 text-xs font-bold text-white transition"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Retry Solver
+            </button>
+            <button
+              type="button"
+              onClick={() => onToggleDemoMode(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-purple-300 bg-purple-50 hover:bg-purple-100 px-3 py-1.5 text-xs font-bold text-purple-800 transition"
+            >
+              <FlaskConical className="h-3.5 w-3.5" />
+              Switch to Demo Mode
+            </button>
+          </div>
         </div>
       )}
 
@@ -348,7 +385,7 @@ export const SitesView: React.FC<SitesViewProps> = ({
               <button
                 type="button"
                 onClick={handleExportGeoJson}
-                disabled={exportingType !== null}
+                disabled={exportingType !== null || (!demoMode && optLoading)}
                 className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-600 hover:text-white disabled:opacity-50 transition"
               >
                 <Download className="h-3 w-3" />
@@ -357,7 +394,7 @@ export const SitesView: React.FC<SitesViewProps> = ({
               <button
                 type="button"
                 onClick={handleExportCsv}
-                disabled={exportingType !== null}
+                disabled={exportingType !== null || (!demoMode && optLoading)}
                 className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-600 hover:text-white disabled:opacity-50 transition"
               >
                 <FileSpreadsheet className="h-3 w-3" />
@@ -433,7 +470,7 @@ export const SitesView: React.FC<SitesViewProps> = ({
             </div>
           )}
 
-          {isLiveMode && (
+          {isLiveMode && liveOptResult && (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-[11px]">
               <div className="rounded-lg bg-white border border-emerald-200/80 px-2.5 py-1.5">
                 <div className="text-slate-500">Allocated Capex</div>
@@ -524,7 +561,7 @@ export const SitesView: React.FC<SitesViewProps> = ({
             </div>
           )}
 
-          {isLiveMode && liveOptResult.model_note && (
+          {isLiveMode && liveOptResult?.model_note && (
             <div className="sm:col-span-2 rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-[11px] text-slate-600">
               <b>Model Note:</b> {liveOptResult.model_note}
             </div>
@@ -533,7 +570,7 @@ export const SitesView: React.FC<SitesViewProps> = ({
       </section>
 
       {/* LIVE BACKEND CANDIDATES GRID */}
-      {isLiveMode ? (
+      {isLiveMode && liveOptResult ? (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
             <span>
@@ -632,26 +669,35 @@ export const SitesView: React.FC<SitesViewProps> = ({
             </section>
           )}
         </>
-      ) : optLoading ? (
+      ) : !demoMode && optLoading ? (
         <div className="rounded-2xl border border-sky-200 bg-sky-50 px-5 py-8 flex items-center justify-center gap-3 text-sm text-sky-900 shadow-sm">
           <Loader2 className="h-5 w-5 animate-spin text-sky-600 shrink-0" />
           <span>
-            Running live MCLP optimisation for ₹{districtBudgetLakh} L · {maxTravelMinutes} min · {avgSpeedKmph} km/h…
+            Recalculating live MCLP optimisation for ₹{districtBudgetLakh} L · {maxTravelMinutes}{' '}
+            min · {avgSpeedKmph} km/h… (previous scenario results cleared to prevent stale display)
           </span>
         </div>
       ) : isSolverUnavailable ? (
-        <div className="rounded-2xl border border-dashed border-amber-300 bg-white p-10 text-center space-y-2 shadow-sm">
+        <div className="rounded-2xl border border-dashed border-amber-300 bg-white p-10 text-center space-y-2.5 shadow-sm">
           <AlertCircle className="h-6 w-6 text-amber-600 mx-auto" />
           <div className="text-sm font-bold text-[#0b1f44]">
             Live MCLP Optimisation Unavailable
           </div>
           <p className="text-xs text-slate-600 max-w-lg mx-auto">
             {optError?.message ??
-              'The optimisation endpoint did not return a valid result. Local synthetic pilot recommendations are intentionally hidden during partial or server API errors.'}
+              'The optimisation endpoint did not return a valid result. Local illustrative demo recommendations are never substituted in Real-Data Mode.'}
           </p>
+          <button
+            type="button"
+            onClick={() => onToggleDemoMode(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-purple-300 bg-purple-50 hover:bg-purple-100 px-3.5 py-1.5 text-xs font-bold text-purple-800 transition"
+          >
+            <FlaskConical className="h-3.5 w-3.5" />
+            Switch to Illustrative Demo Mode
+          </button>
         </div>
       ) : (
-        /* OFFLINE PILOT FALLBACK SIMULATION (strictly when backend API is completely unreachable) */
+        /* ILLUSTRATIVE DEMO MODE SIMULATION (explicit opt-in only) */
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-xs text-slate-600">

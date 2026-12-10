@@ -1,10 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { MapPin, RotateCcw, ShieldAlert, Sliders } from 'lucide-react';
 import {
-  PUNE_ZONES,
-  computeGaiScore,
-  getGapTier,
-} from '../data/puneData';
+  FlaskConical,
+  MapPin,
+  RotateCcw,
+  ShieldAlert,
+  ShieldCheck,
+  Sliders,
+} from 'lucide-react';
+import { PUNE_ZONES, computeGaiScore, getGapTier } from '../data/puneData';
+import { BackendDataState } from '../hooks/useBackendData';
 
 interface GaiViewProps {
   selectedZoneId: string;
@@ -12,6 +16,9 @@ interface GaiViewProps {
   onOpenOnMap: (zoneId: string) => void;
   weights: { deficit: number; ratio: number; traffic: number; grid: number };
   onChangeWeights: (w: { deficit: number; ratio: number; traffic: number; grid: number }) => void;
+  backendData: BackendDataState;
+  demoMode: boolean;
+  onToggleDemoMode: (enabled: boolean) => void;
 }
 
 export const GaiView: React.FC<GaiViewProps> = ({
@@ -20,6 +27,9 @@ export const GaiView: React.FC<GaiViewProps> = ({
   onOpenOnMap,
   weights,
   onChangeWeights,
+  backendData,
+  demoMode,
+  onToggleDemoMode,
 }) => {
   const [includeGrid, setIncludeGrid] = useState(true);
 
@@ -47,6 +57,159 @@ export const GaiView: React.FC<GaiViewProps> = ({
     weights.deficit + weights.ratio + weights.traffic + (includeGrid ? weights.grid : 0) || 1;
   const pct = (val: number) => Math.round((val / weightSum) * 100);
 
+  const liveZones = backendData.zones?.features ?? [];
+
+  if (!demoMode) {
+    return (
+      <div className="space-y-5">
+        {/* Navy Header Band — Real-Data Mode */}
+        <section className="rounded-2xl border border-[#163469] bg-gradient-to-r from-[#0a1d42] via-[#102c5e] to-[#0c244f] p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
+                <ShieldAlert className="h-3.5 w-3.5" />
+                Stage 2 · Weighted Gap Assessment Index (0–100)
+              </div>
+              <span className="rounded-full border border-sky-300/40 bg-sky-500/20 px-2.5 py-0.5 text-[10px] font-bold text-sky-100">
+                Real-Data Mode · Weighted GAI Unavailable
+              </span>
+            </div>
+            <h1 className="text-xl sm:text-2xl font-bold text-white mt-0.5">
+              Charging Gap Assessment (Weighted GAI)
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-200">
+              In Real-Data Mode, zone Weighted GAI scores and sub-indicators display as{' '}
+              <b>Unavailable</b> until persisted backend analytics runs are connected.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onToggleDemoMode(true)}
+            className="self-start lg:self-center inline-flex items-center gap-1.5 rounded-xl border border-purple-300/50 bg-purple-500/25 hover:bg-purple-500/35 px-4 py-2 text-xs font-bold text-white transition"
+          >
+            <FlaskConical className="h-3.5 w-3.5" />
+            Switch to Illustrative Demo Mode
+          </button>
+        </section>
+
+        {/* Gap Tier Summary Cards — Unavailable in Real-Data Mode */}
+        <section className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-4 flex items-center justify-between shadow-sm">
+            <div>
+              <div className="text-xs font-bold uppercase text-rose-700">
+                High Gap (Weighted GAI ≥ 70)
+              </div>
+              <div className="text-xs text-slate-600 mt-0.5">Immediate capital intervention</div>
+            </div>
+            <span className="text-lg font-extrabold text-slate-500">Unavailable</span>
+          </div>
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 flex items-center justify-between shadow-sm">
+            <div>
+              <div className="text-xs font-bold uppercase text-amber-800">Moderate (50–69)</div>
+              <div className="text-xs text-slate-600 mt-0.5">Targeted corridor expansion</div>
+            </div>
+            <span className="text-lg font-extrabold text-slate-500">Unavailable</span>
+          </div>
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 flex items-center justify-between shadow-sm">
+            <div>
+              <div className="text-xs font-bold uppercase text-emerald-800">Low Gap (&lt; 50)</div>
+              <div className="text-xs text-slate-600 mt-0.5">Monitor &amp; balance residential AC</div>
+            </div>
+            <span className="text-lg font-extrabold text-slate-500">Unavailable</span>
+          </div>
+        </section>
+
+        {/* Active Weighted GAI Weights (Reference Configuration) */}
+        <section className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center space-y-2.5 shadow-sm">
+          <div className="text-sm font-bold text-[#0b1f44]">
+            Weighted GAI Sub-Indicators Are Unavailable in Real-Data Mode
+          </div>
+          <p className="text-xs text-slate-600 max-w-2xl mx-auto leading-relaxed">
+            Configured Weighted GAI weights ({pct(weights.deficit)}% Energy Deficit ·{' '}
+            {pct(weights.ratio)}% EV/Charger Ratio · {pct(weights.traffic)}% Road Traffic ·{' '}
+            {includeGrid ? `${pct(weights.grid)}%` : '0%'} Grid Constraint) will score live
+            canonical zones once persisted analytics runs are integrated. Switch to{' '}
+            <b>Illustrative Demo Mode</b> to run interactive Weighted GAI sensitivity on pilot
+            fixtures.
+          </p>
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={() => onToggleDemoMode(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-purple-700 hover:bg-purple-800 px-4 py-2 text-xs font-bold text-white shadow-sm transition"
+            >
+              <FlaskConical className="h-3.5 w-3.5" />
+              Open Weighted GAI Demo Mode
+            </button>
+          </div>
+        </section>
+
+        {/* Canonical Zones Breakdown Table — Real Zone Metadata + Unavailable Weighted GAI */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h3 className="text-base font-bold text-[#0b1f44] mb-1">
+            Canonical Planning Zones — Weighted GAI Status
+          </h3>
+          <p className="text-xs text-slate-500 mb-3">
+            Canonical zones loaded from <code>/api/v1/zones</code>. Click any zone to inspect it on
+            the live map.
+          </p>
+
+          {liveZones.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-xs text-slate-600">
+              {backendData.loading
+                ? 'Loading canonical planning zones from /api/v1/zones…'
+                : backendData.zonesError?.message ?? 'Planning zones unavailable from backend API.'}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 text-slate-500 uppercase text-[11px]">
+                    <th className="py-2.5 pr-4">Code</th>
+                    <th className="py-2.5 pr-4">Zone</th>
+                    <th className="py-2.5 px-3 text-right">Deficit ({pct(weights.deficit)}%)</th>
+                    <th className="py-2.5 px-3 text-right">EV/Charger ({pct(weights.ratio)}%)</th>
+                    <th className="py-2.5 px-3 text-right">Traffic ({pct(weights.traffic)}%)</th>
+                    <th className="py-2.5 px-3 text-right">
+                      Grid ({includeGrid ? `${pct(weights.grid)}%` : '0%'})
+                    </th>
+                    <th className="py-2.5 px-3 text-right">Weighted GAI</th>
+                    <th className="py-2.5 pl-3 text-right">Priority</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {liveZones.map((z) => (
+                    <tr
+                      key={z.properties.zone_code}
+                      onClick={() => onOpenOnMap(z.properties.zone_code)}
+                      className="cursor-pointer hover:bg-emerald-50/50 transition"
+                    >
+                      <td className="py-2.5 pr-4 font-mono font-semibold text-[#0f2d63]">
+                        {z.properties.zone_code}
+                      </td>
+                      <td className="py-2.5 pr-4 font-semibold text-[#0b1f44]">
+                        {z.properties.zone_name}
+                      </td>
+                      <td className="py-2.5 px-3 text-right text-slate-400 italic">Unavailable</td>
+                      <td className="py-2.5 px-3 text-right text-slate-400 italic">Unavailable</td>
+                      <td className="py-2.5 px-3 text-right text-slate-400 italic">Unavailable</td>
+                      <td className="py-2.5 px-3 text-right text-slate-400 italic">Unavailable</td>
+                      <td className="py-2.5 px-3 text-right text-slate-400 italic font-semibold">
+                        Unavailable
+                      </td>
+                      <td className="py-2.5 pl-3 text-right text-slate-400 italic">Unavailable</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </div>
+    );
+  }
+
+  // ILLUSTRATIVE DEMO MODE
   const activeTier = getGapTier(activeEntry.gai);
   const gaugeRadius = 58;
   const gaugeCirc = 2 * Math.PI * gaugeRadius;
@@ -54,23 +217,24 @@ export const GaiView: React.FC<GaiViewProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Navy Header Band */}
-      <section className="rounded-2xl border border-[#163469] bg-gradient-to-r from-[#0a1d42] via-[#102c5e] to-[#0c244f] p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md">
+      {/* Navy Header Band — Demo Mode */}
+      <section className="rounded-2xl border border-purple-700/60 bg-gradient-to-r from-[#0a1d42] via-[#1c2563] to-[#2e1659] p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
               <ShieldAlert className="h-3.5 w-3.5" />
-              Stage 2 · Gap Assessment Index (0–100)
+              Stage 2 · Weighted Gap Assessment Index (0–100)
             </div>
-            <span className="rounded-full border border-amber-300/40 bg-amber-500/20 px-2.5 py-0.5 text-[10px] font-bold text-amber-200">
-              Illustrative Pilot Model · Analytics API Pending
+            <span className="rounded-full border border-purple-300/40 bg-purple-500/30 px-2.5 py-0.5 text-[10px] font-bold text-purple-100">
+              Illustrative Demo Mode · Local Pilot Model
             </span>
           </div>
           <h1 className="text-xl sm:text-2xl font-bold text-white mt-0.5">
-            Charging Gap Assessment (GAI) &amp; AHP Sensitivity
+            Charging Gap Assessment (Weighted GAI) &amp; Weight Sensitivity (Demo)
           </h1>
           <p className="text-xs sm:text-sm text-slate-200">
-            Adjust AHP component weights or toggle MSEDCL grid availability to test ranking stability across all 10 zones.
+            Adjust Weighted GAI component weights or toggle MSEDCL grid availability to test ranking
+            stability across 10 illustrative pilot zones.
           </p>
         </div>
 
@@ -93,12 +257,20 @@ export const GaiView: React.FC<GaiViewProps> = ({
             className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/20 transition"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            Reset AHP Weights
+            Reset Weighted GAI
+          </button>
+          <button
+            type="button"
+            onClick={() => onToggleDemoMode(false)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 hover:bg-white/20 px-3 py-2 text-xs font-semibold text-white transition"
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            Real-Data Mode
           </button>
         </div>
       </section>
 
-      {/* Interactive AHP Weight Cards */}
+      {/* Interactive Weighted GAI Weight Cards */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         {(
           [
@@ -164,7 +336,9 @@ export const GaiView: React.FC<GaiViewProps> = ({
       <section className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
         <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 flex items-center justify-between shadow-sm">
           <div>
-            <div className="text-xs font-bold uppercase text-rose-700">High Gap (GAI ≥ 70)</div>
+            <div className="text-xs font-bold uppercase text-rose-700">
+              High Gap (Weighted GAI ≥ 70)
+            </div>
             <div className="text-xs text-slate-600 mt-0.5">Immediate capital intervention</div>
           </div>
           <span className="text-2xl font-extrabold text-rose-700">{tierCounts.high} zones</span>
@@ -174,7 +348,9 @@ export const GaiView: React.FC<GaiViewProps> = ({
             <div className="text-xs font-bold uppercase text-amber-800">Moderate (50–69)</div>
             <div className="text-xs text-slate-600 mt-0.5">Targeted corridor expansion</div>
           </div>
-          <span className="text-2xl font-extrabold text-amber-700">{tierCounts.moderate} zones</span>
+          <span className="text-2xl font-extrabold text-amber-700">
+            {tierCounts.moderate} zones
+          </span>
         </div>
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 flex items-center justify-between shadow-sm">
           <div>
@@ -188,7 +364,9 @@ export const GaiView: React.FC<GaiViewProps> = ({
       {/* Rankings Chart & Selected Zone Radial Inspector */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h3 className="text-base font-bold text-[#0b1f44]">Zone Gap Rankings</h3>
+          <h3 className="text-base font-bold text-[#0b1f44]">
+            Zone Gap Rankings (Weighted GAI · Demo)
+          </h3>
           <p className="text-xs text-slate-500 mb-4">
             Click any bar or table row to update the Selected Zone Detail gauge
           </p>
@@ -233,9 +411,11 @@ export const GaiView: React.FC<GaiViewProps> = ({
             <div className="flex items-start justify-between gap-2">
               <div>
                 <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 flex items-center gap-1.5">
-                  <Sliders className="h-3.5 w-3.5" /> Selected Zone Detail
+                  <Sliders className="h-3.5 w-3.5" /> Selected Zone Detail (Demo)
                 </span>
-                <h3 className="text-lg font-bold text-[#0b1f44] mt-0.5">{activeEntry.zone.name}</h3>
+                <h3 className="text-lg font-bold text-[#0b1f44] mt-0.5">
+                  {activeEntry.zone.name}
+                </h3>
               </div>
               <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${activeTier.badgeClass}`}>
                 {activeTier.label}
@@ -268,7 +448,7 @@ export const GaiView: React.FC<GaiViewProps> = ({
                 </svg>
                 <div className="absolute inset-0 flex flex-col items-center justify-center">
                   <span className="text-3xl font-extrabold text-[#0b1f44]">{activeEntry.gai}</span>
-                  <span className="text-[11px] text-slate-500">of 100 GAI</span>
+                  <span className="text-[11px] text-slate-500">Weighted GAI</span>
                 </div>
               </div>
             </div>
@@ -336,7 +516,7 @@ export const GaiView: React.FC<GaiViewProps> = ({
       {/* Component-wise Breakdown Table */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <h3 className="text-base font-bold text-[#0b1f44] mb-3">
-          Component-wise GAI Breakdown (Click row to inspect)
+          Component-wise Weighted GAI Breakdown (Illustrative Demo · Click row to inspect)
         </h3>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
@@ -349,7 +529,7 @@ export const GaiView: React.FC<GaiViewProps> = ({
                 <th className="py-2.5 px-3 text-right">
                   Grid ({includeGrid ? `${pct(weights.grid)}%` : '0%'})
                 </th>
-                <th className="py-2.5 px-3 text-right">GAI</th>
+                <th className="py-2.5 px-3 text-right">Weighted GAI</th>
                 <th className="py-2.5 pl-3 text-right">Priority</th>
               </tr>
             </thead>
@@ -378,9 +558,13 @@ export const GaiView: React.FC<GaiViewProps> = ({
                     <td className="py-2.5 px-3 text-right font-mono text-slate-500">
                       {zone.gaiComponents.gridConstraint}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono font-bold text-[#0b1f44]">{gai}</td>
+                    <td className="py-2.5 px-3 text-right font-mono font-bold text-[#0b1f44]">
+                      {gai}
+                    </td>
                     <td className="py-2.5 pl-3 text-right">
-                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${t.badgeClass}`}>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${t.badgeClass}`}
+                      >
                         {t.label}
                       </span>
                     </td>

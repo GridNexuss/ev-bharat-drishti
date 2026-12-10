@@ -1,5 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { BarChart3, Bike, Bus, Car, SlidersHorizontal, Truck } from 'lucide-react';
+import {
+  BarChart3,
+  Bike,
+  Bus,
+  Car,
+  FlaskConical,
+  ShieldCheck,
+  SlidersHorizontal,
+  Truck,
+} from 'lucide-react';
 import {
   MONTHLY_TREND,
   PUNE_ZONES,
@@ -8,10 +17,14 @@ import {
   getZoneDailyDemand,
   getZoneTotalEvs,
 } from '../data/puneData';
+import { BackendDataState } from '../hooks/useBackendData';
 
 interface DemandViewProps {
   selectedVehicle: VehicleCategory;
   onSelectVehicle: (v: VehicleCategory) => void;
+  backendData: BackendDataState;
+  demoMode: boolean;
+  onToggleDemoMode: (enabled: boolean) => void;
 }
 
 const SEGMENTS: {
@@ -56,7 +69,13 @@ const SEGMENTS: {
   },
 ];
 
-export const DemandView: React.FC<DemandViewProps> = ({ selectedVehicle, onSelectVehicle }) => {
+export const DemandView: React.FC<DemandViewProps> = ({
+  selectedVehicle,
+  onSelectVehicle,
+  backendData,
+  demoMode,
+  onToggleDemoMode,
+}) => {
   const [sortBy, setSortBy] = useState<'evs' | 'demand' | 'ratio'>('demand');
 
   const segmentTotals = useMemo(() => {
@@ -78,14 +97,14 @@ export const DemandView: React.FC<DemandViewProps> = ({ selectedVehicle, onSelec
   }, []);
 
   const sortedZones = useMemo(() => {
+    const totalSelectedDemand = PUNE_ZONES.reduce(
+      (acc, pz) => acc + getZoneDailyDemand(pz, selectedVehicle),
+      0
+    );
     const rows = PUNE_ZONES.map((z) => {
       const evs = getZoneTotalEvs(z, selectedVehicle);
       const demand = getZoneDailyDemand(z, selectedVehicle);
       const ratio = z.stations > 0 ? Math.round(evs / z.stations) : evs;
-      const totalSelectedDemand = PUNE_ZONES.reduce(
-        (acc, pz) => acc + getZoneDailyDemand(pz, selectedVehicle),
-        0
-      );
       const share = ((demand / (totalSelectedDemand || 1)) * 100).toFixed(1);
       return { zone: z, evs, demand, ratio, share };
     });
@@ -98,7 +117,6 @@ export const DemandView: React.FC<DemandViewProps> = ({ selectedVehicle, onSelec
     return rows;
   }, [selectedVehicle, sortBy]);
 
-  // Donut chart segments
   const donutArcs = useMemo(() => {
     const radius = 56;
     const circumference = 2 * Math.PI * radius;
@@ -121,7 +139,7 @@ export const DemandView: React.FC<DemandViewProps> = ({ selectedVehicle, onSelec
 
   const maxZoneEvs = Math.max(...PUNE_ZONES.map((z) => getZoneTotalEvs(z, 'All')));
   const maxZoneDemand = Math.max(...PUNE_ZONES.map((z) => getZoneDailyDemand(z, selectedVehicle)));
-  const totalStations = PUNE_ZONES.reduce((acc, z) => acc + z.stations, 0);
+  const totalPilotStations = PUNE_ZONES.reduce((acc, z) => acc + z.stations, 0);
   const selectedEvTotal =
     selectedVehicle === 'All'
       ? segmentTotals.totalEvs
@@ -132,76 +150,255 @@ export const DemandView: React.FC<DemandViewProps> = ({ selectedVehicle, onSelec
       : segmentTotals.totals[selectedVehicle].demand;
   const topDemandZone = sortedZones[0];
 
+  const liveZones = backendData.zones?.features ?? [];
+  const hasLiveStations = backendData.stations !== null;
+  const { nonSyntheticCount, syntheticCount, total: totalLiveStations } =
+    backendData.stationSummary;
+
+  if (!demoMode) {
+    return (
+      <div className="space-y-5">
+        {/* Navy Header Band — Real-Data Mode */}
+        <section className="rounded-2xl border border-[#163469] bg-gradient-to-r from-[#0a1d42] via-[#102c5e] to-[#0c244f] p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
+                <BarChart3 className="h-3.5 w-3.5" />
+                Stage 1 · Daily Public-Charging Demand
+              </div>
+              <span className="rounded-full border border-sky-300/40 bg-sky-500/20 px-2.5 py-0.5 text-[10px] font-bold text-sky-100">
+                Real-Data Mode · Analytics Unavailable
+              </span>
+            </div>
+            <h1 className="text-xl sm:text-2xl font-bold text-white mt-0.5">
+              EV Fleet &amp; Energy Demand by Category
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-200">
+              In Real-Data Mode, EV fleet counts and daily charging demand display as{' '}
+              <b>Unavailable</b> until persisted backend analytics runs are connected.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onToggleDemoMode(true)}
+            className="self-start lg:self-center inline-flex items-center gap-1.5 rounded-xl border border-purple-300/50 bg-purple-500/25 hover:bg-purple-500/35 px-4 py-2 text-xs font-bold text-white transition"
+          >
+            <FlaskConical className="h-3.5 w-3.5" />
+            Switch to Illustrative Demo Mode
+          </button>
+        </section>
+
+        {/* Headline KPI Cards — Strictly Unavailable in Real-Data Mode */}
+        <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div className="rounded-2xl border border-slate-200 border-t-4 border-t-[#0a1d42] bg-white p-4 shadow-sm">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Active Fleet ({selectedVehicle})
+            </div>
+            <div className="text-2xl sm:text-3xl font-black text-slate-500 mt-1">Unavailable</div>
+            <div className="text-xs text-slate-500 mt-1">VAHAN / analytics run pending</div>
+          </div>
+          <div className="rounded-2xl border border-slate-200 border-t-4 border-t-emerald-500 bg-white p-4 shadow-sm">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Daily Public Load
+            </div>
+            <div className="text-2xl sm:text-3xl font-black text-slate-500 mt-1">Unavailable</div>
+            <div className="text-xs text-slate-500 mt-1">Demand model API pending</div>
+          </div>
+          <div className="rounded-2xl border border-slate-200 border-t-4 border-t-amber-500 bg-white p-4 shadow-sm">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Fleet / Station Pressure
+            </div>
+            <div className="text-2xl sm:text-3xl font-black text-slate-500 mt-1">Unavailable</div>
+            <div className="text-xs text-slate-600 font-medium mt-1">
+              {hasLiveStations
+                ? `${nonSyntheticCount} non-synthetic + ${syntheticCount} synthetic = ${totalLiveStations} DB stations`
+                : 'Live stations unavailable'}
+            </div>
+          </div>
+          <div className="rounded-2xl border border-slate-200 border-t-4 border-t-emerald-600 bg-white p-4 shadow-sm">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Top Demand Zone
+            </div>
+            <div className="text-2xl sm:text-3xl font-black text-slate-500 mt-1">Unavailable</div>
+            <div className="text-xs text-slate-500 mt-1">Zone demand metrics pending</div>
+          </div>
+        </section>
+
+        {/* Provenance Policy Card */}
+        <section className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center space-y-2.5 shadow-sm">
+          <div className="text-sm font-bold text-[#0b1f44]">
+            Illustrative EV Fleet &amp; Demand Charts Are Hidden in Real-Data Mode
+          </div>
+          <p className="text-xs text-slate-600 max-w-2xl mx-auto leading-relaxed">
+            Per the unified analytical provenance policy across Overview, Demand, GAI, Maps, and
+            Reports, modeled category splits, monthly registration curves, and zone-level kWh
+            estimates are never substituted for live data. Switch to{' '}
+            <b>Illustrative Demo Mode</b> to explore the Pune pilot demand model.
+          </p>
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={() => onToggleDemoMode(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-purple-700 hover:bg-purple-800 px-4 py-2 text-xs font-bold text-white shadow-sm transition"
+            >
+              <FlaskConical className="h-3.5 w-3.5" />
+              Open Illustrative Demo Mode
+            </button>
+          </div>
+        </section>
+
+        {/* Canonical Zones Table — Real Zone Metadata + Unavailable Analytics */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 className="text-base font-bold text-[#0b1f44]">
+                Canonical Planning Zones — Demand Status
+              </h3>
+              <p className="text-xs text-slate-500">
+                Zone codes, names, and boundary provenance come from <code>/api/v1/zones</code>;
+                unintegrated analytical columns remain explicitly <b>Unavailable</b>.
+              </p>
+            </div>
+          </div>
+
+          {liveZones.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-xs text-slate-600">
+              {backendData.loading
+                ? 'Loading canonical planning zones from /api/v1/zones…'
+                : backendData.zonesError?.message ?? 'Planning zones unavailable from backend API.'}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 text-slate-500 uppercase text-[11px]">
+                    <th className="py-2.5 pr-4">Code</th>
+                    <th className="py-2.5 pr-4">Zone</th>
+                    <th className="py-2.5 px-3">Boundary Provenance</th>
+                    <th className="py-2.5 px-3 text-right">EVs ({selectedVehicle})</th>
+                    <th className="py-2.5 px-3 text-right">Daily Demand (kWh)</th>
+                    <th className="py-2.5 px-3 text-right">Connectors</th>
+                    <th className="py-2.5 pl-3 text-right">Demand Share</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {liveZones.map((z) => (
+                    <tr key={z.properties.zone_code} className="hover:bg-slate-50">
+                      <td className="py-2.5 pr-4 font-mono font-semibold text-[#0f2d63]">
+                        {z.properties.zone_code}
+                      </td>
+                      <td className="py-2.5 pr-4 font-semibold text-[#0b1f44]">
+                        {z.properties.zone_name}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            z.properties.is_synthetic
+                              ? 'bg-purple-50 text-purple-800 border border-purple-200'
+                              : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          }`}
+                        >
+                          {z.properties.is_synthetic ? 'Synthetic Boundary' : 'Non-Synthetic'}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 text-right text-slate-400 italic">Unavailable</td>
+                      <td className="py-2.5 px-3 text-right text-slate-400 italic">Unavailable</td>
+                      <td className="py-2.5 px-3 text-right text-slate-400 italic">Unavailable</td>
+                      <td className="py-2.5 pl-3 text-right text-slate-400 italic">Unavailable</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </div>
+    );
+  }
+
+  // ILLUSTRATIVE DEMO MODE
   return (
     <div className="space-y-5">
-      {/* Navy Header Band */}
-      <section className="rounded-2xl border border-[#163469] bg-gradient-to-r from-[#0a1d42] via-[#102c5e] to-[#0c244f] p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-md">
+      {/* Navy Header Band — Demo Mode */}
+      <section className="rounded-2xl border border-purple-700/60 bg-gradient-to-r from-[#0a1d42] via-[#1c2563] to-[#2e1659] p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-md">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
               <BarChart3 className="h-3.5 w-3.5" />
               Stage 1 · Daily Public-Charging Demand
             </div>
-            <span className="rounded-full border border-amber-300/40 bg-amber-500/20 px-2.5 py-0.5 text-[10px] font-bold text-amber-200">
-              Illustrative Pilot Model · Analytics API Pending
+            <span className="rounded-full border border-purple-300/40 bg-purple-500/30 px-2.5 py-0.5 text-[10px] font-bold text-purple-100">
+              Illustrative Demo Mode · Local Pilot Model
             </span>
           </div>
           <h1 className="text-xl sm:text-2xl font-bold text-white mt-0.5">
-            EV Fleet &amp; Energy Demand by Category
+            EV Fleet &amp; Energy Demand by Category (Demo)
           </h1>
           <p className="text-xs sm:text-sm text-slate-200">
-            Click any vehicle card below to filter zone demand, shares, and Stage 1 assumptions.
+            Click any vehicle card below to filter illustrative pilot zone demand, shares, and Stage
+            1 calibration assumptions.
           </p>
         </div>
-        {selectedVehicle !== 'All' && (
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+          {selectedVehicle !== 'All' && (
+            <button
+              onClick={() => onSelectVehicle('All')}
+              className="rounded-xl border border-emerald-400/40 bg-emerald-500/20 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500/30 transition"
+            >
+              Show All Vehicles
+            </button>
+          )}
           <button
-            onClick={() => onSelectVehicle('All')}
-            className="self-start sm:self-center rounded-xl border border-emerald-400/40 bg-emerald-500/20 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500/30 transition"
+            type="button"
+            onClick={() => onToggleDemoMode(false)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 hover:bg-white/20 px-3.5 py-2 text-xs font-semibold text-white transition"
           >
-            Show All Vehicles
+            <ShieldCheck className="h-3.5 w-3.5" />
+            Real-Data Mode
           </button>
-        )}
+        </div>
       </section>
 
       {/* Punchy Headline Numbers Strip */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="rounded-2xl border border-slate-200 border-t-4 border-t-[#0a1d42] bg-white p-4 shadow-sm">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Active Fleet ({selectedVehicle})
+            Demo Fleet ({selectedVehicle})
           </div>
           <div className="text-3xl font-black text-[#0b1f44] tabular-nums mt-1">
             {selectedEvTotal.toLocaleString()}
           </div>
           <div className="text-xs text-[#0f2d63] font-semibold mt-1">
-            {Math.round((selectedEvTotal / (segmentTotals.totalEvs || 1)) * 100)}% of district fleet
+            {Math.round((selectedEvTotal / (segmentTotals.totalEvs || 1)) * 100)}% of illustrative
+            fleet
           </div>
         </div>
         <div className="rounded-2xl border border-slate-200 border-t-4 border-t-emerald-500 bg-white p-4 shadow-sm">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Daily Public Load
+            Demo Daily Public Load
           </div>
           <div className="text-3xl font-black text-[#0f2d63] tabular-nums mt-1">
             {(selectedDemandTotal / 1000).toFixed(1)}k{' '}
             <span className="text-sm font-bold text-slate-500">kWh</span>
           </div>
-          <div className="text-xs text-emerald-700 font-semibold mt-1">
-            +51.4% Jan → Oct trajectory
+          <div className="text-xs text-purple-700 font-semibold mt-1">
+            Illustrative Jan → Oct model
           </div>
         </div>
         <div className="rounded-2xl border border-slate-200 border-t-4 border-t-amber-500 bg-white p-4 shadow-sm">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Fleet / Station Pressure
+            Demo Fleet / Station Pressure
           </div>
           <div className="text-3xl font-black text-amber-600 tabular-nums mt-1">
-            {Math.round(selectedEvTotal / (totalStations || 1)).toLocaleString()}
+            {Math.round(selectedEvTotal / (totalPilotStations || 1)).toLocaleString()}
           </div>
           <div className="text-xs text-slate-600 font-medium mt-1">
-            EVs per public station ({totalStations} total)
+            EVs per pilot station ({totalPilotStations} demo total)
           </div>
         </div>
         <div className="rounded-2xl border border-slate-200 border-t-4 border-t-emerald-600 bg-white p-4 shadow-sm">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Top Demand Zone
+            Top Demo Demand Zone
           </div>
           <div className="text-2xl sm:text-3xl font-black text-emerald-700 truncate mt-1">
             {topDemandZone?.zone.shortName}
@@ -253,9 +450,9 @@ export const DemandView: React.FC<DemandViewProps> = ({ selectedVehicle, onSelec
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Donut Chart */}
         <div className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h3 className="text-base font-bold text-[#0b1f44]">EV Registrations by Category</h3>
+          <h3 className="text-base font-bold text-[#0b1f44]">EV Registrations by Category (Demo)</h3>
           <p className="text-xs text-slate-500 mb-4">
-            Total modeled Pune District fleet: {segmentTotals.totalEvs.toLocaleString()} EVs
+            Illustrative Pune District pilot fleet: {segmentTotals.totalEvs.toLocaleString()} EVs
           </p>
           <div className="flex flex-col sm:flex-row items-center gap-6">
             <div className="relative w-40 h-40 shrink-0">
@@ -278,9 +475,7 @@ export const DemandView: React.FC<DemandViewProps> = ({ selectedVehicle, onSelec
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
                 <span className="text-lg font-extrabold text-[#0b1f44]">
-                  {selectedVehicle === 'All'
-                    ? '67.5k'
-                    : `${(segmentTotals.totals[selectedVehicle].evs / 1000).toFixed(1)}k`}
+                  {`${(selectedEvTotal / 1000).toFixed(1)}k`}
                 </span>
                 <span className="text-[10px] text-slate-500 uppercase">{selectedVehicle}</span>
               </div>
@@ -312,10 +507,10 @@ export const DemandView: React.FC<DemandViewProps> = ({ selectedVehicle, onSelec
         {/* Zone-wise Stacked Bar Chart */}
         <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <h3 className="text-base font-bold text-[#0b1f44]">
-            Zone-wise EV Registrations by Category
+            Zone-wise EV Registrations by Category (Demo)
           </h3>
           <p className="text-xs text-slate-500 mb-4">
-            Segmented fleet pressure across all 10 Pune analysis zones
+            Illustrative fleet pressure across 10 Pune pilot zones
           </p>
           <div className="space-y-2.5">
             {PUNE_ZONES.map((z) => {
@@ -361,8 +556,12 @@ export const DemandView: React.FC<DemandViewProps> = ({ selectedVehicle, onSelec
       {/* District Daily Energy Trend & Zone-wise Daily Demand */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h3 className="text-base font-bold text-[#0b1f44]">Estimated Daily Energy Demand Trend</h3>
-          <p className="text-xs text-slate-500 mb-3">District aggregate kWh/day (Jan–Oct 2026)</p>
+          <h3 className="text-base font-bold text-[#0b1f44]">
+            Estimated Daily Energy Demand Trend (Demo)
+          </h3>
+          <p className="text-xs text-slate-500 mb-3">
+            Illustrative district aggregate kWh/day (Jan–Oct 2026)
+          </p>
           <div className="flex items-end gap-2 h-44 pt-4">
             {MONTHLY_TREND.map((m) => {
               const hPct = (m.demandKwh / 90000) * 100;
@@ -386,7 +585,7 @@ export const DemandView: React.FC<DemandViewProps> = ({ selectedVehicle, onSelec
 
         <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <h3 className="text-base font-bold text-[#0b1f44]">
-            Zone-wise Daily Charging Demand ({selectedVehicle})
+            Zone-wise Daily Charging Demand ({selectedVehicle} · Demo)
           </h3>
           <p className="text-xs text-slate-500 mb-3">
             Formula: Σ [ vehicles × km/day × kWh/km × public share ]
@@ -418,10 +617,11 @@ export const DemandView: React.FC<DemandViewProps> = ({ selectedVehicle, onSelec
           <div>
             <h3 className="text-base font-bold text-[#0b1f44] flex items-center gap-2">
               <SlidersHorizontal className="h-4 w-4 text-emerald-600" />
-              Stage 1 Model Parameters (Pilot Calibration Inputs)
+              Stage 1 Model Parameters (Illustrative Pilot Calibration Inputs)
             </h3>
             <p className="text-xs text-slate-500">
-              Based on Saxena, Gopal &amp; Phadke powertrain benchmark; to be calibrated with ARAI/ICAT telematics.
+              Based on Saxena, Gopal &amp; Phadke powertrain benchmark; to be calibrated with
+              ARAI/ICAT telematics.
             </p>
           </div>
         </div>
@@ -443,7 +643,9 @@ export const DemandView: React.FC<DemandViewProps> = ({ selectedVehicle, onSelec
                   <td className="py-2.5 pr-4 font-bold text-[#0b1f44]">{item.label}</td>
                   <td className="py-2.5 px-3 font-mono text-slate-700">{item.kmPerDay}</td>
                   <td className="py-2.5 px-3 font-mono text-slate-700">{item.kwhPerKm}</td>
-                  <td className="py-2.5 px-3 font-mono text-[#0f2d63] font-semibold">{item.publicSharePct}%</td>
+                  <td className="py-2.5 px-3 font-mono text-[#0f2d63] font-semibold">
+                    {item.publicSharePct}%
+                  </td>
                   <td className="py-2.5 px-3 font-mono text-emerald-700 font-semibold">
                     {item.estKwhPerVehDay}
                   </td>
@@ -459,7 +661,7 @@ export const DemandView: React.FC<DemandViewProps> = ({ selectedVehicle, onSelec
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <h3 className="text-base font-bold text-[#0b1f44]">
-            Demand Comparison Across Pune Analysis Zones
+            Demand Comparison Across Pune Pilot Zones (Illustrative Demo)
           </h3>
           <div className="flex items-center gap-1.5 text-xs">
             <span className="text-slate-500">Sort by:</span>
@@ -467,7 +669,7 @@ export const DemandView: React.FC<DemandViewProps> = ({ selectedVehicle, onSelec
               [
                 { id: 'demand', label: 'Demand' },
                 { id: 'evs', label: 'EVs' },
-                { id: 'ratio', label: 'EV/Charger' },
+                { id: 'ratio', label: 'EV/Station' },
               ] as const
             ).map((s) => (
               <button
@@ -492,7 +694,7 @@ export const DemandView: React.FC<DemandViewProps> = ({ selectedVehicle, onSelec
                 <th className="py-2.5 px-3">Area Type</th>
                 <th className="py-2.5 px-3 text-right">EVs</th>
                 <th className="py-2.5 px-3 text-right">Daily Demand (kWh)</th>
-                <th className="py-2.5 px-3 text-right">Stations</th>
+                <th className="py-2.5 px-3 text-right">Pilot Stations</th>
                 <th className="py-2.5 px-3 text-right">EV / Station</th>
                 <th className="py-2.5 pl-3 text-right">Demand Share</th>
               </tr>

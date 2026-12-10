@@ -6,12 +6,14 @@ import {
   ChevronRight,
   Database,
   ExternalLink,
+  FlaskConical,
   GitMerge,
   Layers,
   Loader2,
   RefreshCw,
   Search,
   ShieldAlert,
+  ShieldCheck,
   X,
 } from 'lucide-react';
 import {
@@ -31,6 +33,8 @@ interface DataViewProps {
   globalSearch: string;
   onChangeGlobalSearch: (val: string) => void;
   backendData: BackendDataState;
+  demoMode: boolean;
+  onToggleDemoMode: (enabled: boolean) => void;
 }
 
 type SortKey =
@@ -154,11 +158,12 @@ export const DataView: React.FC<DataViewProps> = ({
   globalSearch,
   onChangeGlobalSearch,
   backendData,
+  demoMode,
+  onToggleDemoMode,
 }) => {
   const [provenanceFilter, setProvenanceFilter] = useState<'all' | 'actual' | 'unverified' | 'synthetic'>('all');
   const [accessFilter, setAccessFilter] = useState<string>('all');
   const [qaFilter, setQaFilter] = useState<string>('all');
-  const [useOfflineFallback, setUseOfflineFallback] = useState<boolean>(false);
   const [sortKey, setSortKey] = useState<SortKey>('name');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [page, setPage] = useState(1);
@@ -169,14 +174,7 @@ export const DataView: React.FC<DataViewProps> = ({
   const [showPipeline, setShowPipeline] = useState(false);
 
   const pageSize = 10;
-  const hasLiveStations = backendData.stations !== null;
-  const isOfflineMode = !backendData.loading && !backendData.isApiReachable;
-
-  useEffect(() => {
-    if (hasLiveStations || backendData.isApiReachable) {
-      setUseOfflineFallback(false);
-    }
-  }, [hasLiveStations, backendData.isApiReachable]);
+  const hasLiveStations = !demoMode && backendData.stations !== null;
 
   useEffect(() => {
     if (!selectedRow || selectedRow.apiId === null) {
@@ -207,14 +205,14 @@ export const DataView: React.FC<DataViewProps> = ({
   }, [selectedRow]);
 
   const rows = useMemo<NormalizedStationRow[]>(() => {
+    if (demoMode) {
+      return normalizeFallbackStations();
+    }
     if (hasLiveStations) {
       return (backendData.stations?.features ?? []).map(normalizeApiStation);
     }
-    if (isOfflineMode && useOfflineFallback) {
-      return normalizeFallbackStations();
-    }
     return [];
-  }, [hasLiveStations, backendData.stations, isOfflineMode, useOfflineFallback]);
+  }, [demoMode, hasLiveStations, backendData.stations]);
 
   const filtered = useMemo(() => {
     const q = globalSearch.trim().toLowerCase();
@@ -338,14 +336,17 @@ export const DataView: React.FC<DataViewProps> = ({
             <div className="text-2xl font-black text-[#0b1f44] tabular-nums mt-0.5">
               {backendData.stationSummary.total}
             </div>
-            <div className="text-[11px] text-slate-500">Live from /api/v1/stations</div>
+            <div className="text-[11px] text-slate-500">
+              {backendData.stationSummary.nonSyntheticCount} non-synthetic +{' '}
+              {backendData.stationSummary.syntheticCount} synthetic
+            </div>
           </div>
           <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5 shadow-sm">
             <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
-              Actual Source (OSM)
+              Non-Synthetic Records
             </div>
             <div className="text-2xl font-black text-emerald-700 tabular-nums mt-0.5">
-              {backendData.stationSummary.actualCount}
+              {backendData.stationSummary.nonSyntheticCount}
             </div>
             <div className="text-[11px] text-emerald-800/80">
               {backendData.stationSummary.osmCount} OpenStreetMap (is_synthetic=false)
@@ -364,7 +365,7 @@ export const DataView: React.FC<DataViewProps> = ({
           </div>
           <div className="rounded-xl border border-purple-200 bg-purple-50/60 p-3.5 shadow-sm">
             <div className="text-[11px] font-bold uppercase tracking-wider text-purple-800">
-              Synthetic Samples
+              Synthetic Records
             </div>
             <div className="text-2xl font-black text-purple-700 tabular-nums mt-0.5">
               {backendData.stationSummary.syntheticCount}
@@ -423,7 +424,7 @@ export const DataView: React.FC<DataViewProps> = ({
       )}
 
       {/* Loading / Error / Unavailable Banner */}
-      {backendData.loading && !hasLiveStations && (
+      {!demoMode && backendData.loading && !hasLiveStations && (
         <div className="rounded-2xl border border-sky-200 bg-sky-50 px-5 py-6 flex items-center gap-3 text-sm text-sky-900 shadow-sm">
           <Loader2 className="h-5 w-5 animate-spin text-sky-600 shrink-0" />
           <div>
@@ -433,7 +434,7 @@ export const DataView: React.FC<DataViewProps> = ({
         </div>
       )}
 
-      {!backendData.loading && !hasLiveStations && (
+      {!demoMode && !backendData.loading && !hasLiveStations && (
         <div className="rounded-2xl border border-amber-300 bg-amber-50 p-5 space-y-3 shadow-sm">
           <div className="flex items-start gap-3">
             <AlertCircle className="h-5 w-5 text-amber-700 shrink-0 mt-0.5" />
@@ -445,7 +446,7 @@ export const DataView: React.FC<DataViewProps> = ({
               </div>
               <p className="text-xs text-amber-900">
                 {backendData.stationsError?.message ??
-                  `Could not load /api/v1/stations from ${API_BASE_URL}. Start the local FastAPI backend and PostGIS database, then click Retry.`}
+                  `Could not load /api/v1/stations from ${API_BASE_URL}. Local demo fixtures are never substituted in Real-Data Mode.`}
               </p>
             </div>
           </div>
@@ -458,27 +459,37 @@ export const DataView: React.FC<DataViewProps> = ({
               <RefreshCw className="h-3.5 w-3.5" />
               Retry Live API
             </button>
-            {isOfflineMode ? (
-              <button
-                type="button"
-                onClick={() => setUseOfflineFallback((v) => !v)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 transition"
-              >
-                {useOfflineFallback
-                  ? 'Hide Offline Pilot Fixtures'
-                  : 'Preview Offline Synthetic Pilot Fixtures'}
-              </button>
-            ) : (
-              <span className="text-[11px] font-medium text-amber-900">
-                Offline demo fixtures are disabled during partial API failures.
-              </span>
-            )}
+            <button
+              type="button"
+              onClick={() => onToggleDemoMode(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-purple-300 bg-purple-50 hover:bg-purple-100 px-3.5 py-1.5 text-xs font-bold text-purple-800 transition"
+            >
+              <FlaskConical className="h-3.5 w-3.5" />
+              Switch to Illustrative Demo Mode
+            </button>
           </div>
         </div>
       )}
 
+      {demoMode && (
+        <div className="rounded-2xl border border-purple-200 bg-purple-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-purple-950">
+          <span>
+            <b>Illustrative Demo Mode:</b> Showing {rows.length} static local pilot station
+            fixtures (<code>is_synthetic=true</code>).
+          </span>
+          <button
+            type="button"
+            onClick={() => onToggleDemoMode(false)}
+            className="inline-flex items-center gap-1 rounded-lg bg-purple-700 hover:bg-purple-800 px-3 py-1 text-[11px] font-bold text-white transition"
+          >
+            <ShieldCheck className="h-3 w-3" />
+            Return to Real-Data Mode
+          </button>
+        </div>
+      )}
+
       {/* Filter Bar */}
-      {(hasLiveStations || (isOfflineMode && useOfflineFallback)) && (
+      {(hasLiveStations || demoMode) && (
         <>
           <section className="rounded-2xl border border-slate-200 bg-white p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-center shadow-sm">
             <div className="lg:col-span-2 relative">

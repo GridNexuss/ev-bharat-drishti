@@ -6,12 +6,14 @@ import {
   ChevronDown,
   Database,
   FileText,
+  FlaskConical,
   LayoutGrid,
   Lightbulb,
   Map as MapIcon,
   RefreshCw,
   Search,
   ShieldAlert,
+  ShieldCheck,
   Wifi,
   WifiOff,
   Zap,
@@ -37,7 +39,7 @@ const NAV_TABS: {
   { id: 'maps', label: 'Maps', sub: 'Live Pune GIS', icon: MapIcon },
   { id: 'overview', label: 'Overview', sub: 'Images & KPIs', icon: LayoutGrid },
   { id: 'demand', label: 'Demand', sub: 'Fleet & kWh', icon: BarChart3 },
-  { id: 'gai', label: 'GAI', sub: 'Gap Index', icon: ShieldAlert },
+  { id: 'gai', label: 'GAI', sub: 'Weighted GAI', icon: ShieldAlert },
   { id: 'sites', label: 'Sites', sub: 'MCLP Hubs', icon: Lightbulb },
   { id: 'data', label: 'Data', sub: 'Station list', icon: Database },
   { id: 'reports', label: 'Reports', sub: 'PDF & CSV', icon: FileText },
@@ -46,9 +48,10 @@ const NAV_TABS: {
 export function App() {
   // First thing seen on open MUST be Maps
   const [activeTab, setActiveTab] = useState<TabId>('maps');
+  // Explicit analytical provenance mode: Real-Data Mode is default; Illustrative Demo Mode is opt-in
+  const [demoMode, setDemoMode] = useState<boolean>(false);
   const [selectedVehicle, setSelectedVehicle] = useState<VehicleCategory>('All');
-  // Canonical backend zone code for Hinjewadi IT Corridor is PNQ-PAZ-01 (see utils/zoneMapping.ts)
-  const [selectedZoneId, setSelectedZoneId] = useState<string>('hinjawadi');
+  const [selectedZoneId, setSelectedZoneId] = useState<string>('PNQ-PAZ-01');
   const [focusSiteId, setFocusSiteId] = useState<string | null>(null);
   const [globalSearch, setGlobalSearch] = useState('');
 
@@ -65,6 +68,17 @@ export function App() {
 
   const backendData = useBackendData();
   const headerRef = useRef<HTMLDivElement | null>(null);
+
+  const handleToggleDemoMode = (enabled: boolean) => {
+    setDemoMode(enabled);
+    if (enabled) {
+      setSelectedZoneId('hinjawadi');
+    } else {
+      const firstCanonicalCode =
+        backendData.zones?.features[0]?.properties.zone_code ?? 'PNQ-PAZ-01';
+      setSelectedZoneId(firstCanonicalCode);
+    }
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -111,8 +125,10 @@ export function App() {
     setActiveTab('maps');
   };
 
-  const liveZoneCount = backendData.zones?.pagination?.total ?? backendData.zones?.features.length ?? null;
+  const liveZoneCount =
+    backendData.zones?.pagination?.total ?? backendData.zones?.features.length ?? null;
   const liveStationCount = backendData.stations ? backendData.stationSummary.total : null;
+  const { nonSyntheticCount, syntheticCount, total: totalStations } = backendData.stationSummary;
 
   return (
     <div className="min-h-screen bg-slate-50 text-[#0b1f44] flex">
@@ -172,20 +188,31 @@ export function App() {
           </nav>
         </div>
 
-        {/* Bottom Pilot Region & API Status Badge */}
+        {/* Bottom Pilot Region, Data Mode & API Status Badge */}
         <div className="rounded-xl border border-white/15 bg-[#0f2857] p-3 text-xs space-y-1.5 mt-4">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">
-            Pilot Region
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+              Pilot Region
+            </span>
+            <span
+              className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase ${
+                demoMode
+                  ? 'bg-purple-500/30 text-purple-200 border border-purple-400/40'
+                  : 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/30'
+              }`}
+            >
+              {demoMode ? 'Demo Mode' : 'Real Data'}
+            </span>
           </div>
           <div className="font-bold text-white">Pune District, Maharashtra</div>
           <div className="text-[10px] text-slate-300">
-            {liveZoneCount !== null && liveStationCount !== null
-              ? `${liveZoneCount} Live Zones · ${liveStationCount} DB Stations`
-              : backendData.isApiReachable
-              ? `${liveZoneCount !== null ? `${liveZoneCount} Live Zones` : 'Zones Unavailable'} · ${
-                  liveStationCount !== null ? `${liveStationCount} DB Stations` : 'Stations Unavailable'
-                }`
-              : '10 Pilot Zones · Techfest IIT Bombay'}
+            {demoMode
+              ? 'Illustrative Demo · 10 Pilot Zones'
+              : liveZoneCount !== null && liveStationCount !== null
+              ? `${liveZoneCount} Canonical Zones · ${nonSyntheticCount}+${syntheticCount}=${liveStationCount} Stations`
+              : `${liveZoneCount !== null ? `${liveZoneCount} Zones` : 'Zones Unavailable'} · ${
+                  liveStationCount !== null ? `${liveStationCount} Stations` : 'Stations Unavailable'
+                }`}
           </div>
           <div className="pt-1 border-t border-white/10 flex items-center justify-between text-[10px]">
             <span
@@ -280,8 +307,40 @@ export function App() {
               </div>
             </form>
 
-            {/* Right Controls: Vehicle Filter, Alerts, Planner Badge */}
-            <div className="flex items-center gap-2">
+            {/* Right Controls: Explicit Data Mode Switcher, Vehicle Filter, Alerts, Planner Badge */}
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Explicit Real-Data vs Illustrative Demo Mode Switcher */}
+              <div
+                role="group"
+                aria-label="Analytical data mode"
+                className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-bold"
+              >
+                <button
+                  type="button"
+                  onClick={() => handleToggleDemoMode(false)}
+                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 transition ${
+                    !demoMode
+                      ? 'bg-[#0a1d42] text-white shadow-sm'
+                      : 'text-slate-600 hover:text-[#0b1f44]'
+                  }`}
+                >
+                  <ShieldCheck className="h-3 w-3" />
+                  Real Data
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleToggleDemoMode(true)}
+                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 transition ${
+                    demoMode
+                      ? 'bg-purple-700 text-white shadow-sm'
+                      : 'text-slate-600 hover:text-purple-800'
+                  }`}
+                >
+                  <FlaskConical className="h-3 w-3" />
+                  Demo Mode
+                </button>
+              </div>
+
               <div className="relative">
                 <button
                   onClick={() => {
@@ -341,23 +400,25 @@ export function App() {
                 </button>
 
                 {notifOpen && (
-                  <div className="absolute right-0 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-3 shadow-xl z-50 space-y-2 text-xs">
+                  <div className="absolute right-0 mt-2 w-80 rounded-xl border border-slate-200 bg-white p-3 shadow-xl z-50 space-y-2 text-xs">
                     <div className="font-bold text-[#0b1f44] pb-1 border-b border-slate-100">
-                      System &amp; Planning Notices
+                      System &amp; Provenance Notices
                     </div>
                     <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-2 text-emerald-900">
                       <b>Backend API:</b>{' '}
-                      {backendData.isDbConnected && backendData.zones !== null && backendData.stations !== null
-                        ? `Connected (${backendData.stationSummary.total} stations, ${liveZoneCount ?? 0} zones).`
+                      {backendData.isDbConnected &&
+                      backendData.zones !== null &&
+                      backendData.stations !== null
+                        ? `Connected (${nonSyntheticCount} non-synthetic + ${syntheticCount} synthetic = ${totalStations} total stations, ${liveZoneCount ?? 0} canonical zones).`
                         : backendData.isApiReachable
-                        ? 'FastAPI reachable with partial endpoint availability; failed endpoints are shown as unavailable.'
-                        : `Offline at ${API_BASE_URL}; showing local pilot fixtures.`}
+                        ? 'FastAPI reachable with partial endpoint availability; failed endpoints are shown as Unavailable.'
+                        : `Offline at ${API_BASE_URL}; unavailable datasets remain labelled Unavailable in Real-Data Mode.`}
                     </div>
-                    <div className="rounded-lg bg-amber-50 border border-amber-200 p-2 text-amber-900">
-                      <b>Analytics Engine:</b> Demand, supply, and GAI views use illustrative pilot figures until analytics endpoints are integrated.
+                    <div className="rounded-lg bg-purple-50 border border-purple-200 p-2 text-purple-900">
+                      <b>Analytical Provenance Policy:</b> In Real-Data Mode, unavailable demand, EV counts, connector counts, and Weighted GAI display as <b>Unavailable</b>. Illustrative pilot analytics are isolated in Demo Mode.
                     </div>
                     <div className="rounded-lg bg-slate-50 border border-slate-200 p-2 text-slate-700">
-                      <b>Provenance:</b> Real OSM records (`is_synthetic=false`), unverified attributes, and synthetic samples (`is_synthetic=true`) are labelled separately.
+                      <b>Station Provenance:</b> Non-synthetic records (<code>is_synthetic=false</code>), partial/unverified attributes, and synthetic records (<code>is_synthetic=true</code>) are counted and labelled separately.
                     </div>
                   </div>
                 )}
@@ -378,42 +439,82 @@ export function App() {
 
         {/* Main Workspace */}
         <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto space-y-4">
-          {/* Provenance & Live API Status Bar */}
-          <div className="no-print rounded-xl border border-emerald-200 bg-emerald-50/80 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-950">
-            <div className="flex items-center gap-2 min-w-0">
-              <AlertTriangle className="h-4 w-4 text-emerald-700 shrink-0" />
-              <span>
-                {backendData.isDbConnected && backendData.zones !== null && backendData.stations !== null ? (
-                  <>
-                    <b>Live FastAPI + PostGIS connected</b> ({backendData.stationSummary.osmCount} OSM actual +{' '}
-                    {backendData.stationSummary.syntheticCount} synthetic station records,{' '}
-                    {liveZoneCount ?? 0} canonical planning zones · Active scenario: ₹{backendData.scenario.budgetLakh} L /{' '}
-                    {backendData.scenario.maxTravelMinutes}m / {backendData.scenario.avgSpeedKmph} km/h).
-                  </>
-                ) : backendData.isApiReachable ? (
-                  <>
-                    <b>FastAPI reachable ({API_BASE_URL})</b> — partial endpoint availability; unavailable datasets are shown as unavailable rather than substituted with pilot demo fixtures.
-                  </>
-                ) : (
-                  <>
-                    <b>FastAPI offline ({API_BASE_URL})</b> — displaying clearly labelled local illustrative pilot fixtures until the backend is started.
-                  </>
-                )}
-              </span>
+          {/* Provenance & Data Mode Status Bar */}
+          {demoMode ? (
+            <div className="no-print rounded-xl border border-purple-300 bg-purple-50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-purple-950">
+              <div className="flex items-center gap-2 min-w-0">
+                <FlaskConical className="h-4 w-4 text-purple-700 shrink-0" />
+                <span>
+                  <b>Illustrative Demo Mode Active</b> — Displaying local Pune pilot fixtures for EV counts, daily demand, connector mix, and Weighted GAI. Not live backend measurements.
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleToggleDemoMode(false)}
+                  className="inline-flex items-center gap-1 rounded-lg bg-purple-700 hover:bg-purple-800 px-3 py-1 text-[11px] font-bold text-white transition"
+                >
+                  <ShieldCheck className="h-3 w-3" />
+                  Return to Real-Data Mode
+                </button>
+                <DataInfoTooltip compact align="right" demoMode={demoMode} backendData={backendData} />
+              </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={backendData.refresh}
-                disabled={backendData.loading}
-                className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 transition"
-              >
-                <RefreshCw className={`h-3 w-3 ${backendData.loading ? 'animate-spin' : ''}`} />
-                {backendData.loading ? 'Syncing…' : 'Sync API'}
-              </button>
-              <DataInfoTooltip compact align="right" />
+          ) : (
+            <div className="no-print rounded-xl border border-emerald-200 bg-emerald-50/80 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-950">
+              <div className="flex items-center gap-2 min-w-0">
+                <AlertTriangle className="h-4 w-4 text-emerald-700 shrink-0" />
+                <span>
+                  {backendData.isDbConnected &&
+                  backendData.zones !== null &&
+                  backendData.stations !== null ? (
+                    <>
+                      <b>Real-Data Mode · FastAPI + PostGIS connected</b> ({nonSyntheticCount}{' '}
+                      non-synthetic + {syntheticCount} synthetic = {totalStations} total stations,{' '}
+                      {liveZoneCount ?? 0} canonical planning zones · Active scenario: ₹
+                      {backendData.scenario.budgetLakh} L / {backendData.scenario.maxTravelMinutes}m
+                      / {backendData.scenario.avgSpeedKmph} km/h
+                      {backendData.optimisationLoading ? ' · Recalculating…' : ''}). Unavailable
+                      demand, EV, connector &amp; Weighted GAI metrics display as{' '}
+                      <b>Unavailable</b>.
+                    </>
+                  ) : backendData.isApiReachable ? (
+                    <>
+                      <b>Real-Data Mode · FastAPI reachable ({API_BASE_URL})</b> — partial endpoint
+                      availability; unavailable datasets display as <b>Unavailable</b> rather than
+                      substituting demo fixtures.
+                    </>
+                  ) : (
+                    <>
+                      <b>Real-Data Mode · FastAPI offline ({API_BASE_URL})</b> — live endpoints are{' '}
+                      <b>Unavailable</b>. Switch to Illustrative Demo Mode to inspect local pilot
+                      fixtures.
+                    </>
+                  )}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={backendData.refresh}
+                  disabled={backendData.loading}
+                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 transition"
+                >
+                  <RefreshCw className={`h-3 w-3 ${backendData.loading ? 'animate-spin' : ''}`} />
+                  {backendData.loading ? 'Syncing…' : 'Sync API'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleToggleDemoMode(true)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-purple-300 bg-purple-50 px-2.5 py-1 text-[11px] font-semibold text-purple-800 hover:bg-purple-100 transition"
+                >
+                  <FlaskConical className="h-3 w-3" />
+                  Demo Mode
+                </button>
+                <DataInfoTooltip compact align="right" demoMode={demoMode} backendData={backendData} />
+              </div>
             </div>
-          </div>
+          )}
 
           {activeTab === 'maps' && (
             <MapsView
@@ -426,6 +527,8 @@ export function App() {
               weights={gaiWeights}
               backendData={backendData}
               activeOptimisation={backendData.activeOptimisation}
+              demoMode={demoMode}
+              onToggleDemoMode={handleToggleDemoMode}
             />
           )}
 
@@ -437,6 +540,8 @@ export function App() {
               onSelectZoneAndGai={handleSelectZoneAndGai}
               weights={gaiWeights}
               backendData={backendData}
+              demoMode={demoMode}
+              onToggleDemoMode={handleToggleDemoMode}
             />
           )}
 
@@ -444,6 +549,9 @@ export function App() {
             <DemandView
               selectedVehicle={selectedVehicle}
               onSelectVehicle={setSelectedVehicle}
+              backendData={backendData}
+              demoMode={demoMode}
+              onToggleDemoMode={handleToggleDemoMode}
             />
           )}
 
@@ -454,6 +562,9 @@ export function App() {
               onOpenOnMap={handleSelectZoneAndMap}
               weights={gaiWeights}
               onChangeWeights={setGaiWeights}
+              backendData={backendData}
+              demoMode={demoMode}
+              onToggleDemoMode={handleToggleDemoMode}
             />
           )}
 
@@ -462,6 +573,8 @@ export function App() {
               selectedVehicle={selectedVehicle}
               onLocateSiteOnMap={handleLocateSiteOnMap}
               backendData={backendData}
+              demoMode={demoMode}
+              onToggleDemoMode={handleToggleDemoMode}
             />
           )}
 
@@ -470,17 +583,25 @@ export function App() {
               globalSearch={globalSearch}
               onChangeGlobalSearch={setGlobalSearch}
               backendData={backendData}
+              demoMode={demoMode}
+              onToggleDemoMode={handleToggleDemoMode}
             />
           )}
 
           {activeTab === 'reports' && (
-            <ReportsView weights={gaiWeights} backendData={backendData} />
+            <ReportsView
+              weights={gaiWeights}
+              backendData={backendData}
+              demoMode={demoMode}
+              onToggleDemoMode={handleToggleDemoMode}
+            />
           )}
         </main>
 
         {/* Footer */}
         <footer className="no-print border-t border-slate-200 bg-white px-6 py-3.5 text-center text-[11px] text-slate-500">
-          <span className="font-semibold text-[#0b1f44]">EV-Bharat Drishti</span> · Pune District Pilot · Challenge 1: EV Infra Map India · Techfest IIT Bombay
+          <span className="font-semibold text-[#0b1f44]">EV-Bharat Drishti</span> · Pune District
+          Pilot · Challenge 1: EV Infra Map India · Techfest IIT Bombay
         </footer>
       </div>
     </div>

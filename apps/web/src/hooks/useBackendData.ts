@@ -37,9 +37,17 @@ export function toOptimisationRequest(
   };
 }
 
+export function getScenarioKey(request: PuneOptimisationRequest): string {
+  return `${request.budget_inr}|${request.max_travel_minutes}|${request.avg_speed_kmph}`;
+}
+
 export interface StationSourceSummary {
   total: number;
+  returnedCount: number;
+  nonSyntheticCount: number;
+  /** Alias for nonSyntheticCount kept for backward compatibility */
   actualCount: number;
+  /** Non-synthetic OpenStreetMap records only (never double-counts synthetic records) */
   osmCount: number;
   syntheticCount: number;
   unknownPowerCount: number;
@@ -59,9 +67,13 @@ export interface BackendDataState {
   stationsError: ApiErrorInfo | null;
   scenario: OptimisationScenarioParams;
   scenarioRequest: PuneOptimisationRequest;
+  currentScenarioKey: string;
   updateScenario: (patch: Partial<OptimisationScenarioParams>) => void;
   resetScenario: () => void;
+  /** Always null when optimisation is stale/recalculating for newly changed scenario parameters */
   activeOptimisation: MCLPResult | null;
+  /** Scenario key that produced activeOptimisation (matches currentScenarioKey when fresh) */
+  optimisationScenarioKey: string | null;
   /** @deprecated Alias for activeOptimisation kept for backward compatibility */
   defaultOptimisation: MCLPResult | null;
   optimisationLoading: boolean;
@@ -87,17 +99,24 @@ export function useBackendData(): BackendDataState {
   const [scenario, setScenario] = useState<OptimisationScenarioParams>(
     DEFAULT_OPTIMISATION_SCENARIO
   );
-  const [activeOptimisation, setActiveOptimisation] = useState<MCLPResult | null>(null);
-  const [optimisationLoading, setOptimisationLoading] = useState<boolean>(true);
+  const [rawOptimisation, setRawOptimisation] = useState<MCLPResult | null>(null);
+  const [rawOptimisationKey, setRawOptimisationKey] = useState<string | null>(null);
+  const [optimisationLoadingState, setOptimisationLoadingState] = useState<boolean>(true);
   const [optimisationError, setOptimisationError] = useState<ApiErrorInfo | null>(null);
 
   const [reloadToken, setReloadToken] = useState<number>(0);
   const [optimisationReloadToken, setOptimisationReloadToken] = useState<number>(0);
   const hasRunInitialOptimisationRef = useRef<boolean>(false);
+  const optimisationRequestSeqRef = useRef<number>(0);
 
   const scenarioRequest = useMemo<PuneOptimisationRequest>(
     () => toOptimisationRequest(scenario),
     [scenario]
+  );
+
+  const currentScenarioKey = useMemo<string>(
+    () => getScenarioKey(scenarioRequest),
+    [scenarioRequest]
   );
 
   const updateScenario = useCallback((patch: Partial<OptimisationScenarioParams>) => {
@@ -114,6 +133,13 @@ export function useBackendData(): BackendDataState {
         patch.avgSpeedKmph !== undefined && Number.isFinite(patch.avgSpeedKmph)
           ? Math.max(1, Math.min(80, patch.avgSpeedKmph))
           : prev.avgSpeedKmph;
+      if (
+        nextBudget === prev.budgetLakh &&
+        nextTravel === prev.maxTravelMinutes &&
+        nextSpeed === prev.avgSpeedKmph
+      ) {
+        return prev;
+      }
       return {
         budgetLakh: nextBudget,
         maxTravelMinutes: nextTravel,
@@ -183,29 +209,38 @@ export function useBackendData(): BackendDataState {
 
   useEffect(() => {
     let active = true;
+    const requestSeq = ++optimisationRequestSeqRef.current;
+    const requestKey = currentScenarioKey;
     const delayMs = hasRunInitialOptimisationRef.current ? 180 : 0;
     hasRunInitialOptimisationRef.current = true;
 
+    // Immediately invalidate previous scenario result so stale results are never shown
+    // alongside newly changed scenario parameters (even during the debounce window).
+    setRawOptimisation(null);
+    setRawOptimisationKey(null);
+    setOptimisationError(null);
+    setOptimisationLoadingState(true);
+
     const execute = () => {
-      if (!active) return;
-      setOptimisationLoading(true);
-      setOptimisationError(null);
+      if (!active || requestSeq !== optimisationRequestSeqRef.current) return;
 
       runOptimisationResult(scenarioRequest)
         .then((optRes) => {
-          if (!active) return;
+          if (!active || requestSeq !== optimisationRequestSeqRef.current) return;
           if (optRes.ok) {
-            setActiveOptimisation(optRes.data);
+            setRawOptimisation(optRes.data);
+            setRawOptimisationKey(requestKey);
             setOptimisationError(null);
           } else {
-            setActiveOptimisation(null);
+            setRawOptimisation(null);
+            setRawOptimisationKey(null);
             setOptimisationError(optRes.error);
           }
           setLastSyncedAt(new Date().toLocaleTimeString());
         })
         .finally(() => {
-          if (active) {
-            setOptimisationLoading(false);
+          if (active && requestSeq === optimisationRequestSeqRef.current) {
+            setOptimisationLoadingState(false);
             setInitialOptPending(false);
           }
         });
@@ -223,7 +258,15 @@ export function useBackendData(): BackendDataState {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [scenarioRequest, optimisationReloadToken, reloadToken]);
+  }, [scenarioRequest, currentScenarioKey, optimisationReloadToken, reloadToken]);
+
+  // Only expose optimisation output when its scenario fingerprint matches the active scenario
+  const isOptimisationCurrent =
+    rawOptimisation !== null && rawOptimisationKey === currentScenarioKey;
+  const activeOptimisation = isOptimisationCurrent ? rawOptimisation : null;
+  const optimisationScenarioKey = isOptimisationCurrent ? rawOptimisationKey : null;
+  const optimisationLoading =
+    optimisationLoadingState || (!isOptimisationCurrent && optimisationError === null);
 
   const loading = coreLoading || initialOptPending;
 
@@ -231,7 +274,7 @@ export function useBackendData(): BackendDataState {
     health ||
       zones ||
       stations ||
-      activeOptimisation ||
+      rawOptimisation ||
       (healthError && healthError.status !== null) ||
       (zonesError && zonesError.status !== null) ||
       (stationsError && stationsError.status !== null) ||
@@ -244,7 +287,7 @@ export function useBackendData(): BackendDataState {
 
   const stationSummary = useMemo<StationSourceSummary>(() => {
     const features = stations?.features ?? [];
-    let actualCount = 0;
+    let nonSyntheticCount = 0;
     let osmCount = 0;
     let syntheticCount = 0;
     let unknownPowerCount = 0;
@@ -254,13 +297,15 @@ export function useBackendData(): BackendDataState {
 
     for (const f of features) {
       const p = f.properties;
-      if (p.is_synthetic) {
+      const isSynthetic = Boolean(p.is_synthetic);
+      if (isSynthetic) {
         syntheticCount += 1;
       } else {
-        actualCount += 1;
-      }
-      if (p.source_id === 'SRC-OSM-01' || p.source_name.toLowerCase().includes('openstreetmap')) {
-        osmCount += 1;
+        nonSyntheticCount += 1;
+        const sourceName = (p.source_name ?? '').toLowerCase();
+        if (p.source_id === 'SRC-OSM-01' || sourceName.includes('openstreetmap')) {
+          osmCount += 1;
+        }
       }
       if (p.total_power_kw === null || p.total_power_kw === undefined) {
         unknownPowerCount += 1;
@@ -276,9 +321,14 @@ export function useBackendData(): BackendDataState {
       }
     }
 
+    const returnedCount = features.length;
+    const total = stations?.pagination?.total ?? returnedCount;
+
     return {
-      total: stations?.pagination?.total ?? features.length,
-      actualCount,
+      total,
+      returnedCount,
+      nonSyntheticCount,
+      actualCount: nonSyntheticCount,
       osmCount,
       syntheticCount,
       unknownPowerCount,
@@ -299,9 +349,11 @@ export function useBackendData(): BackendDataState {
     stationsError,
     scenario,
     scenarioRequest,
+    currentScenarioKey,
     updateScenario,
     resetScenario,
     activeOptimisation,
+    optimisationScenarioKey,
     defaultOptimisation: activeOptimisation,
     optimisationLoading,
     optimisationError,
