@@ -38,9 +38,8 @@ file or commit credentials. Start PostGIS, run migrations, and launch the API
 using the [backend setup guide](docs/development-guide.md). Database-backed
 endpoints return HTTP 503 when PostGIS/database connectivity is unavailable.
 Valhalla is optional; the optimisation pipeline supports a Haversine estimate
-when road routing is unavailable. Follow the setup guide's routing-test
-instructions, which depend on whether [PR #38](https://github.com/GridNexuss/ev-bharat-drishti/pull/38)
-has merged.
+when road routing is unavailable. See the setup guide for routing configuration
+and current API provenance fields.
 
 ## Project objectives
 
@@ -54,10 +53,14 @@ The proposed product aims to:
 - Compare straight-line estimates with road-network accessibility.
 - Provide budget scenarios and shareable spatial exports.
 
-The repository currently implements station and zone API/ETL foundations,
-Pune-pilot MCLP optimisation, and GeoJSON/CSV exports. Demand estimation, GAI
-calculation, analytics API routes, and an interactive decision GIS remain
-planned.
+The repository implements station and zone API/ETL foundations, Pune-pilot
+MCLP optimisation, GeoJSON/CSV exports, analytics persistence/read APIs, and a
+registered analytics POST foundation. The POST production engine remains
+unavailable until the analytics engine and production input provider are
+integrated. Demand estimation and GAI calculation are not production
+capabilities. A React/Vite/MapLibre frontend exists with partial API
+integration; full analytics run creation and end-to-end browser acceptance
+remain pending.
 
 | Status label | Meaning here |
 |---|---|
@@ -65,7 +68,8 @@ planned.
 | Locally verified | Startup, API responses, exports, and optional Valhalla routing were exercised in the documented local setup; this is not production certification. |
 | Synthetic/sample | Pilot zone and candidate fixtures are explicitly synthetic; station fixture is sample-only. |
 | Provisional | Proposed GAI weights, analytics schemas, and source-access assumptions are not validated calculations or permissions. |
-| Planned | Demand estimation, GAI calculations and routes, production data refresh, and a working web GIS. |
+| Integrated UI | React, Vite, and MapLibre client with station/zone, optimization, export, and persisted analytics read helpers. Browser-level end-to-end acceptance remains pending. |
+| Pending integration | Production demand/supply/deficit/GAI engine, analytics run creation in the frontend, and production data refresh. |
 
 ## Pune District pilot
 
@@ -100,9 +104,19 @@ model:
 | Grid risk | 15% | Substation distance or capacity constraints |
 
 Weights, thresholds, source availability, normalization, and validation against
-observed utilization remain to be agreed and tested. No current API returns a
-GAI score. The implemented MCLP consumes `priority_weight` values from its input
-zone data; it does not calculate GAI component scores.
+observed utilization remain to be agreed and tested. The registered analytics
+read routes can return already-stored metrics, but no production engine
+calculates GAI. The MCLP consumes `priority_weight` values from its input zone
+data; it does not calculate GAI component scores.
+
+The committed real-input dataset is partial: it contains no VAHAN
+EV-registration demand rows, no populated traffic or grid-risk values, and
+null EV counts, charger counts, and installed-power totals for all ten zones.
+The station catalog does not establish that records are current or eligible
+as analytical supply. Verified real demand, eligible supply, deficit, and GAI
+measurements are unavailable. Synthetic demo inputs and MCLP outputs are
+illustrative only; they must not be described as verified Pune measurements or
+deployment recommendations.
 
 ## System architecture and implementation status
 
@@ -130,13 +144,19 @@ mixed-integer solver. Pandas is declared in the dependency manifest but is not
 currently part of the described optimisation pipeline. Optional local routing
 uses the pinned Valhalla 3.9.3 container. When routing is unavailable, the
 optimiser can use a Haversine-based estimate; that estimate is not road routing.
-The `apps/web` files are empty placeholders with no runnable frontend package
-or scripts.
+`apps/web` contains a React/Vite/MapLibre application. Its API client supports
+station/zone reads, optimization, exports, and persisted analytics retrieval.
+The client does not yet create production analytics runs. See
+[`docs/demo-runbook.md`](docs/demo-runbook.md) for startup and limitations.
 
-The API currently registers root and health routes, station and zone list/detail
-routes, optimisation, and optimisation GeoJSON/CSV exports. See the
-[API contract](docs/api-contract.md) for implemented routes and explicitly
-planned analytics interfaces.
+The API registers root and health routes, station and zone list/detail routes,
+optimisation, optimization GeoJSON/CSV exports, analytics persistence/read
+routes, and the analytics POST orchestration foundation. Production analytics
+execution remains unavailable until engine and provider integration. See
+[`docs/analytics-integration-contract.md`](docs/analytics-integration-contract.md)
+for current analytics behavior and remaining engine/provider dependencies. The
+[API contract](docs/api-contract.md) labels its older analytics examples as
+historical synthetic fixtures.
 
 ## Data sources and provenance
 

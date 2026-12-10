@@ -9,6 +9,7 @@ Linux/WSL2. Run commands from the repository root unless noted otherwise.
 - **Python 3.13**. `pyproject.toml` requires `>=3.13,<3.14`; Python 3.14 is
   not officially supported.
 - Docker with Docker Compose v2.
+- Node.js and npm for the React/Vite/MapLibre frontend in `apps/web`.
 - Windows PowerShell 5.1 or later on Windows; a POSIX-compatible shell such as
   Bash on Linux/WSL2.
 
@@ -25,17 +26,18 @@ Verify Python and Docker before proceeding:
 ```powershell
 py -3.13 --version
 docker version
-docker compose version
+docker compose --project-directory . --env-file .env -f infra/docker-compose.yml version --short
 ```
 
 ```bash
 python3.13 --version
 docker version
-docker compose version
+docker compose --project-directory . --env-file .env -f infra/docker-compose.yml version --short
 ```
 
-Node.js is not needed for the current backend. `apps/web` has no frontend
-dependencies, scripts, or runnable UI yet.
+The backend can run without Node.js. The frontend is a separate Vite
+application with its own `package-lock.json`; install its dependencies from
+`apps/web` when developing or demonstrating the UI.
 
 ## Clone and configure
 
@@ -93,20 +95,23 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 ```
 
 Verify the active Python environment, dependency consistency, and both Compose
-configurations without printing environment values:
+configurations without printing environment values. Because the Compose file
+is under `infra/`, always set the repository root as project directory and
+pass its `.env` explicitly; otherwise Compose may look for `infra/.env` and
+report `POSTGRES_PASSWORD` missing even when the root `.env` is populated.
 
 ```powershell
 python --version
 python -m pip check
-docker compose --env-file .env -f infra/docker-compose.yml config --quiet
-docker compose --env-file .env -f infra/docker-compose.yml --profile routing config --quiet
+docker compose --project-directory . --env-file .env -f infra/docker-compose.yml config --quiet
+docker compose --project-directory . --env-file .env -f infra/docker-compose.yml --profile routing config --quiet
 ```
 
 ```bash
 python --version
 python -m pip check
-docker compose --env-file .env -f infra/docker-compose.yml config --quiet
-docker compose --env-file .env -f infra/docker-compose.yml --profile routing config --quiet
+docker compose --project-directory . --env-file .env -f infra/docker-compose.yml config --quiet
+docker compose --project-directory . --env-file .env -f infra/docker-compose.yml --profile routing config --quiet
 ```
 
 ## PostgreSQL, PostGIS, and migrations
@@ -114,8 +119,8 @@ docker compose --env-file .env -f infra/docker-compose.yml --profile routing con
 Start only the PostGIS service:
 
 ```powershell
-docker compose --env-file .env -f infra/docker-compose.yml up -d db
-docker compose --env-file .env -f infra/docker-compose.yml ps
+docker compose --project-directory . --env-file .env -f infra/docker-compose.yml up -d db
+docker compose --project-directory . --env-file .env -f infra/docker-compose.yml ps
 docker exec evbharat-postgis pg_isready -U evbharat -d evbharat
 ```
 
@@ -149,19 +154,21 @@ volume when stopping the service.
 Once Valhalla is prepared, start it independently:
 
 ```powershell
-docker compose --env-file .env -f infra/docker-compose.yml --profile routing up -d valhalla
+docker compose --project-directory . --env-file .env -f infra/docker-compose.yml --profile routing up -d valhalla
 Invoke-RestMethod -Uri "http://localhost:8002/status"
 $env:VALHALLA_URL = "http://localhost:8002"
 ```
 
 ```bash
-docker compose --env-file .env -f infra/docker-compose.yml --profile routing up -d valhalla
+docker compose --project-directory . --env-file .env -f infra/docker-compose.yml --profile routing up -d valhalla
 curl --fail http://localhost:8002/status
 export VALHALLA_URL=http://localhost:8002
 ```
 
 `VALHALLA_URL` is read from the process environment when the routing module is
-imported; a `.env` entry alone does not set it. If Valhalla is not running, leave
+imported; a `.env` entry alone does not set it. In PowerShell, set
+`$env:VALHALLA_URL = "http://127.0.0.1:8002"` before starting FastAPI. If
+Valhalla is not running, leave
 the variable unset (clear an inherited value with
 `Remove-Item Env:VALHALLA_URL -ErrorAction SilentlyContinue` in PowerShell or
 `unset VALHALLA_URL` in Bash) and the routing integration can use its Haversine
@@ -192,7 +199,10 @@ stop the server with `Ctrl+C`.
 
 Station and zone detail routes are also registered. See
 [api-contract.md](api-contract.md) for filters, payloads, and response schemas.
-Analytics routes remain planned and are not registered.
+Analytics persistence/read routes and the POST orchestration foundation are
+registered. Production run execution remains unavailable until the engine and
+production input provider are integrated; see
+[analytics-integration-contract.md](analytics-integration-contract.md).
 
 Check the service and database:
 
@@ -210,6 +220,36 @@ curl --fail --show-error http://127.0.0.1:8000/health
 unavailable. The CORS defaults permit `http://localhost:5173` and
 `http://127.0.0.1:5173`; configure `CORS_ALLOWED_ORIGINS` as a JSON string
 array if the local browser origin differs. Wildcard origins are rejected.
+
+## Start the frontend
+
+In another terminal, from the repository root:
+
+```powershell
+Set-Location apps/web
+npm ci
+npm run typecheck
+npm run dev -- --host 127.0.0.1
+```
+
+```bash
+cd apps/web
+npm ci
+npm run typecheck
+npm run dev -- --host 127.0.0.1
+```
+
+Open the Vite URL printed by the command (normally
+`http://127.0.0.1:5173`). The API client defaults to
+`http://127.0.0.1:8000`; set `VITE_API_BASE_URL` before starting Vite only if
+the API is intentionally running elsewhere. The client includes MapLibre
+layers, station/zone and optimization calls, export flows, and stored analytics
+read helpers. It does not yet submit production analytics runs. Real-data mode
+must not be treated as calculated demand/GAI, and demo mode is illustrative.
+
+The package has typecheck/build scripts but no browser E2E test script. For a
+local production bundle, run `npm run build`; this writes `apps/web/dist`.
+Use the demo runbook for the complete backend/frontend startup sequence.
 
 ## Data status and ingestion
 
@@ -464,33 +504,53 @@ processes. It does not print credentials.
 
 ## Frontend status
 
-`apps/web` is not a runnable React application yet: its `package.json` is empty,
-and the Vite config, entry points, and API module are empty placeholders. There
-is no `npm install` or `npm run dev` command to use. Do not treat the planned
-browser interface as implemented.
+`apps/web` is a runnable React/Vite/MapLibre application. It supports
+station/zone reads, optimization, exports, and stored analytics reads.
+Production analytics run creation in the UI is not integrated; see the demo
+runbook for mode limitations and manual browser acceptance steps.
+
+## Real-data availability
+
+The committed real-input dataset is partial: it contains no VAHAN
+EV-registration demand rows, no populated traffic or grid-risk values, and all
+ten zone EV counts, charger counts, and installed-power totals are null. The
+station source catalog does not establish that records are current or eligible
+as analytical supply. Verified real demand, eligible supply, deficit, and GAI
+measurements are therefore unavailable. Do not substitute illustrative demo
+values or interpret them as verified field measurements.
 
 ## Safe shutdown and troubleshooting
 
 Stop the API with `Ctrl+C`. Stop containers without removing persistent data:
 
 ```powershell
-docker compose --env-file .env -f infra/docker-compose.yml stop db
-docker compose --env-file .env -f infra/docker-compose.yml --profile routing stop valhalla
+docker compose --project-directory . --env-file .env -f infra/docker-compose.yml stop db
+docker compose --project-directory . --env-file .env -f infra/docker-compose.yml --profile routing stop valhalla
 ```
 
-Do not use `docker compose down -v` or remove named volumes to stop the
-services. For startup diagnostics:
+Do not use
+`docker compose --project-directory . --env-file .env -f infra/docker-compose.yml down -v`
+or remove named volumes to stop the services. For startup diagnostics:
 
 ```powershell
-docker compose --env-file .env -f infra/docker-compose.yml ps
-docker compose --env-file .env -f infra/docker-compose.yml logs --tail 100 db
-docker compose --env-file .env -f infra/docker-compose.yml --profile routing logs --tail 100 valhalla
+docker compose --project-directory . --env-file .env -f infra/docker-compose.yml ps
+docker compose --project-directory . --env-file .env -f infra/docker-compose.yml logs --tail 100 db
+docker compose --project-directory . --env-file .env -f infra/docker-compose.yml --profile routing logs --tail 100 valhalla
 ```
 
 If `/health` fails, confirm that PostGIS is healthy and `DATABASE_URL` matches
 the Compose database configuration. If road routing is unavailable, check the
 Valhalla health endpoint and the process-local `VALHALLA_URL`; optimisation can
 fall back to Haversine estimates.
+
+The Compose file is in `infra/` while the local environment template is at the
+repository root. Use the documented `--project-directory . --env-file .env`
+options: without them Compose may search for `infra/.env` and report the
+required `POSTGRES_PASSWORD` as missing. An already running PostGIS container
+can still accept connections while that separate configuration command fails.
+When Docker works in a host terminal but an agent reports named-pipe access
+denied, the agent sandbox may not have Docker daemon permission; verify with a
+permitted host-side command rather than recreating containers or volumes.
 
 ## GitHub contribution and branch workflow
 
