@@ -204,7 +204,11 @@ def test_pune_osm_ingestion_registers_source_and_reports_api_counts() -> None:
                 )
             ) == 0
             assert all(station.source_id == SOURCE_ID for station in osm_stations)
-            assert len({(station.source_id, station.source_record_id) for station in osm_stations}) == 38
+            composite_keys = {
+                (station.source_id, station.source_record_id)
+                for station in osm_stations
+            }
+            assert len(composite_keys) == 38
             assert not ({ "OSM-NODE-1001", "EVY-PUNE-2001", "OSM-NODE-1002" } & {
                 station.source_record_id for station in osm_stations
             })
