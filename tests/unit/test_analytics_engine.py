@@ -373,3 +373,167 @@ def test_engine_retains_demand_parameters_and_station_level_supply_provenance():
         == 20
     )
     assert audit["supply"]["station_results"][0]["source_id"] == "station-source"
+
+
+def test_engine_rejects_duplicate_zone_vehicle_demand_records():
+    zone = CANONICAL_ZONE_IDS[0]
+    duplicate = {
+        "zone_code": zone,
+        "vehicle_type": "E-2W",
+        "vehicle_count": 100,
+    }
+
+    with pytest.raises(ValueError, match="duplicate demand rows"):
+        run_analytics(
+            run_id="run-duplicate-demand",
+            demand_rows=[duplicate, dict(duplicate)],
+        )
+
+
+def test_engine_filters_synthetic_inputs_across_analytics_sources():
+    first, second = CANONICAL_ZONE_IDS[:2]
+    categories = ("E-2W", "E-3W", "E-4W", "E-BUS")
+    synthetic_demand = [
+        {
+            "zone_code": first,
+            "vehicle_type": category,
+            "vehicle_count": 100,
+            "data_status": "synthetic",
+            "source_id": f"synthetic-demand-{category}",
+        }
+        for category in categories
+    ]
+    factors = {
+        category: {
+            "kind": "public_share",
+            "value": 0.5,
+            "data_status": "provisional",
+            "source_id": f"factor-{category}",
+        }
+        for category in categories
+    }
+    excluded = run_analytics(
+        run_id="run-filter-all-synthetic",
+        demand_rows=synthetic_demand,
+        demand_scenario={"public_factor_by_vehicle_type": factors},
+        zone_inputs={
+            first: {"ev_count": 900, "data_status": "synthetic", "source_id": "synthetic-ev"}
+        },
+        traffic_inputs={
+            first: {"value": 9000, "metric": "vehicles_per_day", "data_status": "synthetic"},
+            second: {"value": 50, "metric": "vehicles_per_day", "data_status": "provisional"},
+        },
+        grid_risk_inputs={
+            first: {"value": 0.9, "metric": "risk_index_0_1", "data_status": "synthetic"}
+        },
+    )
+
+    first_zone = excluded.response["zones"][0]
+    assert first_zone["ev_count"] is None
+    assert first_zone["traffic_throughput"] is None
+    assert first_zone["grid_risk"] is None
+    assert first_zone["demand_kwh_day"] is None
+    assert excluded.scenario_provenance["gai"]["normalization_bounds"]["traffic_throughput"] == {
+        "minimum": 50,
+        "maximum": 50,
+    }
+    excluded_records = excluded.scenario_provenance["excluded_synthetic_inputs"]
+    assert len(excluded_records["zone_inputs"]) == 1
+    assert len(excluded_records["traffic_inputs"]) == 1
+    assert len(excluded_records["grid_risk_inputs"]) == 1
+    assert len(excluded_records["demand_rows"]) == 4
+
+    included = run_analytics(
+        run_id="run-include-synthetic-all",
+        demand_rows=synthetic_demand,
+        demand_scenario={"public_factor_by_vehicle_type": factors},
+        zone_inputs={
+            first: {"ev_count": 900, "data_status": "synthetic", "source_id": "synthetic-ev"}
+        },
+        traffic_inputs={
+            first: {"value": 9000, "metric": "vehicles_per_day", "data_status": "synthetic"},
+            second: {"value": 50, "metric": "vehicles_per_day", "data_status": "provisional"},
+        },
+        grid_risk_inputs={
+            first: {"value": 0.9, "metric": "risk_index_0_1", "data_status": "synthetic"}
+        },
+        include_synthetic_inputs=True,
+    )
+    included_first = included.response["zones"][0]
+    assert included_first["ev_count"] == 900
+    assert included_first["traffic_throughput"] == 9000
+    assert included_first["grid_risk"] == 0.9
+    assert included_first["data_status"] == "synthetic"
+    assert included.input_provenance["zones"][first]["demand"]["category_results"]
+
+
+def test_engine_filters_synthetic_demand_factors_when_disabled():
+    zone = CANONICAL_ZONE_IDS[0]
+    categories = ("E-2W", "E-3W", "E-4W", "E-BUS")
+    rows = [
+        {"zone_code": zone, "vehicle_type": category, "vehicle_count": 100}
+        for category in categories
+    ]
+    factors = {
+        category: {
+            "kind": "public_share",
+            "value": 0.5,
+            "source_id": f"factor-{category}",
+            "data_status": "synthetic" if category == "E-2W" else "provisional",
+        }
+        for category in categories
+    }
+    result = run_analytics(
+        run_id="run-synthetic-factor",
+        demand_rows=rows,
+        demand_scenario={"public_factor_by_vehicle_type": factors},
+    )
+
+    assert result.response["zones"][0]["demand_kwh_day"] is None
+    excluded = result.scenario_provenance["excluded_synthetic_inputs"]["demand_factors"]
+    assert excluded[0]["vehicle_type"] == "E-2W"
+
+
+def test_engine_response_contains_available_source_and_qa_provenance():
+    zone = CANONICAL_ZONE_IDS[0]
+    result = run_analytics(
+        run_id="run-response-provenance",
+        zone_inputs={
+            zone: {
+                "ev_count": 100,
+                "source_id": "ev-source",
+                "source_name": "EV Register",
+                "qa_flags": ["count_estimated"],
+                "data_status": "provisional",
+            }
+        },
+        traffic_inputs={
+            zone: {
+                "value": 500,
+                "metric": "vehicles_per_day",
+                "source_id": "traffic-source",
+                "source_name": "Traffic Feed",
+                "qa_flags": ["traffic_interpolated"],
+                "data_status": "provisional",
+            }
+        },
+    )
+
+    payload = result.response["zones"][0]
+    assert payload["source_ids"] == ["ev-source", "traffic-source"]
+    assert payload["source_names"] == ["EV Register", "Traffic Feed"]
+    assert payload["qa_flags"] == ["count_estimated", "traffic_interpolated"]
+
+
+def test_engine_returns_grid_risk_for_each_requested_zone():
+    first, second = CANONICAL_ZONE_IDS[:2]
+    result = run_analytics(
+        run_id="run-zone-grid-values",
+        zone_codes=[first, second],
+        grid_risk_inputs={
+            first: {"value": 0.2, "metric": "risk_index_0_1", "source_name": "grid-a"},
+            second: {"value": 0.8, "metric": "risk_index_0_1", "source_name": "grid-b"},
+        },
+    )
+
+    assert [zone["grid_risk"] for zone in result.response["zones"]] == [0.2, 0.8]
