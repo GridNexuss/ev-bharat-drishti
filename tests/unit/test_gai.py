@@ -248,3 +248,42 @@ def test_gai_result_contains_model_metadata(gai_zones):
     assert result["gai_model_version"] == "1.0.0"
     assert result["normalization_method"] == "min_max"
     assert result["component_weights"]["deficit"] == 0.35
+
+
+def test_missing_traffic_metadata_is_allowed_when_throughput_is_missing(gai_zones):
+    for zone in gai_zones:
+        zone["traffic_throughput"] = None
+        zone["traffic_metric"] = None
+        zone["traffic_source"] = None
+
+    results = calculate_gai(gai_zones)
+
+    assert all(result["component_scores"]["traffic_throughput"] is None for result in results)
+    assert all(result["gai_score"] is None for result in results)
+
+
+def test_missing_traffic_metadata_is_rejected_when_throughput_exists(gai_zones):
+    gai_zones[0]["traffic_metric"] = None
+
+    with pytest.raises(ValueError, match="traffic_metric"):
+        calculate_gai(gai_zones)
+
+
+def test_traffic_metric_comparison_ignores_zones_without_traffic(gai_zones):
+    gai_zones[1]["traffic_throughput"] = None
+    gai_zones[1]["traffic_metric"] = None
+    gai_zones[1]["traffic_source"] = None
+
+    results = calculate_gai(gai_zones)
+
+    assert results[1]["component_scores"]["traffic_throughput"] is None
+
+
+def test_incomparable_populated_traffic_metrics_are_rejected(gai_zones):
+    gai_zones[1]["traffic_throughput"] = None
+    gai_zones[1]["traffic_metric"] = None
+    gai_zones[1]["traffic_source"] = None
+    gai_zones[2]["traffic_metric"] = "vehicles_per_hour"
+
+    with pytest.raises(ValueError, match="traffic_metric"):
+        calculate_gai(gai_zones)
