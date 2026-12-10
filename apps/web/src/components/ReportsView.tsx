@@ -1,0 +1,1044 @@
+import React, { useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  Check,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  FlaskConical,
+  Loader2,
+  Printer,
+  ShieldCheck,
+} from 'lucide-react';
+import {
+  CHARGING_STATIONS,
+  PUNE_ZONES,
+  SITE_RECOMMENDATIONS,
+  computeGaiScore,
+  getGapTier,
+  getZoneDailyDemand,
+  getZoneTotalEvs,
+} from '../data/puneData';
+import { BackendDataState } from '../hooks/useBackendData';
+import {
+  API_BASE_URL,
+  downloadOptimisationCsvResult,
+  exportOptimisationGeoJsonResult,
+} from '../services/api';
+import {
+  classifyStationProvenance,
+  formatUnavailableCsvValue,
+} from '../utils/zoneMapping';
+
+interface ReportsViewProps {
+  weights: { deficit: number; ratio: number; traffic: number; grid: number };
+  backendData: BackendDataState;
+  demoMode: boolean;
+  onToggleDemoMode: (enabled: boolean) => void;
+}
+
+function downloadBlob(filename: string, content: string, mime: string) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function csvCell(value: string | number | boolean | null | undefined): string {
+  const text = formatUnavailableCsvValue(value);
+  if (/[",\n\r]/.test(text)) {
+    return `"${text.replace(/"/g, '""')}"`;
+  }
+  return text;
+}
+
+export const ReportsView: React.FC<ReportsViewProps> = ({
+  weights,
+  backendData,
+  demoMode,
+  onToggleDemoMode,
+}) => {
+  const [downloadedKey, setDownloadedKey] = useState<string | null>(null);
+  const [exportingKey, setExportingKey] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [printReportTitle, setPrintReportTitle] = useState<string>(
+    'EV-Bharat Drishti — Executive & Charging Gap Summary Brief'
+  );
+
+  // Shared active optimisation scenario synced across Sites, Maps, Overview, and Reports
+  const { budgetLakh, maxTravelMinutes, avgSpeedKmph } = backendData.scenario;
+  const scenarioPayload = backendData.scenarioRequest;
+  const activeOpt = backendData.activeOptimisation;
+  const isOptUpdating = !demoMode && backendData.optimisationLoading;
+
+  const hasLiveZones = !demoMode && backendData.zones !== null;
+  const hasLiveStations = !demoMode && backendData.stations !== null;
+  const hasLiveOpt = !demoMode && !isOptUpdating && activeOpt !== null;
+
+  const { nonSyntheticCount, syntheticCount, total: totalLiveStations } =
+    backendData.stationSummary;
+
+  const weightSum = weights.deficit + weights.ratio + weights.traffic + weights.grid || 1;
+  const weightPct = (val: number) => Math.round((val / weightSum) * 100);
+
+  // Zero duplicated pilot metrics on canonical zones:
+  // - Real-Data Mode: canonical zones from /api/v1/zones with explicit Unavailable analytical columns
+  // - Demo Mode: 10 distinct illustrative pilot zones with explicit illustrative_pilot_demo provenance
+  const zoneRows = useMemo(() => {
+    if (demoMode) {
+      return PUNE_ZONES.map((z) => {
+        const gai = computeGaiScore(z, weights);
+        const connectors = z.connectors.slow + z.connectors.fast + z.connectors.ultra;
+        return {
+          key: z.id,
+          code: z.code,
+          name: z.name,
+          zoneType: z.areaType,
+          sourceName: 'Local Pilot Fixture',
+          isSynthetic: true,
+          analyticsProvenance: 'illustrative_pilot_demo',
+          analyticsProvenanceLabel: 'Illustrative Demo',
+          evs: getZoneTotalEvs(z, 'All') as number | null,
+          demand: getZoneDailyDemand(z, 'All') as number | null,
+          connectors: connectors as number | null,
+          gai: gai as number | null,
+          tier: getGapTier(gai) as ReturnType<typeof getGapTier> | null,
+        };
+      }).sort((a, b) => (b.gai ?? 0) - (a.gai ?? 0));
+    }
+
+    if (hasLiveZones && backendData.zones) {
+      return backendData.zones.features.map((f) => ({
+        key: f.properties.zone_code,
+        code: f.properties.zone_code,
+        name: f.properties.zone_name,
+        zoneType: f.properties.zone_type,
+        sourceName: f.properties.source_name || 'Unavailable',
+        isSynthetic: Boolean(f.properties.is_synthetic),
+        analyticsProvenance: 'unavailable_in_real_data_mode',
+        analyticsProvenanceLabel: 'Unavailable (Real-Data Mode)',
+        evs: null as number | null,
+        demand: null as number | null,
+        connectors: null as number | null,
+        gai: null as number | null,
+        tier: null as ReturnType<typeof getGapTier> | null,
+      }));
+    }
+
+    return [];
+  }, [demoMode, hasLiveZones, backendData.zones, weights]);
+
+  const demoAggregates = useMemo(() => {
+    const evs = PUNE_ZONES.reduce((acc, z) => acc + getZoneTotalEvs(z, 'All'), 0);
+    const demand = PUNE_ZONES.reduce((acc, z) => acc + getZoneDailyDemand(z, 'All'), 0);
+    const connectors = PUNE_ZONES.reduce(
+      (acc, z) => acc + z.connectors.slow + z.connectors.fast + z.connectors.ultra,
+      0
+    );
+    const highGap = zoneRows.filter((r) => (r.gai ?? 0) >= 70).length;
+    return { evs, demand, connectors, highGap };
+  }, [zoneRows]);
+
+  const markDownloaded = (key: string) => {
+    setDownloadedKey(key);
+    window.setTimeout(() => setDownloadedKey(null), 2200);
+  };
+
+  const exportStationsCsv = () => {
+    setExportError(null);
+    if (demoMode) {
+      const header =
+        'id,station_name,zone,charger_type,total_power_kw,connectors_count,reported_status,operator,source_name,is_synthetic,data_status,provenance_label,data_mode,effective_date,latitude,longitude\n';
+      const body = CHARGING_STATIONS.map((s) =>
+        [
+          s.id,
+          s.name,
+          s.zoneName,
+          s.chargerType,
+          s.powerKw,
+          s.connectors,
+          s.status,
+          s.operator,
+          s.source,
+          true,
+          'illustrative_demo',
+          'Illustrative Demo Fixture',
+          'illustrative_demo',
+          s.verifiedDate,
+          s.lat,
+          s.lng,
+        ]
+          .map(csvCell)
+          .join(',')
+      ).join('\n');
+      downloadBlob(
+        'evbharat_stations_illustrative_demo.csv',
+        header + body,
+        'text/csv;charset=utf-8;'
+      );
+      markDownloaded('stations-csv');
+      return;
+    }
+
+    if (hasLiveStations && backendData.stations) {
+      const header =
+        'id,station_name,operator,total_power_kw,connectors_count,reported_status,qa_status,station_accessibility,access_classification,source_id,source_name,source_record_id,is_synthetic,data_status,provenance_category,provenance_label,data_mode,effective_date,latitude,longitude\n';
+      const body = backendData.stations.features
+        .map((f) => {
+          const p = f.properties;
+          const prov = classifyStationProvenance(p);
+          const connectorsCount =
+            Array.isArray(p.connectors) && p.connectors.length > 0 ? p.connectors.length : null;
+          return [
+            f.id,
+            p.station_name,
+            p.operator,
+            p.total_power_kw,
+            connectorsCount,
+            p.reported_status,
+            p.qa_status,
+            p.station_accessibility,
+            p.access_classification,
+            p.source_id,
+            p.source_name,
+            p.source_record_id,
+            p.is_synthetic,
+            p.data_status,
+            prov.category,
+            prov.label,
+            'real_data',
+            p.effective_date,
+            f.geometry.coordinates[1],
+            f.geometry.coordinates[0],
+          ]
+            .map(csvCell)
+            .join(',');
+        })
+        .join('\n');
+      downloadBlob('evbharat_stations_live_postgis.csv', header + body, 'text/csv;charset=utf-8;');
+      markDownloaded('stations-csv');
+      return;
+    }
+
+    setExportError(
+      `Station Registry CSV unavailable: ${
+        backendData.stationsError?.message ?? '/api/v1/stations is currently unavailable.'
+      } Demo fixtures are never exported in Real-Data Mode.`
+    );
+  };
+
+  const exportZonesCsv = () => {
+    setExportError(null);
+    if (!demoMode && !hasLiveZones) {
+      setExportError(
+        `Zone Analysis CSV unavailable: ${
+          backendData.zonesError?.message ?? '/api/v1/zones is currently unavailable.'
+        } Demo fixtures are never exported in Real-Data Mode.`
+      );
+      return;
+    }
+
+    const header =
+      'zone_code,zone_name,zone_type,data_mode,zone_source_name,zone_is_synthetic,analytics_provenance,ev_count,daily_demand_kwh,connector_count,weighted_gai_score,priority\n';
+    const body = zoneRows
+      .map((r) =>
+        [
+          r.code,
+          r.name,
+          r.zoneType,
+          demoMode ? 'illustrative_demo' : 'real_data',
+          r.sourceName,
+          r.isSynthetic,
+          r.analyticsProvenance,
+          r.evs,
+          r.demand,
+          r.connectors,
+          r.gai,
+          r.tier?.label ?? 'Unavailable',
+        ]
+          .map(csvCell)
+          .join(',')
+      )
+      .join('\n');
+    downloadBlob(
+      demoMode
+        ? 'evbharat_zone_analysis_illustrative_demo.csv'
+        : 'evbharat_zone_analysis_real_data.csv',
+      header + body,
+      'text/csv;charset=utf-8;'
+    );
+    markDownloaded('zones-csv');
+  };
+
+  const exportSitesCsv = () => {
+    setExportError(null);
+    if (demoMode) {
+      const header =
+        'candidate_id,candidate_name,zone_id,site_type,capex_inr,capacity_kw,charger_count,data_mode,data_status,cost_basis,grid_feasibility,routing_method,scenario_budget_inr,scenario_max_travel_minutes,scenario_avg_speed_kmph\n';
+      const body = SITE_RECOMMENDATIONS.map((s) =>
+        [
+          s.id,
+          s.title,
+          s.zoneName,
+          s.suggestedCharger,
+          Math.round(s.estCostLakh * 100000),
+          s.connectors * 30,
+          s.connectors,
+          'illustrative_demo',
+          'illustrative_pilot_demo',
+          'illustrative_pilot_estimate',
+          'Unavailable',
+          'Unavailable',
+          scenarioPayload.budget_inr,
+          scenarioPayload.max_travel_minutes,
+          scenarioPayload.avg_speed_kmph,
+        ]
+          .map(csvCell)
+          .join(',')
+      ).join('\n');
+      downloadBlob(
+        'evbharat_site_recommendations_illustrative_demo.csv',
+        header + body,
+        'text/csv;charset=utf-8;'
+      );
+      markDownloaded('sites-csv');
+      return;
+    }
+
+    if (isOptUpdating) {
+      setExportError(
+        'Scenario optimisation is still recalculating. Wait for the updated solve to finish so stale results are not exported.'
+      );
+      return;
+    }
+
+    if (hasLiveOpt && activeOpt) {
+      const header =
+        'candidate_id,candidate_name,zone_id,site_type,capex_inr,capacity_kw,charger_count,data_mode,data_status,cost_basis,grid_feasibility,routing_method,scenario_budget_inr,scenario_max_travel_minutes,scenario_avg_speed_kmph\n';
+      const body = activeOpt.selected_candidates
+        .map((c) =>
+          [
+            c.candidate_id,
+            c.candidate_name,
+            c.zone_id,
+            c.site_type,
+            c.capex_inr,
+            c.capacity_kw,
+            c.charger_count,
+            'real_data',
+            c.data_status,
+            c.cost_basis,
+            c.grid_feasibility,
+            activeOpt.routing_method ?? 'Unavailable',
+            activeOpt.budget_inr ?? scenarioPayload.budget_inr,
+            activeOpt.max_travel_minutes ?? scenarioPayload.max_travel_minutes,
+            activeOpt.avg_speed_kmph ?? scenarioPayload.avg_speed_kmph,
+          ]
+            .map(csvCell)
+            .join(',')
+        )
+        .join('\n');
+      downloadBlob(
+        'evbharat_selected_candidates_live.csv',
+        header + body,
+        'text/csv;charset=utf-8;'
+      );
+      markDownloaded('sites-csv');
+      return;
+    }
+
+    setExportError(
+      `Site Recommendations CSV unavailable: ${
+        backendData.optimisationError?.message ?? '/api/v1/optimisation/run is currently unavailable.'
+      } Demo fixtures are never exported in Real-Data Mode.`
+    );
+  };
+
+  const handlePrintPdf = (key: string, title: string) => {
+    setPrintReportTitle(title);
+    markDownloaded(key);
+    window.setTimeout(() => {
+      window.print();
+    }, 60);
+  };
+
+  const exportBackendGeoJson = async () => {
+    setExportError(null);
+    setExportingKey('backend-geojson');
+    try {
+      const res = await exportOptimisationGeoJsonResult(scenarioPayload);
+      if (!res.ok) {
+        setExportError(`GeoJSON export failed (${API_BASE_URL}): ${res.error.message}`);
+        return;
+      }
+      downloadBlob(
+        'pune-optimisation.geojson',
+        JSON.stringify(res.data, null, 2),
+        'application/geo+json;charset=utf-8;'
+      );
+      markDownloaded('backend-geojson');
+    } finally {
+      setExportingKey(null);
+    }
+  };
+
+  const exportBackendCsv = async () => {
+    setExportError(null);
+    setExportingKey('backend-csv');
+    try {
+      const res = await downloadOptimisationCsvResult(scenarioPayload);
+      if (!res.ok) {
+        setExportError(`CSV export failed (${API_BASE_URL}): ${res.error.message}`);
+        return;
+      }
+      markDownloaded('backend-csv');
+    } finally {
+      setExportingKey(null);
+    }
+  };
+
+  const stationCountDisplay = demoMode
+    ? String(CHARGING_STATIONS.length)
+    : hasLiveStations
+    ? String(totalLiveStations)
+    : 'Unavailable';
+  const zoneCountDisplay = demoMode
+    ? String(PUNE_ZONES.length)
+    : hasLiveZones
+    ? String(backendData.zones?.pagination?.total ?? backendData.zones?.features.length ?? 0)
+    : 'Unavailable';
+  const siteCountDisplay = demoMode
+    ? String(SITE_RECOMMENDATIONS.length)
+    : isOptUpdating
+    ? 'Updating…'
+    : hasLiveOpt && activeOpt
+    ? String(activeOpt.selected_candidates.length)
+    : 'Unavailable';
+  const highGapDisplay = demoMode ? String(demoAggregates.highGap) : 'Unavailable';
+
+  const exportCards = [
+    {
+      key: 'backend-geojson',
+      title: 'Backend MCLP GeoJSON Export',
+      desc: `Live POST ${API_BASE_URL}/api/v1/exports/optimisation/geojson for active scenario (₹${budgetLakh} L / ${maxTravelMinutes} min / ${avgSpeedKmph} km/h).`,
+      btnLabel: exportingKey === 'backend-geojson' ? 'Exporting...' : 'Export API GeoJSON',
+      badge: 'Live FastAPI',
+      icon: Download,
+      action: exportBackendGeoJson,
+      disabled: isOptUpdating,
+    },
+    {
+      key: 'backend-csv',
+      title: 'Backend MCLP CSV Export',
+      desc: `Live POST ${API_BASE_URL}/api/v1/exports/optimisation/csv for ₹${budgetLakh} L / ${maxTravelMinutes} min / ${avgSpeedKmph} km/h.`,
+      btnLabel: exportingKey === 'backend-csv' ? 'Exporting...' : 'Export API CSV',
+      badge: 'Live FastAPI',
+      icon: FileSpreadsheet,
+      action: exportBackendCsv,
+      disabled: isOptUpdating,
+    },
+    {
+      key: 'stations-csv',
+      title: 'Station Registry Export',
+      desc: demoMode
+        ? `Demo Mode — exports ${CHARGING_STATIONS.length} illustrative pilot station fixtures with explicit is_synthetic=true & demo provenance.`
+        : hasLiveStations
+        ? `Exports all ${totalLiveStations} live PostGIS station records (${nonSyntheticCount} non-synthetic + ${syntheticCount} synthetic) with provenance & explicit Unavailable fields.`
+        : 'Stations endpoint unavailable — demo fixtures are never exported in Real-Data Mode.',
+      btnLabel: 'Export Stations CSV',
+      badge: demoMode
+        ? 'Illustrative Demo'
+        : hasLiveStations
+        ? 'Live DB Data'
+        : 'API Unavailable',
+      icon: FileSpreadsheet,
+      action: exportStationsCsv,
+      disabled: !demoMode && !hasLiveStations,
+    },
+    {
+      key: 'zones-csv',
+      title: 'Zone Analysis Summary',
+      desc: demoMode
+        ? `All ${PUNE_ZONES.length} distinct illustrative demo zones with modeled demand, EV counts, connectors & Weighted GAI.`
+        : hasLiveZones
+        ? `All ${zoneCountDisplay} canonical planning zones from /api/v1/zones with provenance and explicit Unavailable analytical columns (no duplicated fixtures).`
+        : 'Zones endpoint unavailable — demo fixtures are never exported in Real-Data Mode.',
+      btnLabel: 'Export Zones CSV',
+      badge: demoMode
+        ? 'Illustrative Demo'
+        : hasLiveZones
+        ? 'Live Canonical Zones'
+        : 'API Unavailable',
+      icon: FileSpreadsheet,
+      action: exportZonesCsv,
+      disabled: !demoMode && !hasLiveZones,
+    },
+    {
+      key: 'sites-csv',
+      title: 'Site Recommendations Shortlist',
+      desc: demoMode
+        ? 'Illustrative demo candidate hub shortlist with explicit demo provenance & scenario parameters.'
+        : isOptUpdating
+        ? 'Recalculating active scenario — wait for the updated solve so stale results are not exported.'
+        : hasLiveOpt
+        ? `Exports the ${siteCountDisplay} synced backend MCLP selected candidates (₹${budgetLakh} L / ${maxTravelMinutes} min / ${avgSpeedKmph} km/h) with full provenance.`
+        : 'Optimisation endpoint unavailable — demo fixtures are never exported in Real-Data Mode.',
+      btnLabel: isOptUpdating ? 'Recalculating…' : 'Export Sites CSV',
+      badge: demoMode
+        ? 'Illustrative Demo'
+        : isOptUpdating
+        ? 'Syncing Scenario'
+        : hasLiveOpt
+        ? 'Live MCLP'
+        : 'API Unavailable',
+      icon: Download,
+      action: exportSitesCsv,
+      disabled: !demoMode && (!hasLiveOpt || isOptUpdating),
+    },
+    {
+      key: 'exec-pdf',
+      title: 'Executive Summary Brief',
+      desc: 'Printable policy brief preserving data mode, dynamic station counts, non-stale MCLP scenario, and Unavailable metrics.',
+      btnLabel: 'Print / Save PDF',
+      badge: 'Browser Print',
+      icon: FileText,
+      action: () =>
+        handlePrintPdf(
+          'exec-pdf',
+          `Executive Summary Brief (${demoMode ? 'Illustrative Demo Mode' : 'Real-Data Mode'})`
+        ),
+      disabled: isOptUpdating,
+    },
+    {
+      key: 'gap-pdf',
+      title: 'Charging Gap Assessment Report',
+      desc: 'Printable Weighted GAI & canonical zone report preserving provenance, weight configuration, and Unavailable values.',
+      btnLabel: 'Print / Save PDF',
+      badge: 'Browser Print',
+      icon: Printer,
+      action: () =>
+        handlePrintPdf(
+          'gap-pdf',
+          `Charging Gap Assessment Report — Weighted GAI (${
+            demoMode ? 'Illustrative Demo Mode' : 'Real-Data Mode'
+          })`
+        ),
+      disabled: isOptUpdating,
+    },
+  ];
+
+  return (
+    <div className="space-y-5">
+      {/* Navy Header Band */}
+      <section
+        className={`rounded-2xl border p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md ${
+          demoMode
+            ? 'border-purple-700/60 bg-gradient-to-r from-[#0a1d42] via-[#1c2563] to-[#2e1659]'
+            : 'border-[#163469] bg-gradient-to-r from-[#0a1d42] via-[#102c5e] to-[#0c244f]'
+        }`}
+      >
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
+              <FileText className="h-3.5 w-3.5" />
+              Stage 4 · Audit-Ready Evidence Exports
+            </div>
+            <span
+              className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${
+                demoMode
+                  ? 'border-purple-300/40 bg-purple-500/30 text-purple-100'
+                  : 'border-sky-300/40 bg-sky-500/20 text-sky-100'
+              }`}
+            >
+              {demoMode ? 'Illustrative Demo Mode' : 'Real-Data Mode'}
+            </span>
+          </div>
+          <h1 className="text-xl sm:text-2xl font-bold text-white mt-0.5">
+            Reports, Backend Exports &amp; CSV / PDF Downloads
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-200">
+            CSV and PDF exports preserve analytical provenance, dynamic station counts, synced
+            scenario parameters, and explicit <b>Unavailable</b> values.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-4 gap-2 text-center rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 backdrop-blur-sm">
+          <div>
+            <div className="text-sm font-extrabold text-white">{zoneCountDisplay}</div>
+            <div className="text-[10px] text-slate-300">
+              {demoMode ? 'Demo Zones' : 'Canonical Zones'}
+            </div>
+          </div>
+          <div>
+            <div className="text-sm font-extrabold text-emerald-300">{stationCountDisplay}</div>
+            <div className="text-[10px] text-slate-300">
+              {demoMode ? 'Demo Fixtures' : 'DB Stations'}
+            </div>
+          </div>
+          <div>
+            <div className="text-sm font-extrabold text-emerald-300">{siteCountDisplay}</div>
+            <div className="text-[10px] text-slate-300">
+              {demoMode ? 'Demo Sites' : 'MCLP Hubs'}
+            </div>
+          </div>
+          <div>
+            <div className="text-sm font-extrabold text-rose-300">{highGapDisplay}</div>
+            <div className="text-[10px] text-slate-300">High Gap (GAI)</div>
+          </div>
+        </div>
+      </section>
+
+      {/* Scenario Parameters for Backend MCLP Export */}
+      <section className="no-print rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[#0a1d42]">
+              Shared Active MCLP Scenario Parameters
+            </h2>
+            <p className="text-[11px] text-slate-500">
+              Synchronized across Sites, Maps, Overview, and Reports — updates immediately clear
+              stale results until the new HiGHS solve completes on {API_BASE_URL}.
+            </p>
+          </div>
+          <span className="font-mono text-[11px] text-slate-500">
+            budget_inr={scenarioPayload.budget_inr.toLocaleString()} · travel={maxTravelMinutes}m ·
+            speed={avgSpeedKmph}km/h
+          </span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+          <label className="space-y-1">
+            <span className="font-semibold text-slate-600">Budget (₹ Lakh)</span>
+            <input
+              type="number"
+              min={0}
+              max={1000}
+              step={10}
+              value={budgetLakh}
+              onChange={(e) =>
+                backendData.updateScenario({ budgetLakh: Math.max(0, Number(e.target.value) || 0) })
+              }
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-mono text-[#0b1f44]"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="font-semibold text-slate-600">Max Travel Minutes (1–60)</span>
+            <input
+              type="number"
+              min={1}
+              max={60}
+              step={1}
+              value={maxTravelMinutes}
+              onChange={(e) =>
+                backendData.updateScenario({
+                  maxTravelMinutes: Math.min(60, Math.max(1, Number(e.target.value) || 15)),
+                })
+              }
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-mono text-[#0b1f44]"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="font-semibold text-slate-600">Avg Speed km/h (1–80)</span>
+            <input
+              type="number"
+              min={1}
+              max={80}
+              step={1}
+              value={avgSpeedKmph}
+              onChange={(e) =>
+                backendData.updateScenario({
+                  avgSpeedKmph: Math.min(80, Math.max(1, Number(e.target.value) || 25)),
+                })
+              }
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-mono text-[#0b1f44]"
+            />
+          </label>
+        </div>
+
+        {isOptUpdating ? (
+          <div className="flex items-center gap-2 rounded-xl bg-sky-50 border border-sky-200 px-3 py-2 text-[11px] text-sky-900">
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-600 shrink-0" />
+            <span>
+              Recalculating active scenario (₹{budgetLakh} L / {maxTravelMinutes}m / {avgSpeedKmph}{' '}
+              km/h)… Previous run hidden to prevent stale results.
+            </span>
+          </div>
+        ) : (
+          hasLiveOpt &&
+          activeOpt && (
+            <div className="flex flex-wrap items-center gap-3 rounded-xl bg-emerald-50/70 border border-emerald-200 px-3 py-2 text-[11px] text-emerald-950">
+              <span>
+                <b>Synced Run:</b> {activeOpt.selected_candidates.length} hubs selected
+              </span>
+              <span>·</span>
+              <span>
+                <b>Coverage:</b> {activeOpt.coverage_percentage.toFixed(1)}% (
+                {activeOpt.covered_zone_ids.length} zones)
+              </span>
+              <span>·</span>
+              <span>
+                <b>Allocated:</b> ₹{(activeOpt.total_cost_inr / 100000).toFixed(1)} L
+              </span>
+              <span>·</span>
+              <span className="font-mono">
+                {activeOpt.routing_method ?? 'Unavailable'}
+              </span>
+            </div>
+          )
+        )}
+      </section>
+
+      {exportError && (
+        <div className="no-print rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 flex items-center gap-2 text-xs text-amber-950">
+          <AlertCircle className="h-4 w-4 text-amber-700 shrink-0" />
+          <span>{exportError}</span>
+        </div>
+      )}
+
+      {/* Export Action Cards */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 no-print">
+        {exportCards.map((card) => {
+          const Icon = card.icon;
+          const isDone = downloadedKey === card.key;
+          const isBusy = exportingKey === card.key;
+          return (
+            <div
+              key={card.key}
+              className="rounded-2xl border border-slate-200 bg-white p-5 flex flex-col justify-between gap-4 hover:border-emerald-400 transition shadow-sm"
+            >
+              <div className="flex items-start gap-3">
+                <span className="p-2.5 rounded-xl bg-[#0a1d42]/10 text-[#0a1d42] shrink-0">
+                  <Icon className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <h3 className="text-sm font-bold text-[#0b1f44]">{card.title}</h3>
+                    <span className="rounded-full bg-slate-100 border border-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                      {card.badge}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-1 leading-relaxed break-words">
+                    {card.desc}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={card.action}
+                disabled={isBusy || card.disabled}
+                className={`w-full inline-flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold transition disabled:opacity-50 disabled:cursor-not-allowed ${
+                  isDone
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-emerald-50 border border-emerald-200 text-emerald-800 hover:bg-emerald-600 hover:text-white'
+                }`}
+              >
+                {isDone ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" /> Exported!
+                  </>
+                ) : (
+                  <>
+                    <Download className="h-3.5 w-3.5" /> {card.btnLabel}
+                  </>
+                )}
+              </button>
+            </div>
+          );
+        })}
+      </section>
+
+      {/* Audit-Ready Report Metadata & Provenance Summary (included in PDF Print) */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4 print-avoid-break">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-3">
+          <div>
+            <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+              Printable Audit Brief · EV-Bharat Drishti (Pune District)
+            </div>
+            <h2 className="text-lg font-bold text-[#0b1f44] mt-0.5">{printReportTitle}</h2>
+            <p className="text-xs text-slate-600 mt-0.5">
+              Data Mode:{' '}
+              <b>{demoMode ? 'Illustrative Demo Mode (Local Pilot Fixtures)' : 'Real-Data Mode'}</b>{' '}
+              · Last API Sync: <b>{backendData.lastSyncedAt ?? 'Unavailable'}</b>
+            </p>
+          </div>
+          {!demoMode ? (
+            <button
+              type="button"
+              onClick={() => onToggleDemoMode(true)}
+              className="no-print inline-flex items-center gap-1.5 rounded-xl border border-purple-300 bg-purple-50 hover:bg-purple-100 px-3 py-1.5 text-xs font-bold text-purple-800 transition"
+            >
+              <FlaskConical className="h-3.5 w-3.5" />
+              Switch to Demo Mode
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onToggleDemoMode(false)}
+              className="no-print inline-flex items-center gap-1.5 rounded-xl bg-purple-700 hover:bg-purple-800 px-3 py-1.5 text-xs font-bold text-white transition"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Return to Real-Data Mode
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <div className="text-[11px] font-semibold text-slate-500">Station Dataset</div>
+            <div className="font-bold text-[#0b1f44] mt-0.5">
+              {demoMode
+                ? `${CHARGING_STATIONS.length} Pilot Fixtures (Demo)`
+                : hasLiveStations
+                ? `${nonSyntheticCount} non-synthetic + ${syntheticCount} synthetic = ${totalLiveStations} total`
+                : 'Unavailable'}
+            </div>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <div className="text-[11px] font-semibold text-slate-500">
+              EV Counts &amp; Daily Demand
+            </div>
+            <div className="font-bold text-[#0b1f44] mt-0.5">
+              {demoMode
+                ? `${demoAggregates.evs.toLocaleString()} EVs · ${(demoAggregates.demand / 1000).toFixed(1)}k kWh/day (Demo)`
+                : 'Unavailable'}
+            </div>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <div className="text-[11px] font-semibold text-slate-500">Connector Counts</div>
+            <div className="font-bold text-[#0b1f44] mt-0.5">
+              {demoMode ? `${demoAggregates.connectors} ports (Demo)` : 'Unavailable'}
+            </div>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <div className="text-[11px] font-semibold text-slate-500">Weighted GAI Weights</div>
+            <div className="font-bold text-[#0b1f44] mt-0.5">
+              {weightPct(weights.deficit)}% Deficit · {weightPct(weights.ratio)}% Ratio ·{' '}
+              {weightPct(weights.traffic)}% Traffic · {weightPct(weights.grid)}% Grid
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-[11px] text-slate-700 leading-relaxed">
+          <b>Provenance Disclosure:</b>{' '}
+          {demoMode
+            ? 'This report was generated in Illustrative Demo Mode using static local Pune pilot fixtures (is_synthetic=true) for demonstration purposes only.'
+            : 'This report was generated in Real-Data Mode. Station records and canonical planning zones come directly from the PostGIS backend (/api/v1/stations, /api/v1/zones). MCLP optimisation outputs use synthetic_demo candidate inputs solved for the active scenario parameters. Unintegrated EV counts, daily demand, connector counts, and Weighted GAI scores are explicitly preserved as Unavailable.'}
+        </div>
+
+        {/* Active MCLP Scenario Candidates (Included in PDF Print) */}
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-[#0b1f44]">
+              Active MCLP Scenario (₹{budgetLakh} L · {maxTravelMinutes} min · {avgSpeedKmph} km/h)
+            </h3>
+            <span className="text-[11px] font-mono text-slate-500">
+              {demoMode
+                ? 'Mode: Illustrative Demo'
+                : isOptUpdating
+                ? 'Status: Recalculating…'
+                : hasLiveOpt && activeOpt
+                ? `Solver: ${activeOpt.solver_status} · Routing: ${activeOpt.routing_method ?? 'Unavailable'} · Coverage: ${activeOpt.coverage_percentage.toFixed(1)}%`
+                : 'Status: Unavailable'}
+            </span>
+          </div>
+
+          {!demoMode && hasLiveOpt && activeOpt && activeOpt.selected_candidates.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 text-slate-500 uppercase text-[11px]">
+                    <th className="py-2 pr-3">Candidate ID</th>
+                    <th className="py-2 pr-3">Site Name</th>
+                    <th className="py-2 px-2">Zone</th>
+                    <th className="py-2 px-2 text-right">Capex (₹ L)</th>
+                    <th className="py-2 px-2 text-right">Power (kW)</th>
+                    <th className="py-2 px-2">Provenance</th>
+                    <th className="py-2 pl-2">Grid Feasibility</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {activeOpt.selected_candidates.map((c) => (
+                    <tr key={c.candidate_id}>
+                      <td className="py-2 pr-3 font-mono font-semibold text-[#0f2d63]">
+                        {c.candidate_id}
+                      </td>
+                      <td className="py-2 pr-3 font-semibold text-[#0b1f44]">{c.candidate_name}</td>
+                      <td className="py-2 px-2 font-mono text-slate-600">{c.zone_id}</td>
+                      <td className="py-2 px-2 text-right font-mono text-emerald-700 font-semibold">
+                        ₹{(c.capex_inr / 100000).toFixed(1)} L
+                      </td>
+                      <td className="py-2 px-2 text-right font-mono text-slate-700">
+                        {c.capacity_kw} kW
+                      </td>
+                      <td className="py-2 px-2 font-mono text-[11px] text-purple-800">
+                        {c.data_status || 'Unavailable'}
+                      </td>
+                      <td className="py-2 pl-2 font-mono text-[11px] text-amber-800">
+                        {c.grid_feasibility || 'Unavailable'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-xs text-slate-600">
+              {demoMode
+                ? `Demo Mode active (${SITE_RECOMMENDATIONS.length} illustrative candidate hubs; switch to Real-Data Mode for live FastAPI MCLP output).`
+                : isOptUpdating
+                ? 'Recalculating live MCLP optimisation for the updated scenario parameters…'
+                : hasLiveOpt && activeOpt
+                ? '0 candidate hubs selected for this budget scenario.'
+                : 'Live MCLP optimisation results: Unavailable.'}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Zone-wise Analysis Summary Table (Included in PDF Print) */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h3 className="text-base font-bold text-[#0b1f44]">
+              Zone-wise Analysis Summary (
+              {demoMode
+                ? 'Illustrative Demo Zones'
+                : hasLiveZones
+                ? 'Live Canonical Zones'
+                : 'Zones Unavailable'}
+              )
+            </h3>
+            <p className="text-xs text-slate-500">
+              {demoMode
+                ? 'Illustrative Demo Mode table reflecting current Weighted GAI weights across 10 distinct pilot zones (is_synthetic=true).'
+                : hasLiveZones
+                ? 'Canonical zones from /api/v1/zones. Unintegrated EV counts, daily demand, connector counts, and Weighted GAI are preserved as Unavailable (no duplicated pilot metrics).'
+                : 'The /api/v1/zones endpoint is unavailable; demo fixtures are never substituted in Real-Data Mode.'}
+            </p>
+          </div>
+          <button
+            onClick={exportZonesCsv}
+            disabled={!demoMode && !hasLiveZones}
+            className="no-print inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-[#0b1f44] hover:border-emerald-500 hover:bg-emerald-50 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <Download className="h-3.5 w-3.5" /> CSV
+          </button>
+        </div>
+
+        {zoneRows.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-xs text-slate-600 space-y-1">
+            <div className="font-bold text-[#0b1f44]">
+              {hasLiveZones
+                ? 'No planning zones returned by /api/v1/zones'
+                : backendData.loading
+                ? 'Loading canonical planning zones…'
+                : 'Planning zones unavailable'}
+            </div>
+            <p>
+              {hasLiveZones
+                ? 'The live API returned 0 zone records. Pilot demo zones are intentionally not substituted.'
+                : backendData.zonesError?.message ??
+                  'Unable to load zones from the backend API. Retry once the database is reachable.'}
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 text-slate-500 uppercase text-[11px]">
+                  <th className="py-2.5 pr-4">Code</th>
+                  <th className="py-2.5 pr-4">Zone</th>
+                  <th className="py-2.5 px-3">Boundary Provenance</th>
+                  <th className="py-2.5 px-3">Analytics Provenance</th>
+                  <th className="py-2.5 px-3 text-right">EVs</th>
+                  <th className="py-2.5 px-3 text-right">Daily Demand (kWh)</th>
+                  <th className="py-2.5 px-3 text-right">Connectors</th>
+                  <th className="py-2.5 px-3 text-right">Weighted GAI</th>
+                  <th className="py-2.5 pl-3 text-right">Priority</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {zoneRows.map((r) => (
+                  <tr key={r.key} className="hover:bg-emerald-50/50">
+                    <td className="py-2.5 pr-4 font-mono font-semibold text-[#0f2d63] whitespace-nowrap">
+                      {r.code}
+                    </td>
+                    <td className="py-2.5 pr-4 font-semibold text-[#0b1f44]">{r.name}</td>
+                    <td className="py-2.5 px-3 whitespace-nowrap">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          r.isSynthetic
+                            ? 'bg-purple-50 text-purple-800 border border-purple-200'
+                            : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        }`}
+                      >
+                        {r.isSynthetic ? 'Synthetic Boundary' : 'Non-Synthetic'}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 whitespace-nowrap text-[11px] text-slate-600">
+                      {r.analyticsProvenanceLabel}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-mono text-slate-700">
+                      {r.evs !== null ? (
+                        r.evs.toLocaleString()
+                      ) : (
+                        <span className="font-sans italic text-slate-400">Unavailable</span>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-mono font-semibold text-[#0f2d63]">
+                      {r.demand !== null ? (
+                        r.demand.toLocaleString()
+                      ) : (
+                        <span className="font-sans font-normal italic text-slate-400">
+                          Unavailable
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-mono text-slate-700">
+                      {r.connectors !== null ? (
+                        r.connectors.toLocaleString()
+                      ) : (
+                        <span className="font-sans italic text-slate-400">Unavailable</span>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-mono font-bold text-[#0b1f44]">
+                      {r.gai !== null ? (
+                        r.gai
+                      ) : (
+                        <span className="font-sans font-normal italic text-slate-400">
+                          Unavailable
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-2.5 pl-3 text-right">
+                      {r.tier ? (
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${r.tier.badgeClass}`}
+                        >
+                          {r.tier.label}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400 italic">Unavailable</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <div className="no-print rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 flex items-center gap-2 text-xs text-emerald-900">
+        <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
+        The Backend MCLP GeoJSON/CSV export cards call live FastAPI endpoints on{' '}
+        <span className="font-mono font-semibold">{API_BASE_URL}</span>; Station Registry, Zone
+        Analysis, Site Shortlist CSVs, and PDF briefs preserve data mode, provenance columns, and
+        explicit <b>Unavailable</b> values.
+      </div>
+    </div>
+  );
+};
