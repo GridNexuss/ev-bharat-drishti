@@ -119,7 +119,11 @@ def run_analytics(
             for code, record in records.items():
                 if _is_synthetic_record(record):
                     excluded_synthetic_inputs[label].append(
-                        {"zone_code": code, "record": dict(record), "reason": "synthetic inputs disabled"}
+                        {
+                            "zone_code": code,
+                            "record": dict(record),
+                            "reason": "synthetic inputs disabled",
+                        }
                     )
                 else:
                     filtered[code] = record
