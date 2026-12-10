@@ -41,9 +41,14 @@ def _missing_record(reason: str, *, source: Any = None) -> dict[str, Any]:
     return record
 
 
+def _is_synthetic_record(record: Mapping[str, Any]) -> bool:
+    status = str(record.get("data_status", "")).strip().lower()
+    return bool(record.get("is_synthetic")) or status in {"synthetic", "synthetic_demo"}
+
+
 def _zone_status(records: Sequence[Mapping[str, Any]]) -> str:
     statuses = {str(item.get("data_status", "missing")).lower() for item in records}
-    if "synthetic_demo" in statuses or "synthetic" in statuses:
+    if any(_is_synthetic_record(item) for item in records):
         return "synthetic"
     if "provisional" in statuses:
         return "provisional"
@@ -97,6 +102,33 @@ def run_analytics(
     scenario = dict(supply_scenario or {})
     demand_config = dict(demand_scenario or {})
 
+    excluded_synthetic_inputs: dict[str, list[dict[str, Any]]] = {
+        "zone_inputs": [],
+        "traffic_inputs": [],
+        "grid_risk_inputs": [],
+        "demand_rows": [],
+    }
+    if not include_synthetic_inputs:
+        for label, records in (
+            ("zone_inputs", zone_data),
+            ("traffic_inputs", traffic_data),
+            ("grid_risk_inputs", grid_data),
+        ):
+            filtered = {}
+            for code, record in records.items():
+                if _is_synthetic_record(record):
+                    excluded_synthetic_inputs[label].append(
+                        {"zone_code": code, "record": dict(record), "reason": "synthetic inputs disabled"}
+                    )
+                else:
+                    filtered[code] = record
+            if label == "zone_inputs":
+                zone_data = filtered
+            elif label == "traffic_inputs":
+                traffic_data = filtered
+            else:
+                grid_data = filtered
+
     supply_by_zone: dict[str, float | None] = {code: None for code in CANONICAL_ZONE_IDS}
     excluded_stations: list[Mapping[str, Any]] = []
     calculated_station_records: list[dict[str, Any]] = []
@@ -149,6 +181,36 @@ def run_analytics(
 
     # Calculate demand by category only when the single public factor is explicit.
     demand_rows_list = list(demand_rows)
+    if not include_synthetic_inputs:
+        retained_demand_rows = []
+        for row in demand_rows_list:
+            if isinstance(row, Mapping) and _is_synthetic_record(row):
+                excluded_synthetic_inputs["demand_rows"].append(
+                    {"record": dict(row), "reason": "synthetic inputs disabled"}
+                )
+            else:
+                retained_demand_rows.append(row)
+        demand_rows_list = retained_demand_rows
+
+    seen_demand_keys: set[tuple[str, str]] = set()
+    duplicate_demand_keys: set[tuple[str, str]] = set()
+    for row in demand_rows_list:
+        if not isinstance(row, Mapping):
+            continue
+        raw_zone = row.get("zone_code") or row.get("zone_id")
+        vehicle_type = row.get("vehicle_type")
+        if raw_zone in CANONICAL_ZONE_IDS and vehicle_type in VEHICLE_PARAMETERS:
+            key = (raw_zone, vehicle_type)
+            if key in seen_demand_keys:
+                duplicate_demand_keys.add(key)
+            seen_demand_keys.add(key)
+    if duplicate_demand_keys:
+        duplicates = sorted(duplicate_demand_keys)
+        raise ValueError(
+            "duplicate demand rows for zone_code + vehicle_type: "
+            + ", ".join(f"{zone}/{vehicle_type}" for zone, vehicle_type in duplicates)
+        )
+
     factor_config = demand_config.get("public_factor_by_vehicle_type", {})
     parameter_config = demand_config.get("vehicle_parameters", {})
     if not isinstance(parameter_config, Mapping):
@@ -272,6 +334,7 @@ def run_analytics(
     }
 
     gai_inputs: list[dict[str, Any]] = []
+    grid_value_by_zone: dict[str, float | None] = {}
     zone_audit: dict[str, dict[str, Any]] = {}
     for code in CANONICAL_ZONE_IDS:
         base = dict(zone_data.get(code, {}))
@@ -295,6 +358,7 @@ def run_analytics(
             )
         )
         grid_value = raw_grid_value if grid_value_is_valid else None
+        grid_value_by_zone[code] = grid_value
         grid_audit = dict(grid)
         if not grid_value_is_valid:
             audit_raw_value = raw_grid_value
@@ -481,6 +545,48 @@ def run_analytics(
             if not missing
             else ("unavailable" if available_count == 0 else "incomplete")
         )
+        demand_zone_records = []
+        for item in demand_results_by_zone.get(code, []):
+            provenance = item.get("provenance", {})
+            demand_zone_records.extend([
+                provenance.get("input_record", {}),
+                {
+                    "source_id": provenance.get("factor_source_id"),
+                    "source_name": provenance.get("factor_source_name"),
+                    "source_url": provenance.get("factor_source_url"),
+                    "data_status": provenance.get("data_status"),
+                },
+            ])
+        zone_records = [
+            source,
+            traffic,
+            grid,
+            *demand_zone_records,
+            *supply_results_by_zone.get(code, []),
+        ]
+        source_ids: list[str] = []
+        source_names: list[str] = []
+        qa_flags: list[str] = []
+        for record in zone_records:
+            if not isinstance(record, Mapping):
+                continue
+            for key in ("source_id", "ev_count_source_id", "charger_count_source_id"):
+                value = record.get(key)
+                if isinstance(value, str) and value and value not in source_ids:
+                    source_ids.append(value)
+            for key in ("source_name", "ev_count_source_name", "charger_count_source_name"):
+                value = record.get(key)
+                if isinstance(value, str) and value and value not in source_names:
+                    source_names.append(value)
+            flags = record.get("qa_flags", record.get("quality_flags", []))
+            if isinstance(flags, str):
+                flags = [flags]
+            if isinstance(flags, Sequence) and not isinstance(flags, (str, bytes)):
+                for flag in flags:
+                    if isinstance(flag, str) and flag and flag not in qa_flags:
+                        qa_flags.append(flag)
+        used_synthetic = any(_is_synthetic_record(record) for record in zone_records)
+
         zones.append({
             "zone_code": code,
             "data_status": _zone_status([source, traffic, grid]),
@@ -497,7 +603,7 @@ def run_analytics(
             "traffic_throughput": traffic.get("value"),
             "traffic_metric": traffic.get("metric"),
             "traffic_source": traffic.get("source_name") or traffic.get("source_id"),
-            "grid_risk": grid_value,
+            "grid_risk": grid_value_by_zone.get(code),
             "grid_risk_metric": grid.get("metric"),
             "grid_risk_source": grid.get("source_name") or grid.get("source_id"),
             "gai_components": {
@@ -516,22 +622,12 @@ def run_analytics(
             "missing_components": missing,
             "calculation_status": calculation_status,
             "model_version": gai["gai_model_version"],
-            "source_ids": None,
-            "source_names": None,
-            "is_synthetic": (
-                True if include_synthetic_inputs and any(
-                    bool(record.get("is_synthetic")) for record in [source, traffic, grid]
-                )
-                else (
-                    False
-                    if any(
-                        "is_synthetic" in record
-                        for record in [source, traffic, grid]
-                    )
-                    else None
-                )
+            "source_ids": source_ids or None,
+            "source_names": source_names or None,
+            "is_synthetic": True if used_synthetic else (
+                False if any("is_synthetic" in record for record in zone_records) else None
             ),
-            "qa_flags": None,
+            "qa_flags": qa_flags or None,
         })
 
     statuses = {zone["calculation_status"] for zone in zones}
@@ -549,6 +645,7 @@ def run_analytics(
     scenario_provenance = {
         "include_synthetic_inputs": include_synthetic_inputs,
         "stations_pre_assigned": stations_pre_assigned,
+        "excluded_synthetic_inputs": excluded_synthetic_inputs,
         "supply": supply_provenance,
         "demand": demand_provenance,
         "gai": {
