@@ -1,5 +1,6 @@
 import pytest
 
+from app.schemas.analytics import AnalyticsRunResponse
 from services.analytics.engine import run_analytics
 from services.etl.mapping.zone_adapter import CANONICAL_ZONE_IDS
 
@@ -55,3 +56,91 @@ def test_engine_requires_explicit_run_id_and_synthetic_policy():
         run_analytics(run_id=" ")
     with pytest.raises(ValueError, match="include_synthetic_inputs"):
         run_analytics(run_id="run-invalid", include_synthetic_inputs="yes")
+
+
+
+def test_engine_response_validates_against_public_api_schema():
+    result = run_analytics(run_id="run-schema-check")
+    validated = AnalyticsRunResponse.model_validate(result.response)
+
+    assert validated.run_id == "run-schema-check"
+    assert len(validated.zones) == 10
+
+
+def test_engine_calculates_demand_only_with_explicit_single_factor_and_all_categories():
+    categories = ("E-2W", "E-3W", "E-4W", "E-BUS")
+    demand_rows = [
+        {
+            "zone_code": CANONICAL_ZONE_IDS[0],
+            "zone_name": "Pilot Zone 1",
+            "vehicle_type": category,
+            "vehicle_count": 100,
+        }
+        for category in categories
+    ]
+    demand_scenario = {
+        "public_factor_by_vehicle_type": {
+            category: {
+                "kind": "public_share",
+                "value": 0.5,
+                "source_name": "explicit test scenario",
+                "data_status": "provisional",
+            }
+            for category in categories
+        },
+        "vehicle_parameters": {
+            category: {
+                "vmt_km_day": 20,
+                "energy_kwh_km": 0.1,
+            }
+            for category in categories
+        },
+    }
+
+    result = run_analytics(
+        run_id="run-demand-complete",
+        demand_rows=demand_rows,
+        demand_scenario=demand_scenario,
+    )
+    first_zone = result.response["zones"][0]
+    second_zone = result.response["zones"][1]
+
+    assert first_zone["demand_kwh_day"] == 400.0
+    assert second_zone["demand_kwh_day"] is None
+    assert len(result.scenario_provenance["demand"]["partial_category_results"]) == 4
+    assert result.scenario_provenance["demand"]["zone_status"][CANONICAL_ZONE_IDS[0]] == "calculated"
+    assert result.scenario_provenance["demand"]["zone_status"][CANONICAL_ZONE_IDS[1]] == "incomplete"
+    AnalyticsRunResponse.model_validate(result.response)
+
+
+def test_engine_keeps_partial_demand_categories_out_of_zone_total():
+    demand_rows = [
+        {
+            "zone_code": CANONICAL_ZONE_IDS[0],
+            "zone_name": "Pilot Zone 1",
+            "vehicle_type": "E-2W",
+            "vehicle_count": 100,
+        }
+    ]
+    demand_scenario = {
+        "public_factor_by_vehicle_type": {
+            "E-2W": {
+                "kind": "public_dependency_ratio",
+                "value": 0.4,
+                "source_name": "explicit test scenario",
+            }
+        },
+        "vehicle_parameters": {
+            "E-2W": {"vmt_km_day": 20, "energy_kwh_km": 0.1}
+        },
+    }
+
+    result = run_analytics(
+        run_id="run-demand-partial",
+        demand_rows=demand_rows,
+        demand_scenario=demand_scenario,
+    )
+
+    assert result.scenario_provenance["demand"]["partial_category_results"][0]["demand_kwh_day"] == 80.0
+    assert result.response["zones"][0]["demand_kwh_day"] is None
+    assert result.scenario_provenance["demand"]["zone_status"][CANONICAL_ZONE_IDS[0]] == "incomplete"
