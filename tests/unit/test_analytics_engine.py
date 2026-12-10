@@ -1,6 +1,6 @@
 import pytest
-
 from app.schemas.analytics import AnalyticsRunResponse
+
 from services.analytics.engine import run_analytics
 from services.etl.mapping.zone_adapter import CANONICAL_ZONE_IDS
 
@@ -43,7 +43,10 @@ def test_engine_normalizes_all_zones_before_filtering_output():
 
     assert len(all_zones.response["zones"]) == 10
     assert len(one_zone.response["zones"]) == 1
-    assert one_zone.response["zones"][0]["gai_components"] == all_zones.response["zones"][0]["gai_components"]
+    assert (
+        one_zone.response["zones"][0]["gai_components"]
+        == all_zones.response["zones"][0]["gai_components"]
+    )
 
 
 def test_engine_rejects_unknown_zone_filter():
@@ -108,8 +111,9 @@ def test_engine_calculates_demand_only_with_explicit_single_factor_and_all_categ
     assert first_zone["demand_kwh_day"] == 400.0
     assert second_zone["demand_kwh_day"] is None
     assert len(result.scenario_provenance["demand"]["partial_category_results"]) == 4
-    assert result.scenario_provenance["demand"]["zone_status"][CANONICAL_ZONE_IDS[0]] == "calculated"
-    assert result.scenario_provenance["demand"]["zone_status"][CANONICAL_ZONE_IDS[1]] == "incomplete"
+    zone_status = result.scenario_provenance["demand"]["zone_status"]
+    assert zone_status[CANONICAL_ZONE_IDS[0]] == "calculated"
+    assert zone_status[CANONICAL_ZONE_IDS[1]] == "incomplete"
     AnalyticsRunResponse.model_validate(result.response)
 
 
@@ -141,6 +145,10 @@ def test_engine_keeps_partial_demand_categories_out_of_zone_total():
         demand_scenario=demand_scenario,
     )
 
-    assert result.scenario_provenance["demand"]["partial_category_results"][0]["demand_kwh_day"] == 80.0
+    partial_result = result.scenario_provenance["demand"]["partial_category_results"][0]
+    assert partial_result["demand_kwh_day"] == 80.0
     assert result.response["zones"][0]["demand_kwh_day"] is None
-    assert result.scenario_provenance["demand"]["zone_status"][CANONICAL_ZONE_IDS[0]] == "incomplete"
+    assert (
+        result.scenario_provenance["demand"]["zone_status"][CANONICAL_ZONE_IDS[0]]
+        == "incomplete"
+    )
