@@ -58,6 +58,15 @@ class AnalyticsPersistenceFailureError(AnalyticsOrchestrationError, RuntimeError
 
 
 @dataclass(frozen=True)
+class _NormalizedEngineResult:
+    response: Mapping[str, Any] | AnalyticsRunResponse
+    excluded_stations: list[dict[str, Any]]
+    scenario_provenance: dict[str, Any]
+    input_provenance: dict[str, Any]
+    enveloped: bool
+
+
+@dataclass(frozen=True)
 class PlanningBoundaryProvenance:
     """Provenance for a planning polygon, separate from metric-input provenance."""
 
@@ -92,6 +101,15 @@ class AnalyticsEngineContext:
     include_synthetic_inputs: bool
 
 
+class AnalyticsEngineResult(Protocol):
+    """Structural contract for Dhruv's analytics result envelope."""
+
+    response: Mapping[str, Any]
+    excluded_stations: tuple[Mapping[str, Any], ...]
+    scenario_provenance: Mapping[str, Any]
+    input_provenance: Mapping[str, Any]
+
+
 @dataclass(frozen=True)
 class AnalyticsRunConfiguration:
     """Resolved settings passed by a future analytics configuration provider."""
@@ -104,8 +122,10 @@ class AnalyticsRunConfiguration:
 class AnalyticsEngine(Protocol):
     """Callable boundary for an injected analytics implementation."""
 
-    def __call__(self, context: AnalyticsEngineContext) -> AnalyticsRunResponse | Mapping[str, Any]:
-        """Return results validated against the existing AnalyticsRunResponse schema."""
+    def __call__(
+        self, context: AnalyticsEngineContext
+    ) -> AnalyticsEngineResult | AnalyticsRunResponse | Mapping[str, Any]:
+        """Return an envelope or a legacy direct response in unit tests."""
 
 
 AnalyticsPersister = Callable[..., UUID]
@@ -146,6 +166,15 @@ def _json_snapshot(value: Mapping[str, Any] | None, name: str) -> dict[str, Any]
     return normalized
 
 
+def _json_value(value: Any, name: str) -> Any:
+    try:
+        return json.loads(json.dumps(value, allow_nan=False))
+    except (TypeError, ValueError) as exc:
+        raise InvalidAnalyticsEngineOutputError(
+            f"Engine {name} must contain JSON-compatible values."
+        ) from exc
+
+
 class AnalyticsOrchestrator:
     """Select canonical zones, validate injected results, and persist one snapshot."""
 
@@ -156,11 +185,13 @@ class AnalyticsOrchestrator:
         *,
         persister: AnalyticsPersister = save_analytics_run,
         run_id_factory: RunIdFactory = uuid4,
+        require_engine_envelope: bool = False,
     ) -> None:
         self._db = db
         self._engine = engine
         self._persister = persister
         self._run_id_factory = run_id_factory
+        self._require_engine_envelope = require_engine_envelope
 
     def run(
         self,
@@ -254,10 +285,47 @@ class AnalyticsOrchestrator:
                 "Analytics engine execution failed; no run was persisted."
             ) from exc
 
-        response = self._validate_engine_response(
+        engine_result = self._normalize_engine_result(
             raw_response,
+            require_envelope=self._require_engine_envelope,
+        )
+        if self._require_engine_envelope:
+            engine_policy = engine_result.scenario_provenance.get(
+                "include_synthetic_inputs"
+            )
+            if type(engine_policy) is not bool:
+                raise InvalidAnalyticsEngineOutputError(
+                    "Engine scenario provenance must resolve include_synthetic_inputs."
+                )
+            if engine_policy != selected_policy:
+                raise InvalidAnalyticsEngineOutputError(
+                    "Engine scenario synthetic policy conflicts with the API policy."
+                )
+        response = self._validate_engine_response(
+            engine_result.response,
             run_id=run_id,
             zones=zones,
+            include_synthetic_inputs=selected_policy,
+        )
+        persisted_provenance["engine_provenance"] = {
+            "input_provenance": _json_snapshot(
+                engine_result.input_provenance, "input_provenance"
+            ),
+            "excluded_stations": _json_value(
+                engine_result.excluded_stations, "excluded_stations"
+            ),
+        }
+        scenario_snapshot_to_persist = (
+            {
+                "requested": _json_snapshot(
+                    scenario_for_persistence, "scenario_snapshot"
+                ),
+                "effective_provenance": _json_snapshot(
+                    engine_result.scenario_provenance, "scenario_provenance"
+                ),
+            }
+            if engine_result.enveloped
+            else _json_snapshot(scenario_for_persistence, "scenario_snapshot")
         )
 
         database_engine = self._database_engine()
@@ -268,9 +336,7 @@ class AnalyticsOrchestrator:
                 request_snapshot=_validated_request(
                     validated_request.model_dump(mode="python")
                 ),
-                scenario_snapshot=_json_snapshot(
-                    scenario_for_persistence, "scenario_snapshot"
-                ),
+                scenario_snapshot=scenario_snapshot_to_persist,
                 provenance_snapshot=persisted_provenance,
             )
         except Exception as exc:
@@ -340,11 +406,105 @@ class AnalyticsOrchestrator:
         return tuple(sorted(selected, key=lambda zone: zone.zone_code))
 
     @staticmethod
+    def _normalize_engine_result(
+        raw_result: object,
+        *,
+        require_envelope: bool,
+    ) -> _NormalizedEngineResult:
+        fields = (
+            "response",
+            "excluded_stations",
+            "scenario_provenance",
+            "input_provenance",
+        )
+        if isinstance(raw_result, Mapping):
+            is_envelope = "response" in raw_result or any(
+                field in raw_result for field in fields[1:]
+            )
+            if not is_envelope:
+                if require_envelope:
+                    raise InvalidAnalyticsEngineOutputError(
+                        "Production analytics engines must return the complete result envelope."
+                    )
+                return _NormalizedEngineResult(
+                    response=raw_result,
+                    excluded_stations=[],
+                    scenario_provenance={},
+                    input_provenance={},
+                    enveloped=False,
+                )
+            missing = [field for field in fields if field not in raw_result]
+            if missing:
+                raise InvalidAnalyticsEngineOutputError(
+                    "Analytics engine result envelope is missing required fields."
+                )
+            values = {field: raw_result[field] for field in fields}
+        else:
+            has_response = hasattr(raw_result, "response")
+            if not has_response and isinstance(raw_result, AnalyticsRunResponse):
+                if require_envelope:
+                    raise InvalidAnalyticsEngineOutputError(
+                        "Production analytics engines must return the complete result envelope."
+                    )
+                return _NormalizedEngineResult(
+                    response=raw_result,
+                    excluded_stations=[],
+                    scenario_provenance={},
+                    input_provenance={},
+                    enveloped=False,
+                )
+            if not has_response:
+                raise InvalidAnalyticsEngineOutputError(
+                    "Analytics engine returned an unsupported result object."
+                )
+            missing = [field for field in fields if not hasattr(raw_result, field)]
+            if missing:
+                raise InvalidAnalyticsEngineOutputError(
+                    "Analytics engine result envelope is missing required fields."
+                )
+            values = {field: getattr(raw_result, field) for field in fields}
+
+        response = values["response"]
+        excluded_stations = values["excluded_stations"]
+        scenario_provenance = values["scenario_provenance"]
+        input_provenance = values["input_provenance"]
+        if not isinstance(response, Mapping):
+            raise InvalidAnalyticsEngineOutputError(
+                "Analytics engine envelope response must be a mapping."
+            )
+        if not isinstance(excluded_stations, tuple) or any(
+            not isinstance(station, Mapping) for station in excluded_stations
+        ):
+            raise InvalidAnalyticsEngineOutputError(
+                "excluded_stations must be a tuple of mappings."
+            )
+        try:
+            normalized_scenario = _json_snapshot(
+                scenario_provenance, "scenario_provenance"
+            )
+            normalized_input = _json_snapshot(input_provenance, "input_provenance")
+            normalized_exclusions = _json_value(
+                [dict(station) for station in excluded_stations], "excluded_stations"
+            )
+        except AnalyticsSnapshotUnresolvedError as exc:
+            raise InvalidAnalyticsEngineOutputError(
+                "Analytics engine envelope metadata is invalid."
+            ) from exc
+        return _NormalizedEngineResult(
+            response=response,
+            excluded_stations=normalized_exclusions,
+            scenario_provenance=normalized_scenario,
+            input_provenance=normalized_input,
+            enveloped=True,
+        )
+
+    @staticmethod
     def _validate_engine_response(
         raw_response: AnalyticsRunResponse | Mapping[str, Any],
         *,
         run_id: UUID,
         zones: Sequence[AnalyticsZoneSelection],
+        include_synthetic_inputs: bool,
     ) -> AnalyticsRunResponse:
         raw_data: Any = (
             raw_response.model_dump(mode="python")
@@ -370,6 +530,10 @@ class AnalyticsOrchestrator:
                 )
             if any(zone.model_version != response.model_version for zone in response.zones):
                 raise ValueError("Engine result model versions are inconsistent.")
+            for zone in response.zones:
+                AnalyticsOrchestrator._validate_synthetic_provenance(
+                    zone, include_synthetic_inputs=include_synthetic_inputs
+                )
 
             ordered = sorted(response.zones, key=lambda zone: zone.zone_code)
             return AnalyticsRunResponse.model_validate(
@@ -379,3 +543,52 @@ class AnalyticsOrchestrator:
             raise InvalidAnalyticsEngineOutputError(
                 "Analytics engine returned invalid or inconsistent results."
             ) from exc
+
+    @staticmethod
+    def _validate_synthetic_provenance(
+        zone: Any,
+        *,
+        include_synthetic_inputs: bool,
+    ) -> None:
+        has_analytical_values = any(
+            value is not None
+            for value in (
+                zone.demand_kwh_day,
+                zone.supply_kwh_day,
+                zone.deficit_kwh_day,
+                zone.ev_count,
+                zone.charger_count,
+                zone.ev_to_charger_ratio,
+                zone.traffic_throughput,
+                zone.grid_risk,
+                zone.gai_components.energy_deficit_score,
+                zone.gai_components.ev_to_charger_ratio_score,
+                zone.gai_components.traffic_throughput_score,
+                zone.gai_components.grid_risk_score,
+                zone.gai_score,
+            )
+        )
+        synthetic_label_present = zone.data_status == "synthetic"
+        has_synthetic_flag = zone.is_synthetic is True
+        has_explanation = bool(
+            zone.qa_flags
+            and any(isinstance(flag, str) and flag.strip() for flag in zone.qa_flags)
+        )
+
+        if synthetic_label_present != has_synthetic_flag:
+            raise ValueError(
+                "Synthetic data_status and is_synthetic provenance must agree."
+            )
+        if has_synthetic_flag and not has_explanation:
+            raise ValueError(
+                "Synthetic analytical results require an explanatory QA flag."
+            )
+        if not include_synthetic_inputs:
+            if has_synthetic_flag:
+                raise ValueError(
+                    "Synthetic analytical outputs are not allowed by the resolved policy."
+                )
+            if zone.is_synthetic is None and has_analytical_values:
+                raise ValueError(
+                    "Calculated metrics require resolved synthetic provenance in strict mode."
+                )

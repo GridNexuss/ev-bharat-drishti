@@ -56,15 +56,34 @@ marked provisional in code and must not be treated as final product calibration.
 - The production engine and scenario/provenance configuration providers are
   intentionally unavailable by default. This foundation does not calculate
   analytics or implement analytical input inclusion rules.
+- The API resolves omitted or `null` `include_synthetic` to `false`; explicit
+  `true` opts in. Non-boolean values are rejected, and a request conflicting
+  with an explicitly configured policy returns 422. This API boundary policy
+  does not settle how the analytical adapter filters its inputs.
+- `ZoneAnalyticsMetrics.is_synthetic` accepts only a strict boolean or `null`.
+  Integer and string boolean substitutes are rejected before persistence for
+  both list-valued and tuple-valued engine zone collections.
+- The engine boundary is a structural `AnalyticsEngineResult` envelope with
+  `response`, tuple-valued `excluded_stations`, `scenario_provenance`, and
+  `input_provenance`. The API validates `response` against
+  `AnalyticsRunResponse`; production dependency wiring requires the full
+  envelope. Direct responses remain supported only by orchestration unit tests.
+- Effective engine scenario provenance is persisted beside the requested
+  scenario snapshot. Caller metadata, orchestration metadata, engine input
+  provenance, and excluded stations have separate keys. Envelope metadata is
+  copied, checked as finite JSON, and cannot replace orchestration fields.
 - Request, scenario, and provenance inputs are copied before they are passed to
   the engine. The persisted provenance snapshot records selected `zone_code`
   values, the explicit synthetic-input policy, and each planning boundary's
   separate source and synthetic provenance.
 - The persisted provenance object nests the caller's original metadata under
-  `source_provenance`; its `orchestration` object contains
-  `selected_zone_codes`, `effective_include_synthetic_inputs`, and ordered
+  `source_provenance` (retaining the established snapshot key); its
+  `orchestration` object contains `selected_zone_codes`,
+  `effective_include_synthetic_inputs`, and ordered
   `planning_boundary_provenance` entries (`zone_code`, source ID/name,
-  boundary `is_synthetic`, and boundary properties).
+  boundary `is_synthetic`, and boundary properties). The separate
+  `engine_provenance` object contains `input_provenance` and `excluded_stations`.
+  Existing stored runs using `source_provenance` remain compatible.
 
 ### Proposed decisions in this document
 
@@ -75,9 +94,10 @@ production endpoint remains unavailable until required providers are integrated.
 ### Unresolved dependencies
 
 The scenario parameter schema, zone-to-engine identifier mapping, data/source
-aggregation rules, synthetic inclusion policy, GAI definitions and calibration,
-zero-charger policy, run lifecycle/retention, and engine failure semantics are
-not finalized. Do not implement or advertise them as settled behavior.
+aggregation rules, analytical input filtering and provenance rules, GAI
+definitions and calibration, zero-charger policy, run lifecycle/retention, and
+engine failure semantics are not finalized. Do not implement or advertise them
+as settled behavior.
 
 ## Current backend state
 
@@ -152,19 +172,20 @@ policy.
 ### `POST /api/v1/analytics/runs`
 
 Use the existing `AnalyticsRunRequest` filters: optional `zone_codes` and
-`include_synthetic`. `zone_codes` are trimmed, nonblank, and unique. Extend the
+nullable `include_synthetic`. `zone_codes` are trimmed, nonblank, and unique;
+`include_synthetic` accepts only a boolean or null. Extend the
 request only after Dhruv and the product owner agree on a versioned scenario
 object and its fields. Persist the effective scenario (including resolved
-defaults), not just the caller's partial input. Until the synthetic inclusion
-policy is agreed, do not silently interpret `null` as an undocumented choice.
+defaults), not just the caller's partial input.
 
-Proposed validation: an unknown requested `zone_code` returns 422; a known zone
-with missing input remains in the result as incomplete or unavailable.
-No synthetic-data default is implemented. The endpoint requires an explicit
-request or configuration policy and passes it through to the injected engine;
-the rules for selecting analytical inputs remain unresolved. Synthetic planning
-boundaries are retained as canonical zones and their provenance is recorded
-separately from metric input provenance.
+An unknown requested `zone_code` returns 422; a known zone with missing input
+remains in the result as incomplete or unavailable. At the API boundary,
+omitted or null `include_synthetic` resolves to false, and explicit true opts
+in; conflict with an explicit configuration policy returns 422. The analytical
+adapter's concrete input filtering and provenance rules remain unresolved.
+Synthetic planning boundaries remain canonical zones and their provenance is
+recorded separately from metric input provenance; boundary synthetic status
+alone does not exclude a zone.
 
 On success, return `201 Created` with `AnalyticsRunResponse` and set `Location`
 to `/api/v1/analytics/runs/{run_id}` only after atomic persistence succeeds.
@@ -227,6 +248,23 @@ migration until owners approve those decisions.
   from `is_synthetic=false`. If synthetic inputs are included, label the result
   with `data_status="synthetic"`, `is_synthetic=true`, and an explanatory
   `qa_flags` entry. Agree how mixed-source or mixed-status inputs are summarized.
+- At the implemented API validation boundary, `is_synthetic` accepts only
+  `true`, `false`, or `null`; integer and string substitutes are rejected
+  before persistence regardless of whether `zones` arrives as a list or tuple.
+  This strict field validation does not replace the pending production adapter's
+  responsibility to report accurate source provenance.
+- In strict Real-Data Mode (`include_synthetic_inputs=false`), non-null
+  analytical measurements or component scores require resolved real-data
+  provenance (`is_synthetic=false`). Unknown synthetic provenance (`null`) must
+  not accompany calculated metrics. A genuinely unavailable zone may retain
+  `is_synthetic=null` when all analytical measurements and component scores are
+  null. The API preserves that unknown value; it never coerces it to `false`.
+- A synthetic analytical result must use the consistent combination
+  `is_synthetic=true`, `data_status="synthetic"`, and a nonblank explanatory
+  `qa_flags` entry. Conflicting labels or missing explanation are rejected
+  before persistence. Synthetic planning-boundary provenance remains separate
+  from analytical input provenance and does not by itself exclude a canonical
+  zone.
 - `traffic_throughput` requires `traffic_metric` and `traffic_source`; `grid_risk`
   requires `grid_risk_metric` and `grid_risk_source`. Preserve all known source
   IDs/names rather than inventing one aggregate source.
@@ -278,9 +316,10 @@ name and must not inherit the development loopback address blindly.
 2. **Dhruv:** typed engine interface, scenario parameters/defaults, units,
    normalization/calibration, GAI weight approval, zero-charger behavior,
    model versioning, and per-zone unavailable/error signalling.
-3. **Frontend/product:** synthetic-data default/opt-in, synchronous versus
+3. **Frontend/product:** analytical input filtering details, synchronous versus
    queued runs, required filters, retrieval/pagination behavior, and display of
-   incomplete results.
+   incomplete results. The API boundary's false default and true opt-in are
+   implemented.
 4. **Backend/data:** run ID and retention policy, execution lifecycle, storage
    format, migration ownership, and request-level error mapping.
 

@@ -59,7 +59,12 @@ def get_analytics_orchestrator(
 ) -> AnalyticsOrchestrator:
     """Build the workflow from overridable database, engine, and persistence dependencies."""
 
-    return AnalyticsOrchestrator(db, engine, persister=persister)
+    return AnalyticsOrchestrator(
+        db,
+        engine,
+        persister=persister,
+        require_engine_envelope=True,
+    )
 
 
 @router.post(
@@ -80,11 +85,25 @@ def create_analytics_run(
     """Create a persisted analytics snapshot only when all dependencies resolve."""
 
     try:
+        configured_policy = configuration.include_synthetic_inputs
+        if configured_policy is not None and type(configured_policy) is not bool:
+            raise AnalyticsPolicyUnresolvedError(
+                "Configured synthetic policy must be a boolean."
+            )
+        requested_policy = request.include_synthetic
+        effective_policy = requested_policy if requested_policy is not None else False
+        if (
+            configured_policy is not None
+            and configured_policy != effective_policy
+        ):
+            raise AnalyticsPolicyConflictError(
+                "Request and resolved synthetic inclusion policy disagree."
+            )
         result = orchestrator.run(
             request,
             scenario_snapshot=configuration.scenario_snapshot,
             provenance_snapshot=configuration.provenance_snapshot,
-            include_synthetic=configuration.include_synthetic_inputs,
+            include_synthetic=effective_policy,
         )
     except InvalidAnalyticsZonesError as exc:
         raise HTTPException(status_code=422, detail="Invalid requested zones.") from exc

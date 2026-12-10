@@ -107,10 +107,20 @@ def _metrics(zone_code: str = "PNQ-PAZ-01") -> dict[str, object]:
 def _engine(context: AnalyticsEngineContext) -> Mapping[str, object]:
     # This successful response is a mocked unit-test fixture, never a production fallback.
     return {
-        "run_id": str(context.run_id),
-        "calculation_status": "unavailable",
-        "model_version": "test-only-engine-v1",
-        "zones": [_metrics(zone.zone_code) for zone in context.zones],
+        "response": {
+            "run_id": str(context.run_id),
+            "calculation_status": "unavailable",
+            "model_version": "test-only-engine-v1",
+            "zones": [_metrics(zone.zone_code) for zone in context.zones],
+        },
+        "excluded_stations": (
+            {"station_id": "TEST-EXCLUDED-01", "reason": "test_fixture_only"},
+        ),
+        "scenario_provenance": {
+            "effective_fixture_scenario": "test-only",
+            "include_synthetic_inputs": context.include_synthetic_inputs,
+        },
+        "input_provenance": {"fixture_label": "synthetic_test_fixture"},
     }
 
 
@@ -224,8 +234,16 @@ def test_unknown_zone_returns_422_before_engine_or_persistence(
         session.close()
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"zone_codes": ["PNQ-PAZ-01"], "include_synthetic": False},
+        {"zone_codes": ["PNQ-PAZ-01"], "include_synthetic": None},
+        {"zone_codes": ["PNQ-PAZ-01"]},
+    ],
+)
 def test_request_policy_conflict_returns_422(
-    client: TestClient,
+    client: TestClient, body: dict[str, object]
 ) -> None:
     session = _session()
     _override_session(session)
@@ -238,13 +256,44 @@ def test_request_policy_conflict_returns_422(
     try:
         response = client.post(
             "/api/v1/analytics/runs",
-            json={"zone_codes": ["PNQ-PAZ-01"], "include_synthetic": False},
+            json=body,
         )
         assert response.status_code == 422
         assert response.json() == {
             "detail": "Request conflicts with the resolved analytics policy."
         }
-        assert len(session.statements) == 1
+        assert session.statements == []
+    finally:
+        session.close()
+
+
+@pytest.mark.parametrize("configured_policy", [1, "true"])
+def test_non_boolean_configuration_policy_is_unavailable(
+    client: TestClient, configured_policy: object
+) -> None:
+    session = _session()
+    _override_session(session)
+    persistence_calls: list[object] = []
+
+    def persister(*args: object, **kwargs: object) -> UUID:
+        persistence_calls.append((args, kwargs))
+        return UUID(int=0)
+
+    app.dependency_overrides[get_analytics_engine] = lambda: _engine
+    app.dependency_overrides[get_analytics_persister] = lambda: persister
+    app.dependency_overrides[get_analytics_run_configuration] = lambda: AnalyticsRunConfiguration(
+        scenario_snapshot={"fixture": "test-only"},
+        provenance_snapshot={"fixture": "test-only"},
+        include_synthetic_inputs=configured_policy,  # type: ignore[arg-type]
+    )
+    try:
+        response = client.post(
+            "/api/v1/analytics/runs",
+            json={"zone_codes": ["PNQ-PAZ-01"], "include_synthetic": True},
+        )
+        assert response.status_code == 503
+        assert persistence_calls == []
+        assert session.statements == []
     finally:
         session.close()
 
@@ -278,17 +327,116 @@ def test_successful_mocked_orchestration_returns_201_and_location(
         assert response.json()["zones"][0]["demand_kwh_day"] is None
         assert len(persisted) == 1
         stored_provenance = persisted[0]["snapshots"]["provenance_snapshot"]
+        assert stored_provenance["source_provenance"] == {
+            "fixture": "test-only"
+        }
+        assert stored_provenance["engine_provenance"]["input_provenance"] == {
+            "fixture_label": "synthetic_test_fixture"
+        }
+        assert stored_provenance["engine_provenance"]["excluded_stations"] == [
+            {"station_id": "TEST-EXCLUDED-01", "reason": "test_fixture_only"}
+        ]
         assert stored_provenance["orchestration"]["selected_zone_codes"] == [
             "PNQ-PAZ-01"
         ]
         assert stored_provenance["orchestration"][
             "effective_include_synthetic_inputs"
         ] is False
+        assert persisted[0]["snapshots"]["scenario_snapshot"] == {
+            "requested": {
+                "fixture": "test-only",
+                "unresolved_value": None,
+            },
+            "effective_provenance": {
+                "effective_fixture_scenario": "test-only",
+                "include_synthetic_inputs": False,
+            },
+        }
         assert stored_provenance["orchestration"][
             "planning_boundary_provenance"
         ][0]["is_synthetic"] is True
     finally:
         session.close()
+
+
+@pytest.mark.parametrize(
+    ("body", "expected_policy", "synthetic_result"),
+    [
+        ({}, False, False),
+        ({"include_synthetic": None}, False, False),
+        ({"include_synthetic": True}, True, True),
+    ],
+    ids=["omitted-defaults-false", "null-defaults-false", "explicit-opt-in"],
+)
+def test_api_resolves_synthetic_policy_and_keeps_boundary_independent(
+    client: TestClient,
+    body: dict[str, object],
+    expected_policy: bool,
+    synthetic_result: bool,
+) -> None:
+    session = _session()
+    _override_session(session)
+    observed: list[bool] = []
+    persisted: list[dict[str, object]] = []
+
+    def engine(context: AnalyticsEngineContext) -> Mapping[str, object]:
+        observed.append(context.include_synthetic_inputs)
+        metric = _metrics(context.zones[0].zone_code)
+        if synthetic_result:
+            metric["is_synthetic"] = True
+            metric["data_status"] = "synthetic"
+            metric["qa_flags"] = ["synthetic_test_fixture"]
+        return {
+            "response": {
+                "run_id": str(context.run_id),
+                "calculation_status": "unavailable",
+                "model_version": "test-only-engine-v1",
+                "zones": [metric],
+            },
+            "excluded_stations": (),
+            "scenario_provenance": {
+                "include_synthetic_inputs": context.include_synthetic_inputs
+            },
+            "input_provenance": {"fixture": "test-only"},
+        }
+
+    def persister(
+        _engine: Engine, result: AnalyticsRunResponse, **snapshots: object
+    ) -> UUID:
+        persisted.append(snapshots)
+        return UUID(result.run_id)
+
+    app.dependency_overrides[get_analytics_engine] = lambda: engine
+    app.dependency_overrides[get_analytics_persister] = lambda: persister
+    app.dependency_overrides[get_analytics_run_configuration] = lambda: AnalyticsRunConfiguration(
+        scenario_snapshot={"fixture": "test-only"},
+        provenance_snapshot={"fixture": "test-only"},
+        include_synthetic_inputs=None,
+    )
+    try:
+        response = client.post("/api/v1/analytics/runs", json=body)
+        assert response.status_code == 201
+        assert observed == [expected_policy]
+        assert response.json()["zones"][0]["is_synthetic"] is synthetic_result
+        assert persisted[0]["provenance_snapshot"]["orchestration"][
+            "effective_include_synthetic_inputs"
+        ] is expected_policy
+        # The planning boundary remains canonical even though its fixture provenance is synthetic.
+        assert persisted[0]["provenance_snapshot"]["orchestration"][
+            "planning_boundary_provenance"
+        ][0]["is_synthetic"] is True
+    finally:
+        session.close()
+
+
+@pytest.mark.parametrize("value", [1, "true", [], {}])
+def test_api_rejects_non_boolean_synthetic_policy(
+    client: TestClient, value: object
+) -> None:
+    response = client.post(
+        "/api/v1/analytics/runs", json={"include_synthetic": value}
+    )
+    assert response.status_code == 422
 
 
 @pytest.mark.parametrize("failure", ["engine", "validation", "persistence"])
