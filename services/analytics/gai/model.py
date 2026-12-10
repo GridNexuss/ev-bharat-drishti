@@ -171,6 +171,13 @@ def calculate_gai(
         component: normalize_values(values)
         for component, values in raw_components.items()
     }
+    normalization_bounds = {}
+    for component, values in raw_components.items():
+        available = [value for value in values if value is not None]
+        normalization_bounds[component] = {
+            "minimum": min(available) if available else None,
+            "maximum": max(available) if available else None,
+        }
 
     results = []
 
@@ -217,6 +224,7 @@ def calculate_gai(
                 "data_status": zone["data_status"],
                 "gai_model_version": GAI_MODEL_VERSION,
                 "normalization_method": "min_max",
+                "normalization_bounds": normalization_bounds,
             }
         )
 
