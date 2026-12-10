@@ -262,3 +262,108 @@ def test_engine_accepts_missing_traffic_metadata_when_traffic_is_missing():
         and zone["traffic_source"] is None
         for zone in result.response["zones"]
     )
+
+
+def test_engine_retains_component_input_provenance_and_normalization_bounds():
+    zone = CANONICAL_ZONE_IDS[0]
+    result = run_analytics(
+        run_id="run-component-provenance",
+        zone_inputs={
+            zone: {
+                "ev_count": 1250,
+                "charger_count": 25,
+                "source_id": "ev-registry",
+                "source_name": "EV Registry",
+                "source_url": "https://example.test/ev",
+                "data_status": "provisional",
+            }
+        },
+        traffic_inputs={
+            zone: {
+                "value": 5000,
+                "metric": "vehicles_per_day",
+                "source_id": "traffic-feed",
+                "source_name": "Traffic Feed",
+                "source_url": "https://example.test/traffic",
+                "data_status": "provisional",
+            }
+        },
+        grid_risk_inputs={
+            zone: {
+                "value": 0.4,
+                "metric": "risk_index_0_1",
+                "source_id": "grid-feed",
+                "source_name": "Grid Feed",
+                "source_url": "https://example.test/grid",
+                "data_status": "provisional",
+            }
+        },
+    )
+
+    audit = result.input_provenance["zones"][zone]
+    assert audit["ev_count"]["value"] == 1250
+    assert audit["ev_count"]["source_id"] == "ev-registry"
+    assert audit["charger_count"]["source_name"] == "EV Registry"
+    assert audit["traffic"]["source_id"] == "traffic-feed"
+    assert audit["grid_risk"]["source_id"] == "grid-feed"
+    assert set(audit["gai_components"]) == {
+        "energy_deficit", "ev_to_charger_ratio",
+        "traffic_throughput", "grid_risk",
+    }
+    bounds = result.scenario_provenance["gai"]["normalization_bounds"]
+    assert bounds["traffic_throughput"]["minimum"] == 5000
+    assert bounds["traffic_throughput"]["maximum"] == 5000
+    assert bounds["grid_risk"]["minimum"] == 0.4
+    assert bounds["grid_risk"]["maximum"] == 0.4
+
+
+def test_engine_retains_demand_parameters_and_station_level_supply_provenance():
+    zone = CANONICAL_ZONE_IDS[0]
+    categories = ("E-2W", "E-3W", "E-4W", "E-BUS")
+    demand_rows = [
+        {
+            "zone_code": zone,
+            "vehicle_type": category,
+            "vehicle_count": 100,
+            "source_id": f"demand-{category}",
+            "source_name": "EV Census",
+            "data_status": "provisional",
+        }
+        for category in categories
+    ]
+    demand_scenario = {
+        "public_factor_by_vehicle_type": {
+            category: {
+                "kind": "public_share",
+                "value": 0.5,
+                "source_id": f"factor-{category}",
+                "source_name": "Scenario Study",
+                "data_status": "provisional",
+            }
+            for category in categories
+        },
+        "vehicle_parameters": {
+            category: {"vmt_km_day": 20, "energy_kwh_km": 0.1}
+            for category in categories
+        },
+    }
+    station = _supply_station("ST-PROV")
+    station.update({
+        "source_id": "station-source",
+        "source_name": "Charging Registry",
+        "source_url": "https://example.test/station",
+    })
+    result = run_analytics(
+        run_id="run-full-input-trace",
+        demand_rows=demand_rows,
+        demand_scenario=demand_scenario,
+        stations=[station],
+        stations_pre_assigned=True,
+        supply_scenario={"operating_hours_per_day": 10, "utilisation_factor": 0.5},
+    )
+
+    audit = result.input_provenance["zones"][zone]
+    assert len(audit["demand"]["category_results"]) == 4
+    assert audit["demand"]["category_results"][0]["provenance"]["input_record"]["source_id"].startswith("demand-")
+    assert audit["demand"]["category_results"][0]["provenance"]["effective_parameters"]["vmt_km_day"] == 20
+    assert audit["supply"]["station_results"][0]["source_id"] == "station-source"
