@@ -268,3 +268,251 @@ def test_prepare_zone_supply_inputs_synthetic_modes_and_provenance() -> None:
     assert demo_mode["scenario_provenance"]["include_synthetic"] is True
     assert len(demo_mode["excluded_stations"]) == 1
     assert demo_mode["excluded_stations"][0]["source_record_id"] == "SEED-01"
+
+
+def test_station_normalizer_preserves_raw_payload_provenance_and_separate_access() -> None:
+    from services.etl.cleaning.station_normalizer import normalize_station_record
+
+    raw = {
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-NODE-777",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/777",
+        "access_classification": "open",
+        "station_name": "Baner Fast Hub",
+        "operator": "tata power",
+        "latitude": 18.56,
+        "longitude": 73.78,
+        "connectors": ["ccs-2"],
+        "charger_count": 4,
+        "total_power_kw": 120.0,
+        "reported_status": "active",
+        "is_synthetic": None,
+        "raw_payload": {
+            "type": "Feature",
+            "properties": {"raw_tags": {"access": "yes"}},
+        },
+    }
+    norm = normalize_station_record(raw)
+    assert norm["source_id"] == "SRC-OSM-01"
+    assert norm["access_classification"] == "OPEN"
+    assert norm["station_accessibility"] == "yes"
+    assert norm["is_synthetic"] is None
+    assert norm["charger_count"] == 4
+    assert norm["total_power_kw"] == 120.0
+    assert norm["raw_payload"]["properties"]["raw_tags"]["access"] == "yes"
+
+
+def test_unknown_is_synthetic_remains_null_and_ineligible_in_both_modes() -> None:
+    station = {
+        "source_record_id": "UNK-SYN-1",
+        "zone_code": "PNQ-PAZ-01",
+        "zone_assignment_status": "assigned",
+        "qa_status": "passed",
+        "reported_status": "operational",
+        "access_classification": "OPEN",
+        "station_accessibility": "yes",
+        "total_power_kw": 50.0,
+    }
+    for include_syn in (False, True):
+        res = prepare_zone_supply_inputs(
+            [station],
+            utilisation_factor=0.4,
+            operating_hours_per_day=16.0,
+            include_synthetic=include_syn,
+            pre_assigned=True,
+        )
+        assert res["eligible_stations"] == []
+        assert len(res["excluded_stations"]) == 1
+        excluded = res["excluded_stations"][0]
+        assert excluded["is_synthetic"] is None
+        assert "unknown_synthetic_classification" in excluded["exclusion_reasons"]
+
+
+def test_zone_supply_completeness_distinguishes_complete_partial_and_unknown() -> None:
+    valid_paz1 = {
+        "source_record_id": "PAZ1-OK",
+        "zone_code": "PNQ-PAZ-01",
+        "zone_assignment_status": "assigned",
+        "qa_status": "passed",
+        "reported_status": "operational",
+        "access_classification": "OPEN",
+        "station_accessibility": "yes",
+        "total_power_kw": 60.0,
+        "is_synthetic": False,
+    }
+    valid_paz2 = {**valid_paz1, "source_record_id": "PAZ2-OK", "zone_code": "PNQ-PAZ-02"}
+    excluded_paz2 = {
+        **valid_paz2,
+        "source_record_id": "PAZ2-NOPWR",
+        "total_power_kw": None,
+    }
+
+    res = prepare_zone_supply_inputs(
+        [valid_paz1, valid_paz2, excluded_paz2],
+        utilisation_factor=0.3,
+        operating_hours_per_day=16.0,
+        pre_assigned=True,
+    )
+    summary = res["zone_input_summary"]
+    assert set(summary.keys()) == set(CANONICAL_ZONE_IDS)
+    assert summary["PNQ-PAZ-01"]["supply_completeness"] == "complete"
+    assert summary["PNQ-PAZ-01"]["total_assigned_station_count"] == 1
+    assert summary["PNQ-PAZ-01"]["excluded_station_count"] == 0
+
+    assert summary["PNQ-PAZ-02"]["supply_completeness"] == "partial"
+    assert summary["PNQ-PAZ-02"]["eligible_station_count"] == 1
+    assert summary["PNQ-PAZ-02"]["excluded_station_count"] == 1
+    assert summary["PNQ-PAZ-02"]["total_assigned_station_count"] == 2
+    assert summary["PNQ-PAZ-02"]["exclusion_reason_counts"] == {
+        "missing_or_invalid_power_kw": 1
+    }
+
+    assert summary["PNQ-PAZ-03"]["supply_completeness"] == "unknown"
+    assert summary["PNQ-PAZ-03"]["supply_input_status"] == "unknown"
+
+
+def test_quarantine_zone_metric_inputs_and_unique_demand_rows() -> None:
+    from services.etl.mapping.zone_adapter import (
+        quarantine_zone_metric_inputs,
+        validate_unique_demand_rows,
+    )
+
+    result = quarantine_zone_metric_inputs(
+        {
+            "PNQ-PAZ-01": {
+                "value": 1200.0,
+                "metric": "vehicles_per_day",
+                "source_id": "SRC-TRAFFIC-01",
+                "data_status": "provisional",
+            },
+            "PNQ-PAZ-02": {
+                "value": 850.0,
+                "metric": "vehicles_per_day",
+                "data_status": "provisional",
+            },
+            "PNQ-PAZ-03": {
+                "value": None,
+                "data_status": "unknown",
+            },
+        },
+        metric_name="traffic_throughput",
+    )
+    assert set(result["accepted"].keys()) == {"PNQ-PAZ-01", "PNQ-PAZ-03"}
+    assert result["accepted"]["PNQ-PAZ-03"]["value"] is None
+    assert len(result["quarantined"]) == 1
+    assert result["quarantined"][0]["zone_code"] == "PNQ-PAZ-02"
+    assert result["warnings"][0]["code"] == "quarantined_missing_provenance"
+
+    valid_rows = validate_unique_demand_rows(
+        [
+            {"zone_id": "ZONE_01", "vehicle_type": "e-2w", "vehicle_count": 500},
+            {"zone_code": "PNQ-PAZ-01", "vehicle_type": "E-4W", "vehicle_count": 200},
+        ]
+    )
+    assert valid_rows[0]["zone_code"] == "PNQ-PAZ-01"
+    assert valid_rows[0]["vehicle_type"] == "E-2W"
+
+    with pytest.raises(ValueError, match="Duplicate demand record"):
+        validate_unique_demand_rows(
+            [
+                {"zone_code": "PNQ-PAZ-01", "vehicle_type": "E-2W", "vehicle_count": 500},
+                {"zone_id": "ZONE_01", "vehicle_type": "e-2w", "vehicle_count": 300},
+            ]
+        )
+
+
+@pytest.mark.parametrize(
+    "ordered_items",
+    [
+        [
+            (
+                "ZONE_01",
+                {
+                    "value": 1200.0,
+                    "metric": "vehicles_per_day",
+                    "source_id": "SRC-TRAFFIC-01",
+                    "data_status": "provisional",
+                },
+            ),
+            (
+                "PNQ-PAZ-01",
+                {
+                    "value": 1500.0,
+                    "metric": "vehicles_per_day",
+                    "source_id": "SRC-TRAFFIC-02",
+                    "data_status": "provisional",
+                },
+            ),
+            (
+                "PNQ-PAZ-02",
+                {
+                    "value": 900.0,
+                    "metric": "vehicles_per_day",
+                    "source_id": "SRC-TRAFFIC-01",
+                    "data_status": "provisional",
+                },
+            ),
+        ],
+        [
+            (
+                "PNQ-PAZ-01",
+                {
+                    "value": 1500.0,
+                    "metric": "vehicles_per_day",
+                    "source_id": "SRC-TRAFFIC-02",
+                    "data_status": "provisional",
+                },
+            ),
+            (
+                "ZONE_01",
+                {
+                    "value": 1200.0,
+                    "metric": "vehicles_per_day",
+                    "source_id": "SRC-TRAFFIC-01",
+                    "data_status": "provisional",
+                },
+            ),
+            (
+                "PNQ-PAZ-02",
+                {
+                    "value": 900.0,
+                    "metric": "vehicles_per_day",
+                    "source_id": "SRC-TRAFFIC-01",
+                    "data_status": "provisional",
+                },
+            ),
+        ],
+    ],
+    ids=["legacy_then_canonical", "canonical_then_legacy"],
+)
+def test_quarantine_zone_metric_inputs_detects_duplicate_canonical_keys_both_orders(
+    ordered_items: list[tuple[str, dict[str, object]]],
+) -> None:
+    from services.etl.mapping.zone_adapter import quarantine_zone_metric_inputs
+
+    result = quarantine_zone_metric_inputs(
+        dict(ordered_items),
+        metric_name="traffic_throughput",
+    )
+
+    assert set(result["accepted"].keys()) == {"PNQ-PAZ-02"}
+    assert "PNQ-PAZ-01" not in result["accepted"]
+
+    assert len(result["quarantined"]) == 2
+    assert all(q["zone_code"] == "PNQ-PAZ-01" for q in result["quarantined"])
+    assert all(q["reason"] == "duplicate_canonical_zone_key" for q in result["quarantined"])
+    assert {q["raw_zone_key"] for q in result["quarantined"]} == {"ZONE_01", "PNQ-PAZ-01"}
+    assert {q["record"]["value"] for q in result["quarantined"]} == {1200.0, 1500.0}
+    assert all(
+        q["conflicting_raw_zone_keys"] == ["PNQ-PAZ-01", "ZONE_01"]
+        for q in result["quarantined"]
+    )
+
+    assert len(result["warnings"]) == 1
+    assert result["warnings"][0] == {
+        "code": "quarantined_duplicate_canonical_zone_key",
+        "zone_code": "PNQ-PAZ-01",
+        "metric_name": "traffic_throughput",
+        "conflicting_raw_zone_keys": ["PNQ-PAZ-01", "ZONE_01"],
+    }
