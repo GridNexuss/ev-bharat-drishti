@@ -62,6 +62,7 @@ def run_analytics(
     grid_risk_inputs: Mapping[str, Mapping[str, Any]] | None = None,
     zone_codes: Sequence[str] | None = None,
     include_synthetic_inputs: bool = False,
+    stations_pre_assigned: bool = False,
     supply_scenario: Mapping[str, Any] | None = None,
     demand_scenario: Mapping[str, Any] | None = None,
 ) -> AnalyticsEngineResult:
@@ -80,6 +81,8 @@ def run_analytics(
         raise ValueError("run_id must be a non-empty string.")
     if not isinstance(include_synthetic_inputs, bool):
         raise ValueError("include_synthetic_inputs must be a boolean.")
+    if not isinstance(stations_pre_assigned, bool):
+        raise ValueError("stations_pre_assigned must be a boolean.")
 
     requested = list(CANONICAL_ZONE_IDS) if zone_codes is None else list(zone_codes)
     if not requested or any(code not in CANONICAL_ZONE_IDS for code in requested):
@@ -114,6 +117,7 @@ def run_analytics(
             utilisation_factor=utilisation,
             operating_hours_per_day=hours,
             include_synthetic=include_synthetic_inputs,
+            pre_assigned=stations_pre_assigned,
         )
         supply_result = calculate_station_supply(
             prepared["eligible_stations"],
@@ -398,6 +402,7 @@ def run_analytics(
     }
     scenario_provenance = {
         "include_synthetic_inputs": include_synthetic_inputs,
+        "stations_pre_assigned": stations_pre_assigned,
         "supply": supply_provenance,
         "demand": demand_provenance,
         "gai": {
