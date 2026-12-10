@@ -287,3 +287,13 @@ def test_incomparable_populated_traffic_metrics_are_rejected(gai_zones):
 
     with pytest.raises(ValueError, match="traffic_metric"):
         calculate_gai(gai_zones)
+
+
+def test_gai_exposes_normalization_bounds_for_reproducibility(gai_zones):
+    results = calculate_gai(gai_zones)
+
+    bounds = results[0]["normalization_bounds"]
+    assert bounds["deficit"] == {"minimum": 0.0, "maximum": 500.0}
+    assert bounds["ev_charger_ratio"] == {"minimum": 20.0, "maximum": 100.0}
+    assert bounds["traffic_throughput"] == {"minimum": 1000, "maximum": 3000}
+    assert bounds["grid_risk"] == {"minimum": 0.2, "maximum": 0.8}
