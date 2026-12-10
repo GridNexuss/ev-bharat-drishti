@@ -1,0 +1,175 @@
+{
+  "dataset_kind": "real_analytical_inputs",
+  "data_status": "partial_with_missing_real_series",
+  "is_synthetic": false,
+  "pilot_geography": "Pune District / Pune Urban Core, Maharashtra",
+  "crs": "EPSG:4326",
+  "sources": {
+    "stations": {
+      "source_id": "SRC-OSM-01",
+      "source_name": "OpenStreetMap (Overpass / Geofabrik)",
+      "access_classification": "OPEN",
+      "record_count": 38,
+      "source_record_ids": [
+        "OSM-NODE-763446417",
+        "OSM-NODE-6116153836",
+        "OSM-NODE-9411828530",
+        "OSM-NODE-10013758817",
+        "OSM-NODE-10097434142",
+        "OSM-NODE-10097434143",
+        "OSM-NODE-10097434144",
+        "OSM-NODE-10097460085",
+        "OSM-NODE-10250046452",
+        "OSM-NODE-10290789663",
+        "OSM-NODE-10615755147",
+        "OSM-NODE-10671202586",
+        "OSM-NODE-10719100420",
+        "OSM-NODE-10797010207",
+        "OSM-NODE-10797010208",
+        "OSM-NODE-10841782157",
+        "OSM-NODE-10844985580",
+        "OSM-NODE-10870849607",
+        "OSM-NODE-11005778506",
+        "OSM-NODE-11033745938",
+        "OSM-NODE-11217502924",
+        "OSM-NODE-11452082417",
+        "OSM-NODE-11578223404",
+        "OSM-NODE-12334310661",
+        "OSM-NODE-12350373268",
+        "OSM-NODE-12350440058",
+        "OSM-NODE-12350467611",
+        "OSM-NODE-12458871181",
+        "OSM-NODE-12473454969",
+        "OSM-WAY-359699641",
+        "OSM-WAY-360242628",
+        "OSM-WAY-1152420782",
+        "OSM-WAY-1152421163",
+        "OSM-WAY-1152424877",
+        "OSM-WAY-1152427340",
+        "OSM-WAY-1221529119",
+        "OSM-WAY-1222357597",
+        "OSM-WAY-1250660872"
+      ],
+      "total_power_kw_populated_count": 0,
+      "operational_status_known_count": 0,
+      "notes": "No real power ratings (total_power_kw=null) or verified operational status (reported_status='unknown') in source records."
+    },
+    "zones": {
+      "source_id": "SRC-OGD-02",
+      "source_name": "Pune Pilot Analysis Zones (PNQ-PAZ-01..10)",
+      "zone_codes": [
+        "PNQ-PAZ-01",
+        "PNQ-PAZ-02",
+        "PNQ-PAZ-03",
+        "PNQ-PAZ-04",
+        "PNQ-PAZ-05",
+        "PNQ-PAZ-06",
+        "PNQ-PAZ-07",
+        "PNQ-PAZ-08",
+        "PNQ-PAZ-09",
+        "PNQ-PAZ-10"
+      ],
+      "notes": "Canonical zone codes only; no real VAHAN EV registration counts, traffic throughput, or grid-risk telemetry committed."
+    }
+  },
+  "unavailable_real_datasets": {
+    "vahan_ev_registrations_by_zone_and_category": {
+      "value": null,
+      "data_status": "missing",
+      "missing_reason": "No verified VAHAN EV registration dataset committed for PNQ-PAZ-01..10"
+    },
+    "zone_traffic_throughput": {
+      "value": null,
+      "data_status": "missing",
+      "missing_reason": "No verified zone-level traffic throughput dataset committed"
+    },
+    "zone_grid_risk": {
+      "value": null,
+      "data_status": "missing",
+      "missing_reason": "No verified zone-level grid-risk dataset committed"
+    }
+  },
+  "zone_inputs": {
+    "PNQ-PAZ-01": {
+      "zone_code": "PNQ-PAZ-01",
+      "ev_count": null,
+      "charger_count": null,
+      "data_status": "missing",
+      "is_synthetic": false,
+      "missing_reason": "Real VAHAN EV count and verified public charger count unavailable"
+    },
+    "PNQ-PAZ-02": {
+      "zone_code": "PNQ-PAZ-02",
+      "ev_count": null,
+      "charger_count": null,
+      "data_status": "missing",
+      "is_synthetic": false,
+      "missing_reason": "Real VAHAN EV count and verified public charger count unavailable"
+    },
+    "PNQ-PAZ-03": {
+      "zone_code": "PNQ-PAZ-03",
+      "ev_count": null,
+      "charger_count": null,
+      "data_status": "missing",
+      "is_synthetic": false,
+      "missing_reason": "Real VAHAN EV count and verified public charger count unavailable"
+    },
+    "PNQ-PAZ-04": {
+      "zone_code": "PNQ-PAZ-04",
+      "ev_count": null,
+      "charger_count": null,
+      "data_status": "missing",
+      "is_synthetic": false,
+      "missing_reason": "Real VAHAN EV count and verified public charger count unavailable"
+    },
+    "PNQ-PAZ-05": {
+      "zone_code": "PNQ-PAZ-05",
+      "ev_count": null,
+      "charger_count": null,
+      "data_status": "missing",
+      "is_synthetic": false,
+      "missing_reason": "Real VAHAN EV count and verified public charger count unavailable"
+    },
+    "PNQ-PAZ-06": {
+      "zone_code": "PNQ-PAZ-06",
+      "ev_count": null,
+      "charger_count": null,
+      "data_status": "missing",
+      "is_synthetic": false,
+      "missing_reason": "Real VAHAN EV count and verified public charger count unavailable"
+    },
+    "PNQ-PAZ-07": {
+      "zone_code": "PNQ-PAZ-07",
+      "ev_count": null,
+      "charger_count": null,
+      "data_status": "missing",
+      "is_synthetic": false,
+      "missing_reason": "Real VAHAN EV count and verified public charger count unavailable"
+    },
+    "PNQ-PAZ-08": {
+      "zone_code": "PNQ-PAZ-08",
+      "ev_count": null,
+      "charger_count": null,
+      "data_status": "missing",
+      "is_synthetic": false,
+      "missing_reason": "Real VAHAN EV count and verified public charger count unavailable"
+    },
+    "PNQ-PAZ-09": {
+      "zone_code": "PNQ-PAZ-09",
+      "ev_count": null,
+      "charger_count": null,
+      "data_status": "missing",
+      "is_synthetic": false,
+      "missing_reason": "Real VAHAN EV count and verified public charger count unavailable"
+    },
+    "PNQ-PAZ-10": {
+      "zone_code": "PNQ-PAZ-10",
+      "ev_count": null,
+      "charger_count": null,
+      "data_status": "missing",
+      "is_synthetic": false,
+      "missing_reason": "Real VAHAN EV count and verified public charger count unavailable"
+    }
+  },
+  "demand_rows": []
+}

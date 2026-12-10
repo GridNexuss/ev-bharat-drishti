@@ -1,0 +1,701 @@
+{
+  "dataset_kind": "synthetic_demo_only",
+  "data_status": "synthetic_demo",
+  "is_synthetic": true,
+  "disclaimer": "Illustrative synthetic dataset for Demo Mode only. Do not use in Real-Data Mode.",
+  "pilot_geography": "Pune District, Maharashtra",
+  "crs": "EPSG:4326",
+  "scenario_assumptions": {
+    "operating_hours_per_day": 12.0,
+    "utilisation_factor": 0.35,
+    "parameter_status": "synthetic_demo_provisional"
+  },
+  "zone_inputs": {
+    "PNQ-PAZ-01": {
+      "zone_code": "PNQ-PAZ-01",
+      "zone_name": "Hinjewadi IT Corridor",
+      "ev_count": 4200,
+      "charger_count": 14,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    "PNQ-PAZ-02": {
+      "zone_code": "PNQ-PAZ-02",
+      "zone_name": "Wakad - Baner - Balewadi",
+      "ev_count": 3800,
+      "charger_count": 18,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    "PNQ-PAZ-03": {
+      "zone_code": "PNQ-PAZ-03",
+      "zone_name": "Pimpri - Chinchwad Industrial Belt",
+      "ev_count": 3500,
+      "charger_count": 12,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    "PNQ-PAZ-04": {
+      "zone_code": "PNQ-PAZ-04",
+      "zone_name": "Shivajinagar - Deccan Central",
+      "ev_count": 3100,
+      "charger_count": 10,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    "PNQ-PAZ-05": {
+      "zone_code": "PNQ-PAZ-05",
+      "zone_name": "Kothrud - Karve Nagar",
+      "ev_count": 2900,
+      "charger_count": 9,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    "PNQ-PAZ-06": {
+      "zone_code": "PNQ-PAZ-06",
+      "zone_name": "Koregaon Park - Kalyani Nagar - Viman Nagar",
+      "ev_count": 3250,
+      "charger_count": 11,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    "PNQ-PAZ-07": {
+      "zone_code": "PNQ-PAZ-07",
+      "zone_name": "Hadapsar - Magarpatta - Kharadi",
+      "ev_count": 3600,
+      "charger_count": 13,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    "PNQ-PAZ-08": {
+      "zone_code": "PNQ-PAZ-08",
+      "zone_name": "Swargate - Katraj South Corridor",
+      "ev_count": 3400,
+      "charger_count": 11,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    "PNQ-PAZ-09": {
+      "zone_code": "PNQ-PAZ-09",
+      "zone_name": "Chakan - Talegaon Highway Belt",
+      "ev_count": 2400,
+      "charger_count": 7,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    "PNQ-PAZ-10": {
+      "zone_code": "PNQ-PAZ-10",
+      "zone_name": "Lonavala - Mumbai-Pune Expressway Gateway",
+      "ev_count": 1800,
+      "charger_count": 6,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    }
+  },
+  "traffic_inputs": {
+    "PNQ-PAZ-01": {
+      "zone_code": "PNQ-PAZ-01",
+      "value": 1850.0,
+      "metric": "illustrative_pcu_per_hour",
+      "source_name": "Synthetic Demo Traffic Fixture",
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    "PNQ-PAZ-02": {
+      "zone_code": "PNQ-PAZ-02",
+      "value": 1720.0,
+      "metric": "illustrative_pcu_per_hour",
+      "source_name": "Synthetic Demo Traffic Fixture",
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    "PNQ-PAZ-03": {
+      "zone_code": "PNQ-PAZ-03",
+      "value": 1940.0,
+      "metric": "illustrative_pcu_per_hour",
+      "source_name": "Synthetic Demo Traffic Fixture",
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    "PNQ-PAZ-04": {
+      "zone_code": "PNQ-PAZ-04",
+      "value": 2100.0,
+      "metric": "illustrative_pcu_per_hour",
+      "source_name": "Synthetic Demo Traffic Fixture",
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    "PNQ-PAZ-05": {
+      "zone_code": "PNQ-PAZ-05",
+      "value": 1650.0,
+      "metric": "illustrative_pcu_per_hour",
+      "source_name": "Synthetic Demo Traffic Fixture",
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    "PNQ-PAZ-06": {
+      "zone_code": "PNQ-PAZ-06",
+      "value": 1780.0,
+      "metric": "illustrative_pcu_per_hour",
+      "source_name": "Synthetic Demo Traffic Fixture",
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    "PNQ-PAZ-07": {
+      "zone_code": "PNQ-PAZ-07",
+      "value": 1890.0,
+      "metric": "illustrative_pcu_per_hour",
+      "source_name": "Synthetic Demo Traffic Fixture",
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    "PNQ-PAZ-08": {
+      "zone_code": "PNQ-PAZ-08",
+      "value": 2020.0,
+      "metric": "illustrative_pcu_per_hour",
+      "source_name": "Synthetic Demo Traffic Fixture",
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    "PNQ-PAZ-09": {
+      "zone_code": "PNQ-PAZ-09",
+      "value": 1520.0,
+      "metric": "illustrative_pcu_per_hour",
+      "source_name": "Synthetic Demo Traffic Fixture",
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    "PNQ-PAZ-10": {
+      "zone_code": "PNQ-PAZ-10",
+      "value": 1410.0,
+      "metric": "illustrative_pcu_per_hour",
+      "source_name": "Synthetic Demo Traffic Fixture",
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    }
+  },
+  "grid_risk_inputs": {
+    "PNQ-PAZ-01": {
+      "zone_code": "PNQ-PAZ-01",
+      "value": 0.38,
+      "metric": "illustrative_normalized_grid_risk",
+      "source_name": "Synthetic Demo Grid Fixture",
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    "PNQ-PAZ-02": {
+      "zone_code": "PNQ-PAZ-02",
+      "value": 0.34,
+      "metric": "illustrative_normalized_grid_risk",
+      "source_name": "Synthetic Demo Grid Fixture",
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    "PNQ-PAZ-03": {
+      "zone_code": "PNQ-PAZ-03",
+      "value": 0.45,
+      "metric": "illustrative_normalized_grid_risk",
+      "source_name": "Synthetic Demo Grid Fixture",
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    "PNQ-PAZ-04": {
+      "zone_code": "PNQ-PAZ-04",
+      "value": 0.41,
+      "metric": "illustrative_normalized_grid_risk",
+      "source_name": "Synthetic Demo Grid Fixture",
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    "PNQ-PAZ-05": {
+      "zone_code": "PNQ-PAZ-05",
+      "value": 0.32,
+      "metric": "illustrative_normalized_grid_risk",
+      "source_name": "Synthetic Demo Grid Fixture",
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    "PNQ-PAZ-06": {
+      "zone_code": "PNQ-PAZ-06",
+      "value": 0.36,
+      "metric": "illustrative_normalized_grid_risk",
+      "source_name": "Synthetic Demo Grid Fixture",
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    "PNQ-PAZ-07": {
+      "zone_code": "PNQ-PAZ-07",
+      "value": 0.39,
+      "metric": "illustrative_normalized_grid_risk",
+      "source_name": "Synthetic Demo Grid Fixture",
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    "PNQ-PAZ-08": {
+      "zone_code": "PNQ-PAZ-08",
+      "value": 0.42,
+      "metric": "illustrative_normalized_grid_risk",
+      "source_name": "Synthetic Demo Grid Fixture",
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    "PNQ-PAZ-09": {
+      "zone_code": "PNQ-PAZ-09",
+      "value": 0.48,
+      "metric": "illustrative_normalized_grid_risk",
+      "source_name": "Synthetic Demo Grid Fixture",
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    "PNQ-PAZ-10": {
+      "zone_code": "PNQ-PAZ-10",
+      "value": 0.29,
+      "metric": "illustrative_normalized_grid_risk",
+      "source_name": "Synthetic Demo Grid Fixture",
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    }
+  },
+  "demand_rows": [
+    {
+      "zone_code": "PNQ-PAZ-01",
+      "zone_name": "Hinjewadi IT Corridor",
+      "vehicle_type": "E-2W",
+      "vehicle_count": 2310,
+      "vmt_km_day": 28.0,
+      "energy_kwh_km": 0.035,
+      "public_share": 0.12,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-01",
+      "zone_name": "Hinjewadi IT Corridor",
+      "vehicle_type": "E-3W",
+      "vehicle_count": 840,
+      "vmt_km_day": 85.0,
+      "energy_kwh_km": 0.08,
+      "public_share": 0.55,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-01",
+      "zone_name": "Hinjewadi IT Corridor",
+      "vehicle_type": "E-4W",
+      "vehicle_count": 840,
+      "vmt_km_day": 65.0,
+      "energy_kwh_km": 0.14,
+      "public_share": 0.4,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-01",
+      "zone_name": "Hinjewadi IT Corridor",
+      "vehicle_type": "E-BUS",
+      "vehicle_count": 210,
+      "vmt_km_day": 180.0,
+      "energy_kwh_km": 1.25,
+      "public_share": 0.35,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-02",
+      "zone_name": "Wakad - Baner - Balewadi",
+      "vehicle_type": "E-2W",
+      "vehicle_count": 2090,
+      "vmt_km_day": 28.0,
+      "energy_kwh_km": 0.035,
+      "public_share": 0.12,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-02",
+      "zone_name": "Wakad - Baner - Balewadi",
+      "vehicle_type": "E-3W",
+      "vehicle_count": 760,
+      "vmt_km_day": 85.0,
+      "energy_kwh_km": 0.08,
+      "public_share": 0.55,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-02",
+      "zone_name": "Wakad - Baner - Balewadi",
+      "vehicle_type": "E-4W",
+      "vehicle_count": 760,
+      "vmt_km_day": 65.0,
+      "energy_kwh_km": 0.14,
+      "public_share": 0.4,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-02",
+      "zone_name": "Wakad - Baner - Balewadi",
+      "vehicle_type": "E-BUS",
+      "vehicle_count": 190,
+      "vmt_km_day": 180.0,
+      "energy_kwh_km": 1.25,
+      "public_share": 0.35,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-03",
+      "zone_name": "Pimpri - Chinchwad Industrial Belt",
+      "vehicle_type": "E-2W",
+      "vehicle_count": 1925,
+      "vmt_km_day": 28.0,
+      "energy_kwh_km": 0.035,
+      "public_share": 0.12,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-03",
+      "zone_name": "Pimpri - Chinchwad Industrial Belt",
+      "vehicle_type": "E-3W",
+      "vehicle_count": 700,
+      "vmt_km_day": 85.0,
+      "energy_kwh_km": 0.08,
+      "public_share": 0.55,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-03",
+      "zone_name": "Pimpri - Chinchwad Industrial Belt",
+      "vehicle_type": "E-4W",
+      "vehicle_count": 700,
+      "vmt_km_day": 65.0,
+      "energy_kwh_km": 0.14,
+      "public_share": 0.4,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-03",
+      "zone_name": "Pimpri - Chinchwad Industrial Belt",
+      "vehicle_type": "E-BUS",
+      "vehicle_count": 175,
+      "vmt_km_day": 180.0,
+      "energy_kwh_km": 1.25,
+      "public_share": 0.35,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-04",
+      "zone_name": "Shivajinagar - Deccan Central",
+      "vehicle_type": "E-2W",
+      "vehicle_count": 1705,
+      "vmt_km_day": 28.0,
+      "energy_kwh_km": 0.035,
+      "public_share": 0.12,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-04",
+      "zone_name": "Shivajinagar - Deccan Central",
+      "vehicle_type": "E-3W",
+      "vehicle_count": 620,
+      "vmt_km_day": 85.0,
+      "energy_kwh_km": 0.08,
+      "public_share": 0.55,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-04",
+      "zone_name": "Shivajinagar - Deccan Central",
+      "vehicle_type": "E-4W",
+      "vehicle_count": 620,
+      "vmt_km_day": 65.0,
+      "energy_kwh_km": 0.14,
+      "public_share": 0.4,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-04",
+      "zone_name": "Shivajinagar - Deccan Central",
+      "vehicle_type": "E-BUS",
+      "vehicle_count": 155,
+      "vmt_km_day": 180.0,
+      "energy_kwh_km": 1.25,
+      "public_share": 0.35,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-05",
+      "zone_name": "Kothrud - Karve Nagar",
+      "vehicle_type": "E-2W",
+      "vehicle_count": 1595,
+      "vmt_km_day": 28.0,
+      "energy_kwh_km": 0.035,
+      "public_share": 0.12,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-05",
+      "zone_name": "Kothrud - Karve Nagar",
+      "vehicle_type": "E-3W",
+      "vehicle_count": 580,
+      "vmt_km_day": 85.0,
+      "energy_kwh_km": 0.08,
+      "public_share": 0.55,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-05",
+      "zone_name": "Kothrud - Karve Nagar",
+      "vehicle_type": "E-4W",
+      "vehicle_count": 580,
+      "vmt_km_day": 65.0,
+      "energy_kwh_km": 0.14,
+      "public_share": 0.4,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-05",
+      "zone_name": "Kothrud - Karve Nagar",
+      "vehicle_type": "E-BUS",
+      "vehicle_count": 145,
+      "vmt_km_day": 180.0,
+      "energy_kwh_km": 1.25,
+      "public_share": 0.35,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-06",
+      "zone_name": "Koregaon Park - Kalyani Nagar - Viman Nagar",
+      "vehicle_type": "E-2W",
+      "vehicle_count": 1788,
+      "vmt_km_day": 28.0,
+      "energy_kwh_km": 0.035,
+      "public_share": 0.12,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-06",
+      "zone_name": "Koregaon Park - Kalyani Nagar - Viman Nagar",
+      "vehicle_type": "E-3W",
+      "vehicle_count": 650,
+      "vmt_km_day": 85.0,
+      "energy_kwh_km": 0.08,
+      "public_share": 0.55,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-06",
+      "zone_name": "Koregaon Park - Kalyani Nagar - Viman Nagar",
+      "vehicle_type": "E-4W",
+      "vehicle_count": 650,
+      "vmt_km_day": 65.0,
+      "energy_kwh_km": 0.14,
+      "public_share": 0.4,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-06",
+      "zone_name": "Koregaon Park - Kalyani Nagar - Viman Nagar",
+      "vehicle_type": "E-BUS",
+      "vehicle_count": 162,
+      "vmt_km_day": 180.0,
+      "energy_kwh_km": 1.25,
+      "public_share": 0.35,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-07",
+      "zone_name": "Hadapsar - Magarpatta - Kharadi",
+      "vehicle_type": "E-2W",
+      "vehicle_count": 1980,
+      "vmt_km_day": 28.0,
+      "energy_kwh_km": 0.035,
+      "public_share": 0.12,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-07",
+      "zone_name": "Hadapsar - Magarpatta - Kharadi",
+      "vehicle_type": "E-3W",
+      "vehicle_count": 720,
+      "vmt_km_day": 85.0,
+      "energy_kwh_km": 0.08,
+      "public_share": 0.55,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-07",
+      "zone_name": "Hadapsar - Magarpatta - Kharadi",
+      "vehicle_type": "E-4W",
+      "vehicle_count": 720,
+      "vmt_km_day": 65.0,
+      "energy_kwh_km": 0.14,
+      "public_share": 0.4,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-07",
+      "zone_name": "Hadapsar - Magarpatta - Kharadi",
+      "vehicle_type": "E-BUS",
+      "vehicle_count": 180,
+      "vmt_km_day": 180.0,
+      "energy_kwh_km": 1.25,
+      "public_share": 0.35,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-08",
+      "zone_name": "Swargate - Katraj South Corridor",
+      "vehicle_type": "E-2W",
+      "vehicle_count": 1870,
+      "vmt_km_day": 28.0,
+      "energy_kwh_km": 0.035,
+      "public_share": 0.12,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-08",
+      "zone_name": "Swargate - Katraj South Corridor",
+      "vehicle_type": "E-3W",
+      "vehicle_count": 680,
+      "vmt_km_day": 85.0,
+      "energy_kwh_km": 0.08,
+      "public_share": 0.55,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-08",
+      "zone_name": "Swargate - Katraj South Corridor",
+      "vehicle_type": "E-4W",
+      "vehicle_count": 680,
+      "vmt_km_day": 65.0,
+      "energy_kwh_km": 0.14,
+      "public_share": 0.4,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-08",
+      "zone_name": "Swargate - Katraj South Corridor",
+      "vehicle_type": "E-BUS",
+      "vehicle_count": 170,
+      "vmt_km_day": 180.0,
+      "energy_kwh_km": 1.25,
+      "public_share": 0.35,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-09",
+      "zone_name": "Chakan - Talegaon Highway Belt",
+      "vehicle_type": "E-2W",
+      "vehicle_count": 1320,
+      "vmt_km_day": 28.0,
+      "energy_kwh_km": 0.035,
+      "public_share": 0.12,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-09",
+      "zone_name": "Chakan - Talegaon Highway Belt",
+      "vehicle_type": "E-3W",
+      "vehicle_count": 480,
+      "vmt_km_day": 85.0,
+      "energy_kwh_km": 0.08,
+      "public_share": 0.55,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-09",
+      "zone_name": "Chakan - Talegaon Highway Belt",
+      "vehicle_type": "E-4W",
+      "vehicle_count": 480,
+      "vmt_km_day": 65.0,
+      "energy_kwh_km": 0.14,
+      "public_share": 0.4,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-09",
+      "zone_name": "Chakan - Talegaon Highway Belt",
+      "vehicle_type": "E-BUS",
+      "vehicle_count": 120,
+      "vmt_km_day": 180.0,
+      "energy_kwh_km": 1.25,
+      "public_share": 0.35,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-10",
+      "zone_name": "Lonavala - Mumbai-Pune Expressway Gateway",
+      "vehicle_type": "E-2W",
+      "vehicle_count": 990,
+      "vmt_km_day": 28.0,
+      "energy_kwh_km": 0.035,
+      "public_share": 0.12,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-10",
+      "zone_name": "Lonavala - Mumbai-Pune Expressway Gateway",
+      "vehicle_type": "E-3W",
+      "vehicle_count": 360,
+      "vmt_km_day": 85.0,
+      "energy_kwh_km": 0.08,
+      "public_share": 0.55,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-10",
+      "zone_name": "Lonavala - Mumbai-Pune Expressway Gateway",
+      "vehicle_type": "E-4W",
+      "vehicle_count": 360,
+      "vmt_km_day": 65.0,
+      "energy_kwh_km": 0.14,
+      "public_share": 0.4,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    },
+    {
+      "zone_code": "PNQ-PAZ-10",
+      "zone_name": "Lonavala - Mumbai-Pune Expressway Gateway",
+      "vehicle_type": "E-BUS",
+      "vehicle_count": 90,
+      "vmt_km_day": 180.0,
+      "energy_kwh_km": 1.25,
+      "public_share": 0.35,
+      "data_status": "synthetic_demo",
+      "is_synthetic": true
+    }
+  ]
+}
