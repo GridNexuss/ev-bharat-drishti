@@ -131,7 +131,7 @@ export function App() {
   const { nonSyntheticCount, syntheticCount, total: totalStations } = backendData.stationSummary;
 
   return (
-    <div className="min-h-screen bg-slate-50 text-[#0b1f44] flex">
+    <div className="min-h-screen bg-slate-50 text-[#0b1f44] flex print-shell">
       {/* Permanent Left Navy Vertical Sidebar */}
       <aside className="no-print sticky top-0 left-0 z-40 h-screen w-48 sm:w-56 shrink-0 border-r border-[#173466] bg-[#0a1d42] flex flex-col justify-between p-3.5 sm:p-4 overflow-y-auto">
         <div className="space-y-5">
@@ -253,7 +253,7 @@ export function App() {
       </aside>
 
       {/* Main Content Shell */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="flex-1 min-w-0 flex flex-col print-content-shell">
         {/* Clean White Sticky Utility Header */}
         <header
           ref={headerRef}
@@ -438,7 +438,7 @@ export function App() {
         </header>
 
         {/* Main Workspace */}
-        <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto space-y-4">
+        <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto space-y-4 print-main">
           {/* Provenance & Data Mode Status Bar */}
           {demoMode ? (
             <div className="no-print rounded-xl border border-purple-300 bg-purple-50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-purple-950">

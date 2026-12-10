@@ -279,7 +279,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     setExportError(null);
     if (demoMode) {
       const header =
-        'candidate_id,candidate_name,zone_id,site_type,capex_inr,capacity_kw,charger_count,data_mode,data_status,cost_basis,grid_feasibility,routing_method,scenario_budget_inr,scenario_max_travel_minutes,scenario_avg_speed_kmph\n';
+        'candidate_id,candidate_name,zone_id,site_type,capex_inr,capacity_kw,charger_count,data_mode,data_status,cost_basis,grid_feasibility,routing_method,scenario_budget_inr,scenario_max_travel_minutes,scenario_avg_speed_kmph,scenario_coverage_percentage\n';
       const body = SITE_RECOMMENDATIONS.map((s) =>
         [
           s.id,
@@ -297,6 +297,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           scenarioPayload.budget_inr,
           scenarioPayload.max_travel_minutes,
           scenarioPayload.avg_speed_kmph,
+          'Unavailable',
         ]
           .map(csvCell)
           .join(',')
@@ -318,8 +319,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     }
 
     if (hasLiveOpt && activeOpt) {
+      const scenarioCoveragePct =
+        typeof activeOpt.coverage_percentage === 'number' &&
+        Number.isFinite(activeOpt.coverage_percentage)
+          ? Number(activeOpt.coverage_percentage.toFixed(2))
+          : 'Unavailable';
       const header =
-        'candidate_id,candidate_name,zone_id,site_type,capex_inr,capacity_kw,charger_count,data_mode,data_status,cost_basis,grid_feasibility,routing_method,scenario_budget_inr,scenario_max_travel_minutes,scenario_avg_speed_kmph\n';
+        'candidate_id,candidate_name,zone_id,site_type,capex_inr,capacity_kw,charger_count,data_mode,data_status,cost_basis,grid_feasibility,routing_method,scenario_budget_inr,scenario_max_travel_minutes,scenario_avg_speed_kmph,scenario_coverage_percentage\n';
       const body = activeOpt.selected_candidates
         .map((c) =>
           [
@@ -338,6 +344,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             activeOpt.budget_inr ?? scenarioPayload.budget_inr,
             activeOpt.max_travel_minutes ?? scenarioPayload.max_travel_minutes,
             activeOpt.avg_speed_kmph ?? scenarioPayload.avg_speed_kmph,
+            scenarioCoveragePct,
           ]
             .map(csvCell)
             .join(',')
@@ -485,8 +492,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         ? 'Illustrative demo candidate hub shortlist with explicit demo provenance & scenario parameters.'
         : isOptUpdating
         ? 'Recalculating active scenario — wait for the updated solve so stale results are not exported.'
-        : hasLiveOpt
-        ? `Exports the ${siteCountDisplay} synced backend MCLP selected candidates (₹${budgetLakh} L / ${maxTravelMinutes} min / ${avgSpeedKmph} km/h) with full provenance.`
+        : hasLiveOpt && activeOpt
+        ? `Exports the ${siteCountDisplay} synced backend MCLP selected candidates (₹${budgetLakh} L / ${maxTravelMinutes} min / ${avgSpeedKmph} km/h · ${activeOpt.coverage_percentage.toFixed(1)}% coverage) with full provenance.`
         : 'Optimisation endpoint unavailable — demo fixtures are never exported in Real-Data Mode.',
       btnLabel: isOptUpdating ? 'Recalculating…' : 'Export Sites CSV',
       badge: demoMode
@@ -533,10 +540,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   ];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 print-report-root">
       {/* Navy Header Band */}
       <section
-        className={`rounded-2xl border p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md ${
+        className={`rounded-2xl border p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md print-header-band print-avoid-break ${
           demoMode
             ? 'border-purple-700/60 bg-gradient-to-r from-[#0a1d42] via-[#1c2563] to-[#2e1659]'
             : 'border-[#163469] bg-gradient-to-r from-[#0a1d42] via-[#102c5e] to-[#0c244f]'
@@ -751,8 +758,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       </section>
 
       {/* Audit-Ready Report Metadata & Provenance Summary (included in PDF Print) */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4 print-avoid-break">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-3">
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4 print-section">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-3 print-avoid-break">
           <div>
             <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
               Printable Audit Brief · EV-Bharat Drishti (Pune District)
@@ -785,7 +792,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           )}
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs print-kpi-grid print-avoid-break">
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
             <div className="text-[11px] font-semibold text-slate-500">Station Dataset</div>
             <div className="font-bold text-[#0b1f44] mt-0.5">
@@ -821,7 +828,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-[11px] text-slate-700 leading-relaxed">
+        <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-[11px] text-slate-700 leading-relaxed print-avoid-break">
           <b>Provenance Disclosure:</b>{' '}
           {demoMode
             ? 'This report was generated in Illustrative Demo Mode using static local Pune pilot fixtures (is_synthetic=true) for demonstration purposes only.'
@@ -830,7 +837,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
         {/* Active MCLP Scenario Candidates (Included in PDF Print) */}
         <div className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 print-keep-with-next">
             <h3 className="text-sm font-bold text-[#0b1f44]">
               Active MCLP Scenario (₹{budgetLakh} L · {maxTravelMinutes} min · {avgSpeedKmph} km/h)
             </h3>
@@ -846,8 +853,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </div>
 
           {!demoMode && hasLiveOpt && activeOpt && activeOpt.selected_candidates.length > 0 ? (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+            <div className="overflow-x-auto print-table-wrap">
+              <table className="w-full text-left text-xs print-report-table print-mclp-table">
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-500 uppercase text-[11px]">
                     <th className="py-2 pr-3">Candidate ID</th>
@@ -899,8 +906,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       </section>
 
       {/* Zone-wise Analysis Summary Table (Included in PDF Print) */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm print-section">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3 print-keep-with-next">
           <div>
             <h3 className="text-base font-bold text-[#0b1f44]">
               Zone-wise Analysis Summary (
@@ -945,8 +952,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+          <div className="overflow-x-auto print-table-wrap">
+            <table className="w-full text-left text-xs print-report-table print-zone-table">
               <thead>
                 <tr className="border-b border-slate-200 text-slate-500 uppercase text-[11px]">
                   <th className="py-2.5 pr-4">Code</th>
