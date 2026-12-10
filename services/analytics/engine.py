@@ -606,7 +606,7 @@ def run_analytics(
 
         zones.append({
             "zone_code": code,
-            "data_status": _zone_status([source, traffic, grid]),
+            "data_status": _zone_status(zone_records),
             "demand_kwh_day": demand_value,
             "supply_kwh_day": supply_by_zone[code],
             "deficit_kwh_day": (
