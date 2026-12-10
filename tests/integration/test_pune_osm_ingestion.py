@@ -90,7 +90,7 @@ def _verify_empty_test_database(
 def _remove_test_records(
     test_session: sessionmaker[Session],
     osm_ids: set[str],
- ) -> None:
+) -> None:
     owned_keys = [("OpenStreetMap Overpass", record_id) for record_id in osm_ids]
     with test_session.begin() as db:
         db.execute(
