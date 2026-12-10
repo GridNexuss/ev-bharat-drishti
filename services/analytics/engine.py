@@ -394,9 +394,16 @@ def run_analytics(
             "source_url": base.get("charger_count_source_url", base.get("source_url")),
             "metric": base.get("charger_count_metric", base.get("metric")),
             "unit": base.get("charger_count_unit", base.get("unit")),
-            "data_status": base.get("charger_count_data_status", base.get("data_status", "missing")),
+            "data_status": base.get(
+                "charger_count_data_status",
+                base.get("data_status", "missing"),
+            ),
             "input_record": base,
-            "missing_reason": None if base.get("charger_count") is not None else "charger count not supplied",
+            "missing_reason": (
+                None
+                if base.get("charger_count") is not None
+                else "charger count not supplied"
+            ),
         }
         zone_audit[code]["traffic"]["input_record"] = traffic
         if grid:
@@ -409,7 +416,11 @@ def run_analytics(
                 "supply": supply_audit,
                 "normalized_score": scores["deficit"],
                 "weight": weights["deficit"],
-                "missing_reason": "demand or supply unavailable" if scores["deficit"] is None else None,
+                "missing_reason": (
+                    "demand or supply unavailable"
+                    if scores["deficit"] is None
+                    else None
+                ),
             },
             "ev_to_charger_ratio": {
                 "raw_value": raw["ev_charger_ratio"],
@@ -418,7 +429,11 @@ def run_analytics(
                 "charger_count": zone_audit[code]["charger_count"],
                 "normalized_score": scores["ev_charger_ratio"],
                 "weight": weights["ev_charger_ratio"],
-                "missing_reason": raw["ratio_status"] if scores["ev_charger_ratio"] is None else None,
+                "missing_reason": (
+                    raw["ratio_status"]
+                    if scores["ev_charger_ratio"] is None
+                    else None
+                ),
             },
             "traffic_throughput": {
                 "raw_value": traffic.get("value"),
@@ -426,7 +441,11 @@ def run_analytics(
                 "source": zone_audit[code]["traffic"],
                 "normalized_score": scores["traffic_throughput"],
                 "weight": weights["traffic_throughput"],
-                "missing_reason": "traffic throughput not supplied" if scores["traffic_throughput"] is None else None,
+                "missing_reason": (
+                    "traffic throughput not supplied"
+                    if scores["traffic_throughput"] is None
+                    else None
+                ),
             },
             "grid_risk": {
                 "raw_value": gai_result["grid_risk"],
