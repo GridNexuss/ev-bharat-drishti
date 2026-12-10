@@ -272,6 +272,7 @@ def run_analytics(
         traffic = traffic_data.get(code, {})
         grid = grid_data.get(code, {})
         gai = gai_by_zone[code]
+        demand_value = demand_zone_totals[code]
         components = gai["component_scores"]
         missing = [
             label for key, label in (
