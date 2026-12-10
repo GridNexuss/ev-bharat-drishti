@@ -152,3 +152,74 @@ def test_engine_keeps_partial_demand_categories_out_of_zone_total():
         result.scenario_provenance["demand"]["zone_status"][CANONICAL_ZONE_IDS[0]]
         == "incomplete"
     )
+
+def _supply_station(station_id, *, synthetic=False):
+    return {
+        "station_id": station_id,
+        "source_record_id": station_id,
+        "zone_code": CANONICAL_ZONE_IDS[0],
+        "zone_assignment_status": "assigned",
+        "qa_status": "passed",
+        "reported_status": "operational",
+        "access_classification": "OPEN",
+        "station_accessibility": "yes",
+        "total_power_kw": 10,
+        "is_synthetic": synthetic,
+        "data_status": "provisional",
+    }
+
+
+def test_engine_uses_preassigned_station_zones_and_aggregates_supply():
+    stations = [
+        _supply_station("ST-001"),
+        _supply_station("ST-002"),
+    ]
+
+    result = run_analytics(
+        run_id="run-preassigned-supply",
+        stations=stations,
+        stations_pre_assigned=True,
+        supply_scenario={
+            "operating_hours_per_day": 10,
+            "utilisation_factor": 0.5,
+        },
+    )
+
+    first_zone = result.response["zones"][0]
+    assert first_zone["supply_kwh_day"] == 100.0
+    assert result.scenario_provenance["stations_pre_assigned"] is True
+    assert result.scenario_provenance["supply"]["eligible_station_count"] == 2
+    assert result.scenario_provenance["supply"]["calculated_station_count"] == 2
+    assert result.excluded_stations == ()
+    AnalyticsRunResponse.model_validate(result.response)
+
+
+def test_engine_excludes_synthetic_supply_unless_explicitly_included():
+    stations = [
+        _supply_station("ST-REAL"),
+        _supply_station("ST-SYNTHETIC", synthetic=True),
+    ]
+    scenario = {
+        "operating_hours_per_day": 10,
+        "utilisation_factor": 0.5,
+    }
+
+    excluded = run_analytics(
+        run_id="run-synthetic-excluded",
+        stations=stations,
+        stations_pre_assigned=True,
+        supply_scenario=scenario,
+    )
+    included = run_analytics(
+        run_id="run-synthetic-included",
+        stations=stations,
+        stations_pre_assigned=True,
+        include_synthetic_inputs=True,
+        supply_scenario=scenario,
+    )
+
+    assert excluded.response["zones"][0]["supply_kwh_day"] == 50.0
+    assert len(excluded.excluded_stations) == 1
+    assert included.response["zones"][0]["supply_kwh_day"] == 100.0
+    assert included.excluded_stations == ()
+    assert included.scenario_provenance["include_synthetic_inputs"] is True
