@@ -14,6 +14,8 @@ from typing import Any
 from services.analytics.contracts import AnalyticsEngineResult
 from services.analytics.gai.config import GAI_MODEL_VERSION, GAI_WEIGHTS
 from services.analytics.gai.model import calculate_gai
+from services.analytics.demand.config import VEHICLE_PARAMETERS
+from services.analytics.demand.model import calculate_demand
 from services.analytics.supply.model import calculate_station_supply
 from services.etl.mapping.zone_adapter import CANONICAL_ZONE_IDS, prepare_zone_supply_inputs
 
@@ -69,10 +71,10 @@ def run_analytics(
     and per-field provenance. Traffic and grid inputs are separate mappings
     so their definitions and sources remain explicit.
 
-    Demand is intentionally reported unavailable in this first orchestration
-    increment. The current demand model multiplies both ``public_share`` and
-    ``public_dependency_ratio``; no approved single-factor mode has yet been
-    added to that model. The engine will not silently choose or combine them.
+    Demand is calculated only when an explicit, source-described single public
+    factor is supplied for each vehicle category. The factor kind must be
+    public_share or public_dependency_ratio; the other multiplier is set to
+    1.0 so the two concepts are never multiplied together.
     """
     if not isinstance(run_id, str) or not run_id.strip():
         raise ValueError("run_id must be a non-empty string.")
@@ -132,16 +134,85 @@ def run_analytics(
             "zones_without_calculated_stations_remain_null": True,
         }
 
-    # Demand inputs are retained for audit, but no formula is run until the
-    # public-demand factor is explicitly selected as one parameter, not two.
+    # Calculate demand by category only when the single public factor is explicit.
     demand_rows_list = list(demand_rows)
+    factor_config = demand_config.get("public_factor_by_vehicle_type", {})
+    if not isinstance(factor_config, Mapping):
+        raise ValueError("demand_scenario.public_factor_by_vehicle_type must be a mapping.")
+    demand_results: list[dict[str, Any]] = []
+    demand_missing: list[dict[str, Any]] = []
+    demand_errors: list[dict[str, Any]] = []
+    demand_by_zone_category: dict[str, dict[str, float]] = defaultdict(dict)
+    for row in demand_rows_list:
+        if not isinstance(row, Mapping):
+            demand_errors.append({"row": repr(row), "reason": "input row is not a mapping"})
+            continue
+        raw_zone = row.get("zone_code") or row.get("zone_id")
+        vehicle_type = row.get("vehicle_type")
+        if raw_zone not in CANONICAL_ZONE_IDS:
+            demand_errors.append({"row": dict(row), "reason": "zone_code must be canonical"})
+            continue
+        if vehicle_type not in VEHICLE_PARAMETERS:
+            demand_errors.append({"row": dict(row), "reason": "unknown vehicle category"})
+            continue
+        factor = factor_config.get(vehicle_type)
+        if not isinstance(factor, Mapping):
+            demand_missing.append({"zone_code": raw_zone, "vehicle_type": vehicle_type, "missing_reason": "single public charging factor not supplied"})
+            continue
+        factor_value = factor.get("value")
+        factor_kind = factor.get("kind")
+        if factor_kind not in {"public_share", "public_dependency_ratio"} or factor_value is None:
+            demand_missing.append({"zone_code": raw_zone, "vehicle_type": vehicle_type, "missing_reason": "factor requires value and kind (public_share or public_dependency_ratio)"})
+            continue
+        overrides = {
+            vehicle_type: {
+                factor_kind: factor_value,
+                "public_dependency_ratio": 1.0 if factor_kind == "public_share" else factor_value,
+                "public_share": factor_value if factor_kind == "public_share" else 1.0,
+            }
+        }
+        normalized_row = {
+            "zone_id": raw_zone,
+            "zone_name": row.get("zone_name") or raw_zone,
+            "vehicle_type": vehicle_type,
+            "vehicle_count": row.get("vehicle_count"),
+        }
+        try:
+            calculated = calculate_demand([normalized_row], parameter_overrides=overrides)[0]
+        except (TypeError, ValueError) as exc:
+            demand_missing.append({"zone_code": raw_zone, "vehicle_type": vehicle_type, "missing_reason": str(exc)})
+            continue
+        provenance = {
+            "factor_kind": factor_kind,
+            "factor_value": factor_value,
+            "factor_source_id": factor.get("source_id"),
+            "factor_source_name": factor.get("source_name"),
+            "factor_source_url": factor.get("source_url"),
+            "data_status": factor.get("data_status", "provisional"),
+        }
+        calculated["provenance"] = provenance
+        demand_results.append(calculated)
+        demand_by_zone_category[raw_zone][vehicle_type] = calculated["demand_kwh_day"]
+    demand_categories = set(VEHICLE_PARAMETERS)
+    demand_zone_totals: dict[str, float | None] = {code: None for code in CANONICAL_ZONE_IDS}
+    demand_zone_status: dict[str, str] = {}
+    for code in CANONICAL_ZONE_IDS:
+        available = demand_by_zone_category.get(code, {})
+        missing_categories = sorted(demand_categories - set(available))
+        if not missing_categories:
+            demand_zone_totals[code] = round(sum(available.values()), 2)
+            demand_zone_status[code] = "calculated"
+        else:
+            demand_zone_status[code] = "incomplete"
     demand_provenance = {
-        "data_status": "missing",
-        "missing_reason": "public-demand factor mode is not yet defined; current model multiplies public_share and public_dependency_ratio",
+        "data_status": "provisional" if demand_results else "missing",
         "received_row_count": len(demand_rows_list),
-        "received_rows": demand_rows_list,
-        "scenario_parameters_received": sorted(demand_config),
-        "partial_category_results": [],
+        "partial_category_results": demand_results,
+        "missing_categories": demand_missing,
+        "invalid_rows": demand_errors,
+        "zone_status": demand_zone_status,
+        "factor_configuration": factor_config,
+        "aggregation_policy": "zone demand is null unless every configured vehicle category is calculated",
     }
 
     gai_inputs: list[dict[str, Any]] = []
@@ -150,7 +221,7 @@ def run_analytics(
         base = dict(zone_data.get(code, {}))
         traffic = dict(traffic_data.get(code, {}))
         grid = dict(grid_data.get(code, {}))
-        demand_value = None
+        demand_value = demand_zone_totals[code]
         supply_value = supply_by_zone[code]
         ev_count = base.get("ev_count")
         charger_count = base.get("charger_count")
@@ -163,7 +234,7 @@ def run_analytics(
         field_records = [base, traffic, grid]
         status = _zone_status(field_records)
         zone_audit[code] = {
-            "demand": _missing_record("demand calculation deferred until a single public-demand factor is approved"),
+            "demand": ({"value": demand_value, "data_status": "provisional", "missing_reason": None} if demand_value is not None else _missing_record("one or more vehicle-category demand inputs or public factors are unavailable")),
             "supply": (
                 {"value": supply_value, "data_status": "provisional", "missing_reason": None}
                 if supply_value is not None else _missing_record(supply_provenance.get("missing_reason", "no eligible station supply calculated"))
@@ -207,9 +278,9 @@ def run_analytics(
         zones.append({
             "zone_code": code,
             "data_status": _zone_status([source, traffic, grid]),
-            "demand_kwh_day": None,
+            "demand_kwh_day": demand_value,
             "supply_kwh_day": supply_by_zone[code],
-            "deficit_kwh_day": None,
+            "deficit_kwh_day": (round(max(0.0, demand_value - supply_by_zone[code]), 2) if demand_value is not None and supply_by_zone[code] is not None else None),
             "ev_count": source.get("ev_count"),
             "charger_count": source.get("charger_count"),
             "ev_to_charger_ratio": gai["raw_indicators"]["ev_charger_ratio"],
