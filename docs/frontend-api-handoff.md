@@ -145,7 +145,7 @@ same `valhalla_road_network` method as the optimization response.
   `reported_status` separate from `qa_status`, and keep `is_synthetic`,
   `data_status`, source identifiers, and `qa_flags` visible in detail views.
 
-Persisted analytics reads are implemented:
+Persisted analytics reads and the POST endpoint foundation are implemented:
 
 - `GET /api/v1/analytics/runs/{run_id}` accepts a UUID and returns the stored
   run status/model version, request/scenario/provenance snapshots, timestamps,
@@ -155,8 +155,34 @@ Persisted analytics reads are implemented:
   Results sort by `zone_code` and include top-level pagination totals. Unknown
   runs return 404; invalid parameters return 422.
 - Stored nulls and provenance are preserved. These endpoints do not recalculate
-  analytics. `POST /api/v1/analytics/runs` orchestration remains pending, so a
-  client must not expect these read endpoints to create runs.
+  analytics.
+- `POST /api/v1/analytics/runs` accepts `AnalyticsRunRequest`. It returns 201 and
+  a `Location` header only after persistence succeeds. Invalid zones return 422;
+  unavailable engine/configuration returns 503; internal failures return a
+  sanitized 500. The production engine and scenario/provenance configuration
+  are not wired, so production requests currently return 503. Do not use mocked
+  test results as production analytics.
+- `include_synthetic` must be a boolean or null. Omitted/null resolves to false;
+  explicit true opts in. A conflict with configured policy returns 422. This is
+  the request policy sent to the engine; adapter filtering details are pending.
+- The future engine provider must return the complete envelope containing
+  `response`, `excluded_stations`, `scenario_provenance`, and
+  `input_provenance`. The API validates the response schema and stores engine
+  metadata separately from caller and orchestration provenance.
+- Synthetic planning-boundary provenance is kept separate from metric-input
+  provenance; synthetic boundaries remain canonical zones. Analytical input
+  selection rules are not finalized.
+- Analytics zone results expose `is_synthetic` as a strict boolean or `null`.
+  Integer and string boolean substitutes are rejected before persistence for
+  either list- or tuple-valued engine zone collections. The API preserves
+  `null`; in strict Real-Data Mode, calculated metrics require resolved
+  non-synthetic provenance, while genuinely unavailable zones may keep null
+  provenance when their measurements and component scores are unavailable.
+- Synthetic analytical results must consistently report
+  `is_synthetic=true`, `data_status="synthetic"`, and a nonblank explanatory
+  `qa_flags` entry. These are implemented API validation safeguards; the
+  production adapter and engine must still supply accurate provenance and
+  analytical input filtering remains pending integration.
 
 See `analytics-integration-contract.md` for the implemented read contract and
 the remaining POST dependencies.
