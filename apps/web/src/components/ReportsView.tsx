@@ -29,6 +29,14 @@ import {
   classifyStationProvenance,
   formatUnavailableCsvValue,
 } from '../utils/zoneMapping';
+import {
+  formatAnalyticsNumber,
+  formatPersistedGaiScore,
+  getAnalyticsDataStatusMeta,
+  getCalculationStatusMeta,
+  getPersistedGaiTier,
+  summarizePersistedMetric,
+} from '../utils/analyticsDisplay';
 
 interface ReportsViewProps {
   weights: { deficit: number; ratio: number; traffic: number; grid: number };
@@ -80,6 +88,32 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const hasLiveStations = !demoMode && backendData.stations !== null;
   const hasLiveOpt = !demoMode && !isOptUpdating && activeOpt !== null;
 
+  const analytics = backendData.analytics;
+  const hasAnalyticsRun = !demoMode && analytics.status === 'ready' && analytics.activeRun !== null;
+  const isAnalyticsLoading = !demoMode && analytics.loading;
+  const isAnalyticsMock = !demoMode && analytics.sourceMode === 'mock';
+  const persistedWeights = analytics.zoneMetrics[0]?.gai_components.weights ?? null;
+
+  const persistedEvSummary = useMemo(
+    () => summarizePersistedMetric(analytics.zoneMetrics, 'ev_count'),
+    [analytics.zoneMetrics]
+  );
+  const persistedDemandSummary = useMemo(
+    () => summarizePersistedMetric(analytics.zoneMetrics, 'demand_kwh_day'),
+    [analytics.zoneMetrics]
+  );
+  const persistedChargerSummary = useMemo(
+    () => summarizePersistedMetric(analytics.zoneMetrics, 'charger_count'),
+    [analytics.zoneMetrics]
+  );
+  const persistedHighGapCount = useMemo(
+    () =>
+      analytics.rankedCompleteZones.filter(
+        (z) => z.gai_score !== null && z.gai_score >= 70
+      ).length,
+    [analytics.rankedCompleteZones]
+  );
+
   const { nonSyntheticCount, syntheticCount, total: totalLiveStations } =
     backendData.stationSummary;
 
@@ -87,7 +121,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const weightPct = (val: number) => Math.round((val / weightSum) * 100);
 
   // Zero duplicated pilot metrics on canonical zones:
-  // - Real-Data Mode: canonical zones from /api/v1/zones with explicit Unavailable analytical columns
+  // - Real-Data Mode: canonical zones from /api/v1/zones joined by zone_code to persisted analytics run
   // - Demo Mode: 10 distinct illustrative pilot zones with explicit illustrative_pilot_demo provenance
   const zoneRows = useMemo(() => {
     if (demoMode) {
@@ -100,38 +134,158 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           name: z.name,
           zoneType: z.areaType,
           sourceName: 'Local Pilot Fixture',
-          isSynthetic: true,
+          isSynthetic: true as boolean | null,
+          analyticsRunId: null as string | null,
+          modelVersion: null as string | null,
+          calculationStatus: 'complete' as string | null,
+          dataStatus: 'synthetic' as string | null,
+          analyticsIsSynthetic: true as boolean | null,
+          sourceIds: null as string[] | null,
+          sourceNames: ['Local Pilot Fixture'] as string[] | null,
+          qaFlags: null as string[] | null,
+          missingComponents: [] as string[],
           analyticsProvenance: 'illustrative_pilot_demo',
           analyticsProvenanceLabel: 'Illustrative Demo',
           evs: getZoneTotalEvs(z, 'All') as number | null,
+          chargers: z.stations as number | null,
+          evToChargerRatio: null as number | null,
           demand: getZoneDailyDemand(z, 'All') as number | null,
+          supply: null as number | null,
+          deficit: null as number | null,
           connectors: connectors as number | null,
           gai: gai as number | null,
-          tier: getGapTier(gai) as ReturnType<typeof getGapTier> | null,
+          rank: null as number | null,
+          tier: getGapTier(gai) as { label: string; color: string; badgeClass: string } | null,
         };
-      }).sort((a, b) => (b.gai ?? 0) - (a.gai ?? 0));
+      })
+        .sort((a, b) => (b.gai ?? 0) - (a.gai ?? 0))
+        .map((row, idx) => ({ ...row, rank: idx + 1 }));
     }
+
+    const rankByCode = new Map<string, number>();
+    analytics.rankedCompleteZones.forEach((z, idx) => rankByCode.set(z.zone_code, idx + 1));
+
+    const seen = new Set<string>();
+    const rows: {
+      key: string;
+      code: string;
+      name: string;
+      zoneType: string;
+      sourceName: string;
+      isSynthetic: boolean | null;
+      analyticsRunId: string | null;
+      modelVersion: string | null;
+      calculationStatus: string | null;
+      dataStatus: string | null;
+      analyticsIsSynthetic: boolean | null;
+      sourceIds: string[] | null;
+      sourceNames: string[] | null;
+      qaFlags: string[] | null;
+      missingComponents: string[];
+      analyticsProvenance: string;
+      analyticsProvenanceLabel: string;
+      evs: number | null;
+      chargers: number | null;
+      evToChargerRatio: number | null;
+      demand: number | null;
+      supply: number | null;
+      deficit: number | null;
+      connectors: number | null;
+      gai: number | null;
+      rank: number | null;
+      tier: { label: string; color: string; badgeClass: string } | null;
+    }[] = [];
+
+    const buildPersistedRow = (
+      code: string,
+      name: string,
+      zoneType: string,
+      sourceName: string,
+      boundarySynthetic: boolean | null
+    ) => {
+      const m = hasAnalyticsRun ? analytics.zoneMetricsByCode[code] ?? null : null;
+      const calcMeta = m ? getCalculationStatusMeta(m.calculation_status) : null;
+      const dataMeta = m ? getAnalyticsDataStatusMeta(m.data_status) : null;
+      const persistedTier = m ? getPersistedGaiTier(m.gai_score, m.calculation_status) : null;
+      const completeScore =
+        m && m.calculation_status === 'complete' && m.gai_score !== null ? m.gai_score : null;
+
+      return {
+        key: code,
+        code,
+        name,
+        zoneType,
+        sourceName,
+        isSynthetic: boundarySynthetic,
+        analyticsRunId: m && analytics.activeRun ? analytics.activeRun.run_id : null,
+        modelVersion: m?.model_version ?? null,
+        calculationStatus: m?.calculation_status ?? null,
+        dataStatus: m?.data_status ?? null,
+        analyticsIsSynthetic: m ? m.is_synthetic : null,
+        sourceIds: m?.source_ids ?? null,
+        sourceNames: m?.source_names ?? null,
+        qaFlags: m?.qa_flags ?? null,
+        missingComponents: m?.missing_components ?? [],
+        analyticsProvenance: m
+          ? isAnalyticsMock
+            ? `isolated_contract_mock:${m.data_status}`
+            : `persisted_run:${m.data_status}`
+          : 'unavailable_no_active_run',
+        analyticsProvenanceLabel:
+          m && calcMeta && dataMeta
+            ? `${isAnalyticsMock ? 'Mock · ' : ''}${dataMeta.shortLabel} (${calcMeta.shortLabel})${
+                m.is_synthetic === true ? ' · Synthetic' : ''
+              }`
+            : 'Unavailable (No Active Run)',
+        evs: m?.ev_count ?? null,
+        chargers: m?.charger_count ?? null,
+        evToChargerRatio: m?.ev_to_charger_ratio ?? null,
+        demand: m?.demand_kwh_day ?? null,
+        supply: m?.supply_kwh_day ?? null,
+        deficit: m?.deficit_kwh_day ?? null,
+        connectors: m?.charger_count ?? null,
+        gai: completeScore,
+        rank: rankByCode.get(code) ?? null,
+        tier: persistedTier,
+      };
+    };
 
     if (hasLiveZones && backendData.zones) {
-      return backendData.zones.features.map((f) => ({
-        key: f.properties.zone_code,
-        code: f.properties.zone_code,
-        name: f.properties.zone_name,
-        zoneType: f.properties.zone_type,
-        sourceName: f.properties.source_name || 'Unavailable',
-        isSynthetic: Boolean(f.properties.is_synthetic),
-        analyticsProvenance: 'unavailable_in_real_data_mode',
-        analyticsProvenanceLabel: 'Unavailable (Real-Data Mode)',
-        evs: null as number | null,
-        demand: null as number | null,
-        connectors: null as number | null,
-        gai: null as number | null,
-        tier: null as ReturnType<typeof getGapTier> | null,
-      }));
+      for (const f of backendData.zones.features) {
+        const code = f.properties.zone_code;
+        seen.add(code);
+        rows.push(
+          buildPersistedRow(
+            code,
+            f.properties.zone_name,
+            f.properties.zone_type,
+            f.properties.source_name || 'Unavailable',
+            Boolean(f.properties.is_synthetic)
+          )
+        );
+      }
     }
 
-    return [];
-  }, [demoMode, hasLiveZones, backendData.zones, weights]);
+    if (hasAnalyticsRun) {
+      for (const m of analytics.zoneMetrics) {
+        if (seen.has(m.zone_code)) continue;
+        rows.push(buildPersistedRow(m.zone_code, m.zone_code, 'canonical_zone', 'Unavailable', null));
+      }
+    }
+
+    return rows.sort((a, b) => a.code.localeCompare(b.code));
+  }, [
+    demoMode,
+    hasLiveZones,
+    backendData.zones,
+    weights,
+    hasAnalyticsRun,
+    isAnalyticsMock,
+    analytics.activeRun,
+    analytics.zoneMetrics,
+    analytics.zoneMetricsByCode,
+    analytics.rankedCompleteZones,
+  ]);
 
   const demoAggregates = useMemo(() => {
     const evs = PUNE_ZONES.reduce((acc, z) => acc + getZoneTotalEvs(z, 'All'), 0);
@@ -234,7 +388,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
   const exportZonesCsv = () => {
     setExportError(null);
-    if (!demoMode && !hasLiveZones) {
+    if (!demoMode && isAnalyticsLoading) {
+      setExportError(
+        'Persisted analytics run is still loading. Wait for the active run to finish before exporting.'
+      );
+      return;
+    }
+    if (!demoMode && !hasLiveZones && !hasAnalyticsRun) {
       setExportError(
         `Zone Analysis CSV unavailable: ${
           backendData.zonesError?.message ?? '/api/v1/zones is currently unavailable.'
@@ -244,22 +404,39 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     }
 
     const header =
-      'zone_code,zone_name,zone_type,data_mode,zone_source_name,zone_is_synthetic,analytics_provenance,ev_count,daily_demand_kwh,connector_count,weighted_gai_score,priority\n';
+      'zone_code,zone_name,zone_type,data_mode,zone_source_name,zone_is_synthetic,analytics_run_id,model_version,calculation_status,data_status,analytics_is_synthetic,source_ids,source_names,qa_flags,missing_components,analytics_provenance,ev_count,charger_count,ev_to_charger_ratio,daily_demand_kwh,daily_supply_kwh,daily_deficit_kwh,weighted_gai_score,gai_rank,priority\n';
     const body = zoneRows
       .map((r) =>
         [
           r.code,
           r.name,
           r.zoneType,
-          demoMode ? 'illustrative_demo' : 'real_data',
+          demoMode
+            ? 'illustrative_demo'
+            : isAnalyticsMock
+            ? 'isolated_contract_mock'
+            : 'real_data',
           r.sourceName,
           r.isSynthetic,
+          r.analyticsRunId,
+          r.modelVersion,
+          r.calculationStatus,
+          r.dataStatus,
+          r.analyticsIsSynthetic,
+          r.sourceIds ? r.sourceIds.join('; ') : null,
+          r.sourceNames ? r.sourceNames.join('; ') : null,
+          r.qaFlags ? r.qaFlags.join('; ') : null,
+          r.missingComponents.length > 0 ? r.missingComponents.join('; ') : null,
           r.analyticsProvenance,
           r.evs,
+          r.chargers,
+          r.evToChargerRatio,
           r.demand,
-          r.connectors,
+          r.supply,
+          r.deficit,
           r.gai,
-          r.tier?.label ?? 'Unavailable',
+          r.rank !== null ? r.rank : 'Unranked',
+          r.tier?.label ?? (r.calculationStatus ? 'Unranked' : 'Unavailable'),
         ]
           .map(csvCell)
           .join(',')
@@ -268,6 +445,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     downloadBlob(
       demoMode
         ? 'evbharat_zone_analysis_illustrative_demo.csv'
+        : isAnalyticsMock
+        ? 'evbharat_zone_analysis_contract_mock.csv'
         : 'evbharat_zone_analysis_real_data.csv',
       header + body,
       'text/csv;charset=utf-8;'
@@ -418,6 +597,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     ? String(PUNE_ZONES.length)
     : hasLiveZones
     ? String(backendData.zones?.pagination?.total ?? backendData.zones?.features.length ?? 0)
+    : hasAnalyticsRun
+    ? String(analytics.zoneMetrics.length)
     : 'Unavailable';
   const siteCountDisplay = demoMode
     ? String(SITE_RECOMMENDATIONS.length)
@@ -426,7 +607,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     : hasLiveOpt && activeOpt
     ? String(activeOpt.selected_candidates.length)
     : 'Unavailable';
-  const highGapDisplay = demoMode ? String(demoAggregates.highGap) : 'Unavailable';
+  const highGapDisplay = demoMode
+    ? String(demoAggregates.highGap)
+    : isAnalyticsLoading
+    ? 'Loading…'
+    : hasAnalyticsRun && analytics.rankedCompleteZones.length > 0
+    ? String(persistedHighGapCount)
+    : 'Unavailable';
 
   const exportCards = [
     {
@@ -472,18 +659,30 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       title: 'Zone Analysis Summary',
       desc: demoMode
         ? `All ${PUNE_ZONES.length} distinct illustrative demo zones with modeled demand, EV counts, connectors & Weighted GAI.`
+        : isAnalyticsLoading
+        ? 'Loading persisted analytics run — wait for zone metrics to finish before exporting.'
+        : hasAnalyticsRun && analytics.activeRun
+        ? `Exports ${zoneRows.length} zones joined to ${
+            isAnalyticsMock ? 'Isolated Contract Mock' : 'persisted'
+          } run ${analytics.activeRun.run_id.slice(0, 8)}… (${
+            analytics.activeRun.calculation_status
+          }) with full provenance, null preservation, and rank-only-complete rules.`
         : hasLiveZones
-        ? `All ${zoneCountDisplay} canonical planning zones from /api/v1/zones with provenance and explicit Unavailable analytical columns (no duplicated fixtures).`
-        : 'Zones endpoint unavailable — demo fixtures are never exported in Real-Data Mode.',
-      btnLabel: 'Export Zones CSV',
+        ? `All ${zoneCountDisplay} canonical planning zones from /api/v1/zones with provenance and explicit Unavailable analytical columns (no active analytics run).`
+        : 'Zones and persisted analytics unavailable — demo fixtures are never exported in Real-Data Mode.',
+      btnLabel: isAnalyticsLoading ? 'Loading Run…' : 'Export Zones CSV',
       badge: demoMode
         ? 'Illustrative Demo'
+        : isAnalyticsMock
+        ? 'Contract Mock'
+        : hasAnalyticsRun
+        ? 'Persisted Run'
         : hasLiveZones
         ? 'Live Canonical Zones'
         : 'API Unavailable',
       icon: FileSpreadsheet,
       action: exportZonesCsv,
-      disabled: !demoMode && !hasLiveZones,
+      disabled: !demoMode && (isAnalyticsLoading || (!hasLiveZones && !hasAnalyticsRun)),
     },
     {
       key: 'sites-csv',
@@ -767,8 +966,23 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             <h2 className="text-lg font-bold text-[#0b1f44] mt-0.5">{printReportTitle}</h2>
             <p className="text-xs text-slate-600 mt-0.5">
               Data Mode:{' '}
-              <b>{demoMode ? 'Illustrative Demo Mode (Local Pilot Fixtures)' : 'Real-Data Mode'}</b>{' '}
+              <b>
+                {demoMode
+                  ? 'Illustrative Demo Mode (Local Pilot Fixtures)'
+                  : isAnalyticsMock
+                  ? 'Real-Data Mode (Isolated Contract Mock Analytics)'
+                  : 'Real-Data Mode'}
+              </b>{' '}
               · Last API Sync: <b>{backendData.lastSyncedAt ?? 'Unavailable'}</b>
+              {!demoMode && hasAnalyticsRun && analytics.activeRun && (
+                <>
+                  {' '}
+                  · Analytics Run:{' '}
+                  <code className="font-mono font-semibold">{analytics.activeRun.run_id}</code> (
+                  <b>{analytics.activeRun.calculation_status}</b> ·{' '}
+                  <code className="font-mono">{analytics.activeRun.model_version}</code>)
+                </>
+              )}
             </p>
           </div>
           {!demoMode ? (
@@ -810,20 +1024,56 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             <div className="font-bold text-[#0b1f44] mt-0.5">
               {demoMode
                 ? `${demoAggregates.evs.toLocaleString()} EVs · ${(demoAggregates.demand / 1000).toFixed(1)}k kWh/day (Demo)`
+                : isAnalyticsLoading
+                ? 'Loading…'
+                : hasAnalyticsRun &&
+                  (persistedEvSummary.sum !== null || persistedDemandSummary.sum !== null)
+                ? `${formatAnalyticsNumber(persistedEvSummary.sum, {
+                    maximumFractionDigits: 0,
+                  })} EVs · ${
+                    persistedDemandSummary.sum !== null
+                      ? `${(persistedDemandSummary.sum / 1000).toFixed(1)}k kWh/day`
+                      : 'Unavailable'
+                  }${
+                    persistedEvSummary.isPartial || persistedDemandSummary.isPartial
+                      ? ' (Partial)'
+                      : ''
+                  }`
                 : 'Unavailable'}
             </div>
           </div>
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-            <div className="text-[11px] font-semibold text-slate-500">Connector Counts</div>
+            <div className="text-[11px] font-semibold text-slate-500">
+              {demoMode ? 'Connector Counts' : 'Persisted Zone Chargers'}
+            </div>
             <div className="font-bold text-[#0b1f44] mt-0.5">
-              {demoMode ? `${demoAggregates.connectors} ports (Demo)` : 'Unavailable'}
+              {demoMode
+                ? `${demoAggregates.connectors} ports (Demo)`
+                : isAnalyticsLoading
+                ? 'Loading…'
+                : hasAnalyticsRun && persistedChargerSummary.sum !== null
+                ? `${formatAnalyticsNumber(persistedChargerSummary.sum, {
+                    maximumFractionDigits: 0,
+                  })} chargers${
+                    persistedChargerSummary.isPartial
+                      ? ` (${persistedChargerSummary.reportedCount}/${persistedChargerSummary.totalCount} zones)`
+                      : ''
+                  }`
+                : 'Unavailable'}
             </div>
           </div>
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
             <div className="text-[11px] font-semibold text-slate-500">Weighted GAI Weights</div>
             <div className="font-bold text-[#0b1f44] mt-0.5">
-              {weightPct(weights.deficit)}% Deficit · {weightPct(weights.ratio)}% Ratio ·{' '}
-              {weightPct(weights.traffic)}% Traffic · {weightPct(weights.grid)}% Grid
+              {!demoMode && persistedWeights
+                ? `${Math.round(persistedWeights.energy_deficit * 100)}% Deficit · ${Math.round(
+                    persistedWeights.ev_to_charger_ratio * 100
+                  )}% Ratio · ${Math.round(
+                    persistedWeights.traffic_throughput * 100
+                  )}% Traffic · ${Math.round(persistedWeights.grid_risk * 100)}% Grid (Provisional)`
+                : `${weightPct(weights.deficit)}% Deficit · ${weightPct(weights.ratio)}% Ratio · ${weightPct(
+                    weights.traffic
+                  )}% Traffic · ${weightPct(weights.grid)}% Grid`}
             </div>
           </div>
         </div>
@@ -832,7 +1082,17 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           <b>Provenance Disclosure:</b>{' '}
           {demoMode
             ? 'This report was generated in Illustrative Demo Mode using static local Pune pilot fixtures (is_synthetic=true) for demonstration purposes only.'
-            : 'This report was generated in Real-Data Mode. Station records and canonical planning zones come directly from the PostGIS backend (/api/v1/stations, /api/v1/zones). MCLP optimisation outputs use synthetic_demo candidate inputs solved for the active scenario parameters. Unintegrated EV counts, daily demand, connector counts, and Weighted GAI scores are explicitly preserved as Unavailable.'}
+            : hasAnalyticsRun && analytics.activeRun
+            ? `This report includes ${
+                isAnalyticsMock
+                  ? 'Isolated Contract Mock analytics fixtures (NOT live backend analytics)'
+                  : 'persisted backend analytics results'
+              } from run_id ${analytics.activeRun.run_id} (model_version=${
+                analytics.activeRun.model_version
+              }, calculation_status=${analytics.activeRun.calculation_status}, completed_at=${
+                analytics.activeRun.completed_at
+              }). Null measurements, zero-charger null ratios, source provenance, and synthetic-data flags are preserved verbatim; only zones with calculation_status="complete" and non-null gai_score are ranked.`
+            : 'This report was generated in Real-Data Mode. Station records and canonical planning zones come directly from the PostGIS backend (/api/v1/stations, /api/v1/zones). No persisted analytics run is currently active, so EV counts, daily demand, charger counts, and Weighted GAI scores are explicitly preserved as Unavailable.'}
         </div>
 
         {/* Active MCLP Scenario Candidates (Included in PDF Print) */}
@@ -913,6 +1173,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               Zone-wise Analysis Summary (
               {demoMode
                 ? 'Illustrative Demo Zones'
+                : isAnalyticsMock && hasAnalyticsRun
+                ? 'Isolated Contract Mock Run'
+                : hasAnalyticsRun
+                ? 'Persisted Analytics Run'
                 : hasLiveZones
                 ? 'Live Canonical Zones'
                 : 'Zones Unavailable'}
@@ -921,14 +1185,20 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             <p className="text-xs text-slate-500">
               {demoMode
                 ? 'Illustrative Demo Mode table reflecting current Weighted GAI weights across 10 distinct pilot zones (is_synthetic=true).'
+                : hasAnalyticsRun && analytics.activeRun
+                ? `Canonical zones joined by zone_code to ${
+                    isAnalyticsMock ? 'Isolated Contract Mock' : 'persisted'
+                  } run ${analytics.activeRun.run_id.slice(0, 8)}… (${
+                    analytics.activeRun.calculation_status
+                  }). Nulls stay Unavailable; incomplete/unavailable zones stay Unranked.`
                 : hasLiveZones
-                ? 'Canonical zones from /api/v1/zones. Unintegrated EV counts, daily demand, connector counts, and Weighted GAI are preserved as Unavailable (no duplicated pilot metrics).'
+                ? 'Canonical zones from /api/v1/zones. No active analytics run loaded — EV counts, daily demand, chargers, and Weighted GAI stay Unavailable.'
                 : 'The /api/v1/zones endpoint is unavailable; demo fixtures are never substituted in Real-Data Mode.'}
             </p>
           </div>
           <button
             onClick={exportZonesCsv}
-            disabled={!demoMode && !hasLiveZones}
+            disabled={!demoMode && (isAnalyticsLoading || (!hasLiveZones && !hasAnalyticsRun))}
             className="no-print inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-[#0b1f44] hover:border-emerald-500 hover:bg-emerald-50 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Download className="h-3.5 w-3.5" /> CSV
@@ -962,7 +1232,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   <th className="py-2.5 px-3">Analytics Provenance</th>
                   <th className="py-2.5 px-3 text-right">EVs</th>
                   <th className="py-2.5 px-3 text-right">Daily Demand (kWh)</th>
-                  <th className="py-2.5 px-3 text-right">Connectors</th>
+                  <th className="py-2.5 px-3 text-right">
+                    {demoMode ? 'Connectors' : 'Chargers'}
+                  </th>
                   <th className="py-2.5 px-3 text-right">Weighted GAI</th>
                   <th className="py-2.5 pl-3 text-right">Priority</th>
                 </tr>
@@ -975,29 +1247,33 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     </td>
                     <td className="py-2.5 pr-4 font-semibold text-[#0b1f44]">{r.name}</td>
                     <td className="py-2.5 px-3 whitespace-nowrap">
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          r.isSynthetic
-                            ? 'bg-purple-50 text-purple-800 border border-purple-200'
-                            : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                        }`}
-                      >
-                        {r.isSynthetic ? 'Synthetic Boundary' : 'Non-Synthetic'}
-                      </span>
+                      {r.isSynthetic !== null ? (
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            r.isSynthetic
+                              ? 'bg-purple-50 text-purple-800 border border-purple-200'
+                              : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          }`}
+                        >
+                          {r.isSynthetic ? 'Synthetic Boundary' : 'Non-Synthetic'}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400 italic">Unavailable</span>
+                      )}
                     </td>
-                    <td className="py-2.5 px-3 whitespace-nowrap text-[11px] text-slate-600">
+                    <td className="py-2.5 px-3 text-[11px] text-slate-600">
                       {r.analyticsProvenanceLabel}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-slate-700">
                       {r.evs !== null ? (
-                        r.evs.toLocaleString()
+                        formatAnalyticsNumber(r.evs, { maximumFractionDigits: 0 })
                       ) : (
                         <span className="font-sans italic text-slate-400">Unavailable</span>
                       )}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono font-semibold text-[#0f2d63]">
                       {r.demand !== null ? (
-                        r.demand.toLocaleString()
+                        formatAnalyticsNumber(r.demand, { maximumFractionDigits: 0 })
                       ) : (
                         <span className="font-sans font-normal italic text-slate-400">
                           Unavailable
@@ -1005,15 +1281,24 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       )}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-slate-700">
-                      {r.connectors !== null ? (
-                        r.connectors.toLocaleString()
+                      {(demoMode ? r.connectors : r.chargers) !== null ? (
+                        formatAnalyticsNumber(demoMode ? r.connectors : r.chargers, {
+                          maximumFractionDigits: 0,
+                        })
                       ) : (
                         <span className="font-sans italic text-slate-400">Unavailable</span>
                       )}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono font-bold text-[#0b1f44]">
                       {r.gai !== null ? (
-                        r.gai
+                        demoMode ? (
+                          r.gai
+                        ) : (
+                          formatPersistedGaiScore(
+                            r.gai,
+                            r.calculationStatus as 'complete' | 'incomplete' | 'unavailable' | null
+                          )
+                        )
                       ) : (
                         <span className="font-sans font-normal italic text-slate-400">
                           Unavailable
@@ -1025,10 +1310,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                         <span
                           className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${r.tier.badgeClass}`}
                         >
+                          {r.rank !== null ? `#${r.rank} · ` : ''}
                           {r.tier.label}
                         </span>
                       ) : (
-                        <span className="text-slate-400 italic">Unavailable</span>
+                        <span className="text-slate-400 italic">
+                          {r.calculationStatus ? 'Unranked' : 'Unavailable'}
+                        </span>
                       )}
                     </td>
                   </tr>

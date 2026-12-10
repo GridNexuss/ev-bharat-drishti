@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertCircle,
   BarChart3,
   Bike,
   Bus,
   Car,
   FlaskConical,
+  Loader2,
   ShieldCheck,
   SlidersHorizontal,
   Truck,
@@ -18,6 +20,14 @@ import {
   getZoneTotalEvs,
 } from '../data/puneData';
 import { BackendDataState } from '../hooks/useBackendData';
+import { ZoneAnalyticsMetrics } from '../types/analytics';
+import {
+  formatAnalyticsNumber,
+  getAnalyticsDataStatusMeta,
+  getCalculationStatusMeta,
+  getSyntheticFlagMeta,
+  summarizePersistedMetric,
+} from '../utils/analyticsDisplay';
 
 interface DemandViewProps {
   selectedVehicle: VehicleCategory;
@@ -151,162 +161,550 @@ export const DemandView: React.FC<DemandViewProps> = ({
   const topDemandZone = sortedZones[0];
 
   const liveZones = backendData.zones?.features ?? [];
-  const hasLiveStations = backendData.stations !== null;
-  const { nonSyntheticCount, syntheticCount, total: totalLiveStations } =
-    backendData.stationSummary;
+  const analytics = backendData.analytics;
+  const hasAnalyticsRun = analytics.status === 'ready' && analytics.activeRun !== null;
+  const isAnalyticsMock = analytics.sourceMode === 'mock';
+  const analyticsRunBadge = analytics.calculationStatus
+    ? getCalculationStatusMeta(analytics.calculationStatus)
+    : null;
+
+  const persistedEvSummary = useMemo(
+    () => summarizePersistedMetric(analytics.zoneMetrics, 'ev_count'),
+    [analytics.zoneMetrics]
+  );
+  const persistedDemandSummary = useMemo(
+    () => summarizePersistedMetric(analytics.zoneMetrics, 'demand_kwh_day'),
+    [analytics.zoneMetrics]
+  );
+  const persistedSupplySummary = useMemo(
+    () => summarizePersistedMetric(analytics.zoneMetrics, 'supply_kwh_day'),
+    [analytics.zoneMetrics]
+  );
+  const persistedDeficitSummary = useMemo(
+    () => summarizePersistedMetric(analytics.zoneMetrics, 'deficit_kwh_day'),
+    [analytics.zoneMetrics]
+  );
+
+  const canonicalZoneNameByCode = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const z of liveZones) {
+      map.set(z.properties.zone_code, z.properties.zone_name);
+    }
+    return map;
+  }, [liveZones]);
+
+  const topPersistedDemandZone = useMemo(() => {
+    let best: ZoneAnalyticsMetrics | null = null;
+    for (const z of analytics.zoneMetrics) {
+      if (z.demand_kwh_day === null) continue;
+      if (!best || (best.demand_kwh_day ?? -1) < z.demand_kwh_day) {
+        best = z;
+      }
+    }
+    return best;
+  }, [analytics.zoneMetrics]);
+
+  const maxPersistedDemand = useMemo(() => {
+    let maxVal = 0;
+    for (const z of analytics.zoneMetrics) {
+      if (z.demand_kwh_day !== null && z.demand_kwh_day > maxVal) {
+        maxVal = z.demand_kwh_day;
+      }
+    }
+    return maxVal;
+  }, [analytics.zoneMetrics]);
+
+  // Combine canonical /api/v1/zones with persisted zone metrics by zone_code (preserving all zones)
+  const persistedZoneRows = useMemo(() => {
+    const seen = new Set<string>();
+    const rows: {
+      zoneCode: string;
+      zoneName: string;
+      boundarySynthetic: boolean | null;
+      metrics: ZoneAnalyticsMetrics | null;
+    }[] = [];
+
+    for (const f of liveZones) {
+      const code = f.properties.zone_code;
+      seen.add(code);
+      rows.push({
+        zoneCode: code,
+        zoneName: f.properties.zone_name,
+        boundarySynthetic: Boolean(f.properties.is_synthetic),
+        metrics: analytics.zoneMetricsByCode[code] ?? null,
+      });
+    }
+
+    for (const m of analytics.zoneMetrics) {
+      if (seen.has(m.zone_code)) continue;
+      rows.push({
+        zoneCode: m.zone_code,
+        zoneName: canonicalZoneNameByCode.get(m.zone_code) ?? m.zone_code,
+        boundarySynthetic: null,
+        metrics: m,
+      });
+    }
+
+    return rows.sort((a, b) => a.zoneCode.localeCompare(b.zoneCode));
+  }, [liveZones, analytics.zoneMetrics, analytics.zoneMetricsByCode, canonicalZoneNameByCode]);
 
   if (!demoMode) {
     return (
       <div className="space-y-5">
-        {/* Navy Header Band — Real-Data Mode */}
-        <section className="rounded-2xl border border-[#163469] bg-gradient-to-r from-[#0a1d42] via-[#102c5e] to-[#0c244f] p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md">
+        {/* Navy Header Band — Real-Data / Persisted Analytics Mode */}
+        <section
+          className={`rounded-2xl border p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md ${
+            isAnalyticsMock
+              ? 'border-purple-700/60 bg-gradient-to-r from-[#0a1d42] via-[#1c2563] to-[#2e1659]'
+              : 'border-[#163469] bg-gradient-to-r from-[#0a1d42] via-[#102c5e] to-[#0c244f]'
+          }`}
+        >
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
                 <BarChart3 className="h-3.5 w-3.5" />
-                Stage 1 · Daily Public-Charging Demand
+                Stage 1 · Persisted Demand &amp; Supply Metrics
               </div>
-              <span className="rounded-full border border-sky-300/40 bg-sky-500/20 px-2.5 py-0.5 text-[10px] font-bold text-sky-100">
-                Real-Data Mode · Analytics Unavailable
+              <span
+                className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${
+                  isAnalyticsMock
+                    ? 'border-purple-300/40 bg-purple-500/30 text-purple-100'
+                    : 'border-sky-300/40 bg-sky-500/20 text-sky-100'
+                }`}
+              >
+                {isAnalyticsMock
+                  ? 'Isolated Contract Mock · Not Live Backend'
+                  : hasAnalyticsRun && analyticsRunBadge
+                  ? `Persisted Run · ${analyticsRunBadge.label}`
+                  : 'Real-Data Mode · No Active Run'}
               </span>
             </div>
             <h1 className="text-xl sm:text-2xl font-bold text-white mt-0.5">
-              EV Fleet &amp; Energy Demand by Category
+              Zone EV Fleet, Demand, Supply &amp; Energy Deficit
             </h1>
             <p className="text-xs sm:text-sm text-slate-200">
-              In Real-Data Mode, EV fleet counts and daily charging demand display as{' '}
-              <b>Unavailable</b> until persisted backend analytics runs are connected.
+              {hasAnalyticsRun && analytics.activeRun
+                ? `Displaying persisted zone metrics from run ${analytics.activeRun.run_id.slice(
+                    0,
+                    8
+                  )}… (${analytics.activeRun.model_version}). Null values, zero-charger ratios, and provenance are preserved verbatim without client recalculation.`
+                : 'Load a persisted analytics run_id in the top Analytics Run bar to inspect zone demand, supply, deficit, and EV counts. Unreported metrics stay Unavailable.'}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => onToggleDemoMode(true)}
-            className="self-start lg:self-center inline-flex items-center gap-1.5 rounded-xl border border-purple-300/50 bg-purple-500/25 hover:bg-purple-500/35 px-4 py-2 text-xs font-bold text-white transition"
-          >
-            <FlaskConical className="h-3.5 w-3.5" />
-            Switch to Illustrative Demo Mode
-          </button>
-        </section>
-
-        {/* Headline KPI Cards — Strictly Unavailable in Real-Data Mode */}
-        <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-          <div className="rounded-2xl border border-slate-200 border-t-4 border-t-[#0a1d42] bg-white p-4 shadow-sm">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              Active Fleet ({selectedVehicle})
-            </div>
-            <div className="text-2xl sm:text-3xl font-black text-slate-500 mt-1">Unavailable</div>
-            <div className="text-xs text-slate-500 mt-1">VAHAN / analytics run pending</div>
-          </div>
-          <div className="rounded-2xl border border-slate-200 border-t-4 border-t-emerald-500 bg-white p-4 shadow-sm">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              Daily Public Load
-            </div>
-            <div className="text-2xl sm:text-3xl font-black text-slate-500 mt-1">Unavailable</div>
-            <div className="text-xs text-slate-500 mt-1">Demand model API pending</div>
-          </div>
-          <div className="rounded-2xl border border-slate-200 border-t-4 border-t-amber-500 bg-white p-4 shadow-sm">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              Fleet / Station Pressure
-            </div>
-            <div className="text-2xl sm:text-3xl font-black text-slate-500 mt-1">Unavailable</div>
-            <div className="text-xs text-slate-600 font-medium mt-1">
-              {hasLiveStations
-                ? `${nonSyntheticCount} non-synthetic + ${syntheticCount} synthetic = ${totalLiveStations} DB stations`
-                : 'Live stations unavailable'}
-            </div>
-          </div>
-          <div className="rounded-2xl border border-slate-200 border-t-4 border-t-emerald-600 bg-white p-4 shadow-sm">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              Top Demand Zone
-            </div>
-            <div className="text-2xl sm:text-3xl font-black text-slate-500 mt-1">Unavailable</div>
-            <div className="text-xs text-slate-500 mt-1">Zone demand metrics pending</div>
-          </div>
-        </section>
-
-        {/* Provenance Policy Card */}
-        <section className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center space-y-2.5 shadow-sm">
-          <div className="text-sm font-bold text-[#0b1f44]">
-            Illustrative EV Fleet &amp; Demand Charts Are Hidden in Real-Data Mode
-          </div>
-          <p className="text-xs text-slate-600 max-w-2xl mx-auto leading-relaxed">
-            Per the unified analytical provenance policy across Overview, Demand, GAI, Maps, and
-            Reports, modeled category splits, monthly registration curves, and zone-level kWh
-            estimates are never substituted for live data. Switch to{' '}
-            <b>Illustrative Demo Mode</b> to explore the Pune pilot demand model.
-          </p>
-          <div className="pt-1">
+          <div className="flex flex-wrap items-center gap-2 self-start lg:self-center">
+            {!isAnalyticsMock && !hasAnalyticsRun && (
+              <button
+                type="button"
+                onClick={() => analytics.setSourceMode('mock')}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-purple-300/50 bg-purple-500/25 hover:bg-purple-500/35 px-3.5 py-2 text-xs font-bold text-white transition"
+              >
+                <FlaskConical className="h-3.5 w-3.5" />
+                Load Contract Mock
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onToggleDemoMode(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-purple-700 hover:bg-purple-800 px-4 py-2 text-xs font-bold text-white shadow-sm transition"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 hover:bg-white/20 px-3.5 py-2 text-xs font-semibold text-white transition"
             >
               <FlaskConical className="h-3.5 w-3.5" />
-              Open Illustrative Demo Mode
+              Demo Mode
             </button>
           </div>
         </section>
 
-        {/* Canonical Zones Table — Real Zone Metadata + Unavailable Analytics */}
+        {/* Loading / Error / Incomplete / Unavailable Run Status Notice */}
+        {analytics.loading && (
+          <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 flex items-center gap-2 text-xs text-sky-900">
+            <Loader2 className="h-4 w-4 animate-spin text-sky-600 shrink-0" />
+            <span>
+              Fetching persisted zone demand and supply metrics from{' '}
+              <code>/api/v1/zones/metrics</code>…
+            </span>
+          </div>
+        )}
+
+        {analytics.error && (
+          <div
+            role="alert"
+            className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 flex items-center gap-2 text-xs text-amber-950"
+          >
+            <AlertCircle className="h-4 w-4 text-amber-700 shrink-0" />
+            <span>
+              <b>Analytics retrieval failed:</b> {analytics.error.message}
+            </span>
+          </div>
+        )}
+
+        {hasAnalyticsRun && analytics.calculationStatus === 'incomplete' && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-2.5 text-xs text-amber-950">
+            <b>Partial / Incomplete Run:</b> {analytics.statusCounts.complete} complete ·{' '}
+            {analytics.statusCounts.incomplete} incomplete · {analytics.statusCounts.unavailable}{' '}
+            unavailable zone(s). Null demand, supply, EV, and ratio fields are preserved as{' '}
+            <b>Unavailable</b> and never replaced with zero.
+          </div>
+        )}
+
+        {hasAnalyticsRun && analytics.calculationStatus === 'unavailable' && (
+          <div className="rounded-xl border border-slate-300 bg-slate-100 px-4 py-2.5 text-xs text-slate-800">
+            <b>Run Status: Unavailable</b> — All zones in run{' '}
+            <code className="font-mono">{analytics.activeRun?.run_id}</code> returned unavailable
+            analytics metrics. Null fields are preserved as <b>Unavailable</b>.
+          </div>
+        )}
+
+        {/* Headline KPI Cards — Persisted Analytics or Explicit Unavailable */}
+        <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div className="rounded-2xl border border-slate-200 border-t-4 border-t-[#0a1d42] bg-white p-4 shadow-sm">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Persisted EV Count
+            </div>
+            <div className="text-2xl sm:text-3xl font-black text-[#0b1f44] tabular-nums mt-1">
+              {analytics.loading ? (
+                <span className="text-slate-500">Loading…</span>
+              ) : hasAnalyticsRun && persistedEvSummary.sum !== null ? (
+                formatAnalyticsNumber(persistedEvSummary.sum, { maximumFractionDigits: 0 })
+              ) : (
+                <span className="text-slate-500">Unavailable</span>
+              )}
+            </div>
+            <div className="text-xs text-slate-500 mt-1">
+              {hasAnalyticsRun
+                ? persistedEvSummary.isUnavailable
+                  ? 'All zone ev_count values null'
+                  : persistedEvSummary.isPartial
+                  ? `Partial sum (${persistedEvSummary.reportedCount}/${persistedEvSummary.totalCount} zones)`
+                  : `Sum across ${persistedEvSummary.reportedCount} zones`
+                : 'Persisted analytics run required'}
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 border-t-4 border-t-emerald-500 bg-white p-4 shadow-sm">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Daily Demand (kWh/day)
+            </div>
+            <div className="text-2xl sm:text-3xl font-black text-[#0f2d63] tabular-nums mt-1">
+              {analytics.loading ? (
+                <span className="text-slate-500">Loading…</span>
+              ) : hasAnalyticsRun && persistedDemandSummary.sum !== null ? (
+                <>
+                  {(persistedDemandSummary.sum / 1000).toFixed(1)}k{' '}
+                  <span className="text-sm font-bold text-slate-500">kWh</span>
+                </>
+              ) : (
+                <span className="text-slate-500">Unavailable</span>
+              )}
+            </div>
+            <div className="text-xs text-slate-500 mt-1">
+              {hasAnalyticsRun
+                ? persistedDemandSummary.isUnavailable
+                  ? 'All zone demand_kwh_day null'
+                  : persistedDemandSummary.isPartial
+                  ? `Partial (${persistedDemandSummary.reportedCount}/${persistedDemandSummary.totalCount} zones)`
+                  : `${formatAnalyticsNumber(persistedDemandSummary.sum, {
+                      maximumFractionDigits: 0,
+                    })} kWh/day`
+                : 'Persisted demand_kwh_day pending'}
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 border-t-4 border-t-amber-500 bg-white p-4 shadow-sm">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Supply &amp; Deficit (kWh/day)
+            </div>
+            <div className="text-2xl sm:text-3xl font-black text-amber-700 tabular-nums mt-1">
+              {analytics.loading ? (
+                <span className="text-slate-500">Loading…</span>
+              ) : hasAnalyticsRun && persistedDeficitSummary.sum !== null ? (
+                <>
+                  {(persistedDeficitSummary.sum / 1000).toFixed(1)}k{' '}
+                  <span className="text-sm font-bold text-slate-500">deficit</span>
+                </>
+              ) : (
+                <span className="text-slate-500">Unavailable</span>
+              )}
+            </div>
+            <div className="text-xs text-slate-600 font-medium mt-1">
+              {hasAnalyticsRun
+                ? persistedSupplySummary.sum !== null
+                  ? `Supply: ${(persistedSupplySummary.sum / 1000).toFixed(1)}k kWh (${
+                      persistedSupplySummary.reportedCount
+                    }/${persistedSupplySummary.totalCount} zones)`
+                  : 'Persisted supply & deficit null'
+                : 'Persisted supply/deficit pending'}
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 border-t-4 border-t-emerald-600 bg-white p-4 shadow-sm">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Top Demand Zone
+            </div>
+            <div className="text-xl sm:text-2xl font-black text-emerald-700 truncate mt-1">
+              {analytics.loading ? (
+                <span className="text-slate-500">Loading…</span>
+              ) : hasAnalyticsRun && topPersistedDemandZone ? (
+                topPersistedDemandZone.zone_code
+              ) : (
+                <span className="text-slate-500">Unavailable</span>
+              )}
+            </div>
+            <div className="text-xs text-slate-600 mt-1 truncate">
+              {hasAnalyticsRun && topPersistedDemandZone
+                ? `${
+                    canonicalZoneNameByCode.get(topPersistedDemandZone.zone_code) ??
+                    topPersistedDemandZone.zone_code
+                  } · ${formatAnalyticsNumber(topPersistedDemandZone.demand_kwh_day, {
+                    maximumFractionDigits: 0,
+                    suffix: ' kWh/day',
+                  })}`
+                : 'No persisted zone demand available'}
+            </div>
+          </div>
+        </section>
+
+        {/* Persisted Zone-wise Daily Demand Comparison Chart (when run has demand values) */}
+        {hasAnalyticsRun && maxPersistedDemand > 0 ? (
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-bold text-[#0b1f44]">
+                  Zone-wise Persisted Daily Demand (kWh/day)
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Values rendered verbatim from persisted <code>demand_kwh_day</code>. Vehicle
+                  category breakdowns (E-2W/E-3W/E-4W/E-Bus) are not part of the zone metrics
+                  contract and remain Unavailable outside Demo Mode.
+                </p>
+              </div>
+              {isAnalyticsMock && (
+                <span className="rounded-full border border-purple-200 bg-purple-50 px-2.5 py-0.5 text-[10px] font-bold text-purple-800">
+                  Isolated Contract Mock
+                </span>
+              )}
+            </div>
+            <div className="space-y-2">
+              {persistedZoneRows.map((row) => {
+                const demand = row.metrics?.demand_kwh_day ?? null;
+                const widthPct = demand !== null ? (demand / maxPersistedDemand) * 100 : 0;
+                return (
+                  <div
+                    key={row.zoneCode}
+                    className="grid grid-cols-12 items-center gap-2 text-xs"
+                  >
+                    <span className="col-span-4 sm:col-span-3 truncate text-[#0b1f44] font-medium">
+                      <span className="font-mono text-[#0f2d63] mr-1.5">{row.zoneCode}</span>
+                      {row.zoneName !== row.zoneCode ? row.zoneName : ''}
+                    </span>
+                    <div className="col-span-6 sm:col-span-7 h-3 rounded-full bg-slate-100 overflow-hidden">
+                      {demand !== null ? (
+                        <div
+                          style={{ width: `${Math.min(100, Math.max(0, widthPct))}%` }}
+                          className="h-full rounded-full bg-gradient-to-r from-[#0a1d42] to-emerald-500 transition-all duration-500"
+                        />
+                      ) : (
+                        <div className="h-full w-full bg-slate-100" />
+                      )}
+                    </div>
+                    <span className="col-span-2 text-right font-mono font-semibold text-[#0f2d63]">
+                      {demand !== null ? (
+                        formatAnalyticsNumber(demand, { maximumFractionDigits: 0 })
+                      ) : (
+                        <span className="font-sans font-normal italic text-slate-400">
+                          Unavailable
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        ) : (
+          <section className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center space-y-2.5 shadow-sm">
+            <div className="text-sm font-bold text-[#0b1f44]">
+              {hasAnalyticsRun
+                ? 'Persisted Zone Demand Chart: Unavailable for This Run'
+                : 'Persisted Zone Demand Metrics Are Not Loaded Yet'}
+            </div>
+            <p className="text-xs text-slate-600 max-w-2xl mx-auto leading-relaxed">
+              {hasAnalyticsRun
+                ? 'All zones in the active analytics run have null demand_kwh_day values. Null values are never converted to zero or replaced with local demo fixtures.'
+                : 'Load a persisted run_id via GET /api/v1/analytics/runs/{run_id} above, or switch explicitly to the Isolated Contract Mock to inspect contract-compliant demand and supply responses.'}
+            </p>
+            <div className="pt-1 flex flex-wrap items-center justify-center gap-2">
+              {!isAnalyticsMock && (
+                <button
+                  type="button"
+                  onClick={() => analytics.setSourceMode('mock')}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-purple-700 hover:bg-purple-800 px-4 py-2 text-xs font-bold text-white shadow-sm transition"
+                >
+                  <FlaskConical className="h-3.5 w-3.5" />
+                  Load Isolated Contract Mock
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onToggleDemoMode(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-4 py-2 text-xs font-bold text-[#0b1f44] transition"
+              >
+                Open Illustrative Demo Mode
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* Canonical Zones Table — Real Zone Metadata + Persisted Analytics Metrics */}
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div>
               <h3 className="text-base font-bold text-[#0b1f44]">
-                Canonical Planning Zones — Demand Status
+                Canonical Planning Zones — Persisted Demand &amp; Supply Metrics
               </h3>
               <p className="text-xs text-slate-500">
-                Zone codes, names, and boundary provenance come from <code>/api/v1/zones</code>;
-                unintegrated analytical columns remain explicitly <b>Unavailable</b>.
+                Zone boundaries from <code>/api/v1/zones</code> joined by <code>zone_code</code>{' '}
+                with persisted metrics from <code>/api/v1/zones/metrics?run_id=…</code>. Null values
+                and zero-charger null ratios are preserved explicitly as <b>Unavailable</b>.
               </p>
             </div>
           </div>
 
-          {liveZones.length === 0 ? (
+          {persistedZoneRows.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-xs text-slate-600">
-              {backendData.loading
-                ? 'Loading canonical planning zones from /api/v1/zones…'
-                : backendData.zonesError?.message ?? 'Planning zones unavailable from backend API.'}
+              {backendData.loading || analytics.loading
+                ? 'Loading canonical planning zones and persisted analytics…'
+                : backendData.zonesError?.message ??
+                  'Planning zones and persisted analytics unavailable.'}
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-500 uppercase text-[11px]">
-                    <th className="py-2.5 pr-4">Code</th>
-                    <th className="py-2.5 pr-4">Zone</th>
-                    <th className="py-2.5 px-3">Boundary Provenance</th>
-                    <th className="py-2.5 px-3 text-right">EVs ({selectedVehicle})</th>
-                    <th className="py-2.5 px-3 text-right">Daily Demand (kWh)</th>
-                    <th className="py-2.5 px-3 text-right">Connectors</th>
-                    <th className="py-2.5 pl-3 text-right">Demand Share</th>
+                    <th className="py-2.5 pr-3">Code</th>
+                    <th className="py-2.5 pr-3">Zone</th>
+                    <th className="py-2.5 px-2">Provenance &amp; Status</th>
+                    <th className="py-2.5 px-2 text-right">EVs</th>
+                    <th className="py-2.5 px-2 text-right">Chargers</th>
+                    <th className="py-2.5 px-2 text-right">EV / Charger</th>
+                    <th className="py-2.5 px-2 text-right">Demand (kWh)</th>
+                    <th className="py-2.5 px-2 text-right">Supply (kWh)</th>
+                    <th className="py-2.5 pl-2 text-right">Deficit (kWh)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {liveZones.map((z) => (
-                    <tr key={z.properties.zone_code} className="hover:bg-slate-50">
-                      <td className="py-2.5 pr-4 font-mono font-semibold text-[#0f2d63]">
-                        {z.properties.zone_code}
-                      </td>
-                      <td className="py-2.5 pr-4 font-semibold text-[#0b1f44]">
-                        {z.properties.zone_name}
-                      </td>
-                      <td className="py-2.5 px-3">
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            z.properties.is_synthetic
-                              ? 'bg-purple-50 text-purple-800 border border-purple-200'
-                              : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                          }`}
+                  {persistedZoneRows.map((row) => {
+                    const m = row.metrics;
+                    const calcMeta = m ? getCalculationStatusMeta(m.calculation_status) : null;
+                    const dataMeta = m ? getAnalyticsDataStatusMeta(m.data_status) : null;
+                    const synthMeta = m ? getSyntheticFlagMeta(m.is_synthetic) : null;
+                    const zeroChargersNullRatio =
+                      m !== null && m.charger_count === 0 && m.ev_to_charger_ratio === null;
+                    return (
+                      <tr key={row.zoneCode} className="hover:bg-slate-50 align-top">
+                        <td className="py-2.5 pr-3 font-mono font-semibold text-[#0f2d63] whitespace-nowrap">
+                          {row.zoneCode}
+                        </td>
+                        <td className="py-2.5 pr-3">
+                          <div className="font-semibold text-[#0b1f44]">{row.zoneName}</div>
+                          {m?.source_names && m.source_names.length > 0 && (
+                            <div className="text-[10px] text-slate-500 mt-0.5">
+                              Sources: {m.source_names.join(', ')}
+                            </div>
+                          )}
+                          {m?.qa_flags && m.qa_flags.length > 0 && (
+                            <div className="text-[10px] font-mono text-amber-800 mt-0.5">
+                              QA: {m.qa_flags.join(', ')}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-2">
+                          {m && calcMeta && dataMeta && synthMeta ? (
+                            <div className="flex flex-wrap gap-1">
+                              <span
+                                className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${dataMeta.badgeClass}`}
+                                title={dataMeta.description}
+                              >
+                                {dataMeta.shortLabel}
+                              </span>
+                              <span
+                                className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${synthMeta.badgeClass}`}
+                                title={synthMeta.description}
+                              >
+                                {synthMeta.shortLabel}
+                              </span>
+                              <span
+                                className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${calcMeta.badgeClass}`}
+                                title={calcMeta.description}
+                              >
+                                GAI: {calcMeta.shortLabel}
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="text-[11px] text-slate-400 italic">
+                              No run metrics
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-2 text-right font-mono text-slate-700">
+                          {m && m.ev_count !== null ? (
+                            formatAnalyticsNumber(m.ev_count, { maximumFractionDigits: 0 })
+                          ) : (
+                            <span className="font-sans italic text-slate-400">Unavailable</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-2 text-right font-mono text-slate-700">
+                          {m && m.charger_count !== null ? (
+                            formatAnalyticsNumber(m.charger_count, { maximumFractionDigits: 0 })
+                          ) : (
+                            <span className="font-sans italic text-slate-400">Unavailable</span>
+                          )}
+                        </td>
+                        <td
+                          className="py-2.5 px-2 text-right font-mono text-amber-800"
+                          title={
+                            zeroChargersNullRatio
+                              ? 'charger_count is 0; ev_to_charger_ratio is preserved as null (Unavailable).'
+                              : undefined
+                          }
                         >
-                          {z.properties.is_synthetic ? 'Synthetic Boundary' : 'Non-Synthetic'}
-                        </span>
-                      </td>
-                      <td className="py-2.5 px-3 text-right text-slate-400 italic">Unavailable</td>
-                      <td className="py-2.5 px-3 text-right text-slate-400 italic">Unavailable</td>
-                      <td className="py-2.5 px-3 text-right text-slate-400 italic">Unavailable</td>
-                      <td className="py-2.5 pl-3 text-right text-slate-400 italic">Unavailable</td>
-                    </tr>
-                  ))}
+                          {m && m.ev_to_charger_ratio !== null ? (
+                            formatAnalyticsNumber(m.ev_to_charger_ratio, {
+                              maximumFractionDigits: 2,
+                            })
+                          ) : (
+                            <span className="font-sans italic text-slate-400">
+                              Unavailable{zeroChargersNullRatio ? ' (0 chg)' : ''}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-2 text-right font-mono font-semibold text-[#0f2d63]">
+                          {m && m.demand_kwh_day !== null ? (
+                            formatAnalyticsNumber(m.demand_kwh_day, { maximumFractionDigits: 0 })
+                          ) : (
+                            <span className="font-sans font-normal italic text-slate-400">
+                              Unavailable
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-2 text-right font-mono text-emerald-700">
+                          {m && m.supply_kwh_day !== null ? (
+                            formatAnalyticsNumber(m.supply_kwh_day, { maximumFractionDigits: 0 })
+                          ) : (
+                            <span className="font-sans italic text-slate-400">Unavailable</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 pl-2 text-right font-mono font-semibold text-rose-700">
+                          {m && m.deficit_kwh_day !== null ? (
+                            formatAnalyticsNumber(m.deficit_kwh_day, { maximumFractionDigits: 0 })
+                          ) : (
+                            <span className="font-sans font-normal italic text-slate-400">
+                              Unavailable
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertCircle,
   FlaskConical,
+  Loader2,
   MapPin,
   RotateCcw,
   ShieldAlert,
@@ -9,6 +11,17 @@ import {
 } from 'lucide-react';
 import { PUNE_ZONES, computeGaiScore, getGapTier } from '../data/puneData';
 import { BackendDataState } from '../hooks/useBackendData';
+import { ZoneAnalyticsMetrics } from '../types/analytics';
+import {
+  formatAnalyticsNumber,
+  formatGaiComponentLabel,
+  formatNormalizedScore,
+  formatPersistedGaiScore,
+  getAnalyticsDataStatusMeta,
+  getCalculationStatusMeta,
+  getPersistedGaiTier,
+  getSyntheticFlagMeta,
+} from '../utils/analyticsDisplay';
 
 interface GaiViewProps {
   selectedZoneId: string;
@@ -58,106 +71,726 @@ export const GaiView: React.FC<GaiViewProps> = ({
   const pct = (val: number) => Math.round((val / weightSum) * 100);
 
   const liveZones = backendData.zones?.features ?? [];
+  const analytics = backendData.analytics;
+  const hasAnalyticsRun = analytics.status === 'ready' && analytics.activeRun !== null;
+  const isAnalyticsMock = analytics.sourceMode === 'mock';
+  const analyticsRunBadge = analytics.calculationStatus
+    ? getCalculationStatusMeta(analytics.calculationStatus)
+    : null;
+
+  const canonicalZoneNameByCode = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const f of liveZones) {
+      map.set(f.properties.zone_code, f.properties.zone_name);
+    }
+    return map;
+  }, [liveZones]);
+
+  const persistedTierCounts = useMemo(() => {
+    let high = 0;
+    let moderate = 0;
+    let low = 0;
+    for (const z of analytics.rankedCompleteZones) {
+      if (z.gai_score === null) continue;
+      if (z.gai_score >= 70) high += 1;
+      else if (z.gai_score >= 50) moderate += 1;
+      else low += 1;
+    }
+    return { high, moderate, low, unranked: analytics.unrankedZones.length };
+  }, [analytics.rankedCompleteZones, analytics.unrankedZones]);
+
+  const persistedWeights = analytics.zoneMetrics[0]?.gai_components.weights ?? null;
+
+  const selectedPersistedZone = useMemo<ZoneAnalyticsMetrics | null>(() => {
+    if (analytics.zoneMetrics.length === 0) return null;
+    return (
+      analytics.zoneMetricsByCode[selectedZoneId] ??
+      analytics.rankedCompleteZones[0] ??
+      analytics.zoneMetrics[0] ??
+      null
+    );
+  }, [
+    analytics.zoneMetrics,
+    analytics.zoneMetricsByCode,
+    analytics.rankedCompleteZones,
+    selectedZoneId,
+  ]);
+
+  const persistedTableRows = useMemo(() => {
+    const rankByCode = new Map<string, number>();
+    analytics.rankedCompleteZones.forEach((z, idx) => rankByCode.set(z.zone_code, idx + 1));
+
+    const orderedMetrics = [...analytics.rankedCompleteZones, ...analytics.unrankedZones];
+    const seen = new Set<string>();
+    const rows: {
+      zoneCode: string;
+      zoneName: string;
+      rank: number | null;
+      metrics: ZoneAnalyticsMetrics | null;
+    }[] = [];
+
+    for (const m of orderedMetrics) {
+      seen.add(m.zone_code);
+      rows.push({
+        zoneCode: m.zone_code,
+        zoneName: canonicalZoneNameByCode.get(m.zone_code) ?? m.zone_code,
+        rank: rankByCode.get(m.zone_code) ?? null,
+        metrics: m,
+      });
+    }
+
+    for (const f of liveZones) {
+      const code = f.properties.zone_code;
+      if (seen.has(code)) continue;
+      rows.push({
+        zoneCode: code,
+        zoneName: f.properties.zone_name,
+        rank: null,
+        metrics: null,
+      });
+    }
+
+    return rows;
+  }, [
+    analytics.rankedCompleteZones,
+    analytics.unrankedZones,
+    canonicalZoneNameByCode,
+    liveZones,
+  ]);
 
   if (!demoMode) {
+    const selectedTier = selectedPersistedZone
+      ? getPersistedGaiTier(
+          selectedPersistedZone.gai_score,
+          selectedPersistedZone.calculation_status
+        )
+      : null;
+    const selectedCalcMeta = selectedPersistedZone
+      ? getCalculationStatusMeta(selectedPersistedZone.calculation_status)
+      : null;
+    const selectedDataMeta = selectedPersistedZone
+      ? getAnalyticsDataStatusMeta(selectedPersistedZone.data_status)
+      : null;
+    const selectedSynthMeta = selectedPersistedZone
+      ? getSyntheticFlagMeta(selectedPersistedZone.is_synthetic)
+      : null;
+    const persistedGaugeRadius = 58;
+    const persistedGaugeCirc = 2 * Math.PI * persistedGaugeRadius;
+    const selectedCompleteScore =
+      selectedPersistedZone &&
+      selectedPersistedZone.calculation_status === 'complete' &&
+      selectedPersistedZone.gai_score !== null
+        ? selectedPersistedZone.gai_score
+        : null;
+    const persistedGaugeOffset =
+      selectedCompleteScore !== null
+        ? persistedGaugeCirc * (1 - Math.min(100, Math.max(0, selectedCompleteScore)) / 100)
+        : persistedGaugeCirc;
+
     return (
       <div className="space-y-5">
-        {/* Navy Header Band — Real-Data Mode */}
-        <section className="rounded-2xl border border-[#163469] bg-gradient-to-r from-[#0a1d42] via-[#102c5e] to-[#0c244f] p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md">
+        {/* Navy Header Band — Real-Data / Persisted Analytics Mode */}
+        <section
+          className={`rounded-2xl border p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md ${
+            isAnalyticsMock
+              ? 'border-purple-700/60 bg-gradient-to-r from-[#0a1d42] via-[#1c2563] to-[#2e1659]'
+              : 'border-[#163469] bg-gradient-to-r from-[#0a1d42] via-[#102c5e] to-[#0c244f]'
+          }`}
+        >
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
                 <ShieldAlert className="h-3.5 w-3.5" />
-                Stage 2 · Weighted Gap Assessment Index (0–100)
+                Stage 2 · Persisted Weighted Gap Assessment Index (0–100)
               </div>
-              <span className="rounded-full border border-sky-300/40 bg-sky-500/20 px-2.5 py-0.5 text-[10px] font-bold text-sky-100">
-                Real-Data Mode · Weighted GAI Unavailable
+              <span
+                className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${
+                  isAnalyticsMock
+                    ? 'border-purple-300/40 bg-purple-500/30 text-purple-100'
+                    : 'border-sky-300/40 bg-sky-500/20 text-sky-100'
+                }`}
+              >
+                {isAnalyticsMock
+                  ? 'Isolated Contract Mock · Not Live Backend'
+                  : hasAnalyticsRun && analyticsRunBadge
+                  ? `Persisted Run · ${analyticsRunBadge.label}`
+                  : 'Real-Data Mode · No Active Run'}
               </span>
             </div>
             <h1 className="text-xl sm:text-2xl font-bold text-white mt-0.5">
               Charging Gap Assessment (Weighted GAI)
             </h1>
             <p className="text-xs sm:text-sm text-slate-200">
-              In Real-Data Mode, zone Weighted GAI scores and sub-indicators display as{' '}
-              <b>Unavailable</b> until persisted backend analytics runs are connected.
+              {hasAnalyticsRun && analytics.activeRun
+                ? `Persisted scores from run ${analytics.activeRun.run_id.slice(0, 8)}… (${
+                    analytics.activeRun.model_version
+                  }). Only zones with calculation_status="complete" and non-null gai_score are ranked; incomplete and unavailable zones remain visible and unranked.`
+                : 'Load a persisted analytics run_id in the top Analytics Run bar to inspect zone GAI scores, missing components, and source provenance.'}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => onToggleDemoMode(true)}
-            className="self-start lg:self-center inline-flex items-center gap-1.5 rounded-xl border border-purple-300/50 bg-purple-500/25 hover:bg-purple-500/35 px-4 py-2 text-xs font-bold text-white transition"
-          >
-            <FlaskConical className="h-3.5 w-3.5" />
-            Switch to Illustrative Demo Mode
-          </button>
-        </section>
-
-        {/* Gap Tier Summary Cards — Unavailable in Real-Data Mode */}
-        <section className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-          <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-4 flex items-center justify-between shadow-sm">
-            <div>
-              <div className="text-xs font-bold uppercase text-rose-700">
-                High Gap (Weighted GAI ≥ 70)
-              </div>
-              <div className="text-xs text-slate-600 mt-0.5">Immediate capital intervention</div>
-            </div>
-            <span className="text-lg font-extrabold text-slate-500">Unavailable</span>
-          </div>
-          <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 flex items-center justify-between shadow-sm">
-            <div>
-              <div className="text-xs font-bold uppercase text-amber-800">Moderate (50–69)</div>
-              <div className="text-xs text-slate-600 mt-0.5">Targeted corridor expansion</div>
-            </div>
-            <span className="text-lg font-extrabold text-slate-500">Unavailable</span>
-          </div>
-          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 flex items-center justify-between shadow-sm">
-            <div>
-              <div className="text-xs font-bold uppercase text-emerald-800">Low Gap (&lt; 50)</div>
-              <div className="text-xs text-slate-600 mt-0.5">Monitor &amp; balance residential AC</div>
-            </div>
-            <span className="text-lg font-extrabold text-slate-500">Unavailable</span>
-          </div>
-        </section>
-
-        {/* Active Weighted GAI Weights (Reference Configuration) */}
-        <section className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center space-y-2.5 shadow-sm">
-          <div className="text-sm font-bold text-[#0b1f44]">
-            Weighted GAI Sub-Indicators Are Unavailable in Real-Data Mode
-          </div>
-          <p className="text-xs text-slate-600 max-w-2xl mx-auto leading-relaxed">
-            Configured Weighted GAI weights ({pct(weights.deficit)}% Energy Deficit ·{' '}
-            {pct(weights.ratio)}% EV/Charger Ratio · {pct(weights.traffic)}% Road Traffic ·{' '}
-            {includeGrid ? `${pct(weights.grid)}%` : '0%'} Grid Constraint) will score live
-            canonical zones once persisted analytics runs are integrated. Switch to{' '}
-            <b>Illustrative Demo Mode</b> to run interactive Weighted GAI sensitivity on pilot
-            fixtures.
-          </p>
-          <div className="pt-1">
+          <div className="flex flex-wrap items-center gap-2 self-start lg:self-center">
+            {!isAnalyticsMock && !hasAnalyticsRun && (
+              <button
+                type="button"
+                onClick={() => analytics.setSourceMode('mock')}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-purple-300/50 bg-purple-500/25 hover:bg-purple-500/35 px-3.5 py-2 text-xs font-bold text-white transition"
+              >
+                <FlaskConical className="h-3.5 w-3.5" />
+                Load Contract Mock
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onToggleDemoMode(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-purple-700 hover:bg-purple-800 px-4 py-2 text-xs font-bold text-white shadow-sm transition"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 hover:bg-white/20 px-3.5 py-2 text-xs font-semibold text-white transition"
             >
               <FlaskConical className="h-3.5 w-3.5" />
-              Open Weighted GAI Demo Mode
+              Interactive Demo Mode
             </button>
           </div>
         </section>
 
-        {/* Canonical Zones Breakdown Table — Real Zone Metadata + Unavailable Weighted GAI */}
+        {/* Loading / Error / Status Notices */}
+        {analytics.loading && (
+          <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 flex items-center gap-2 text-xs text-sky-900">
+            <Loader2 className="h-4 w-4 animate-spin text-sky-600 shrink-0" />
+            <span>Loading persisted GAI component scores and run metadata…</span>
+          </div>
+        )}
+
+        {analytics.error && (
+          <div
+            role="alert"
+            className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 flex items-center gap-2 text-xs text-amber-950"
+          >
+            <AlertCircle className="h-4 w-4 text-amber-700 shrink-0" />
+            <span>
+              <b>Analytics retrieval failed:</b> {analytics.error.message}
+            </span>
+          </div>
+        )}
+
+        {/* Persisted Provisional Weights Bar (Read-Only — No Client Recalculation) */}
+        {hasAnalyticsRun && persistedWeights && (
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-bold text-[#0b1f44]">
+                Persisted Provisional GAI Weights (Read-Only · Model{' '}
+                <code className="font-mono">{analytics.activeRun?.model_version}</code>)
+              </span>
+              <span className="text-[11px] text-slate-500">
+                Computed server-side — weights are provisional and not recalculated in the browser.
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+              {[
+                { label: 'Energy Deficit', val: persistedWeights.energy_deficit, color: '#e11d48' },
+                {
+                  label: 'EV / Charger Ratio',
+                  val: persistedWeights.ev_to_charger_ratio,
+                  color: '#d97706',
+                },
+                {
+                  label: 'Traffic Throughput',
+                  val: persistedWeights.traffic_throughput,
+                  color: '#0f2d63',
+                },
+                { label: 'Grid Risk', val: persistedWeights.grid_risk, color: '#059669' },
+              ].map((w) => (
+                <div
+                  key={w.label}
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 flex items-center justify-between"
+                >
+                  <span className="font-semibold text-[#0b1f44]">{w.label}</span>
+                  <span className="font-mono font-extrabold" style={{ color: w.color }}>
+                    {Math.round(w.val * 100)}%
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Gap Tier Summary Cards — Counts ONLY Complete Ranked Zones + Explicit Unranked Card */}
+        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-4 flex items-center justify-between shadow-sm">
+            <div>
+              <div className="text-xs font-bold uppercase text-rose-700">
+                High Gap (GAI ≥ 70)
+              </div>
+              <div className="text-xs text-slate-600 mt-0.5">Complete zones only</div>
+            </div>
+            <span className="text-xl font-extrabold text-rose-700">
+              {hasAnalyticsRun && analytics.rankedCompleteZones.length > 0
+                ? `${persistedTierCounts.high} zones`
+                : 'Unavailable'}
+            </span>
+          </div>
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 flex items-center justify-between shadow-sm">
+            <div>
+              <div className="text-xs font-bold uppercase text-amber-800">Moderate (50–69)</div>
+              <div className="text-xs text-slate-600 mt-0.5">Complete zones only</div>
+            </div>
+            <span className="text-xl font-extrabold text-amber-700">
+              {hasAnalyticsRun && analytics.rankedCompleteZones.length > 0
+                ? `${persistedTierCounts.moderate} zones`
+                : 'Unavailable'}
+            </span>
+          </div>
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 flex items-center justify-between shadow-sm">
+            <div>
+              <div className="text-xs font-bold uppercase text-emerald-800">Low Gap (&lt; 50)</div>
+              <div className="text-xs text-slate-600 mt-0.5">Complete zones only</div>
+            </div>
+            <span className="text-xl font-extrabold text-emerald-700">
+              {hasAnalyticsRun && analytics.rankedCompleteZones.length > 0
+                ? `${persistedTierCounts.low} zones`
+                : 'Unavailable'}
+            </span>
+          </div>
+          <div className="rounded-2xl border border-slate-300 bg-slate-100 p-4 flex items-center justify-between shadow-sm">
+            <div>
+              <div className="text-xs font-bold uppercase text-slate-700">
+                Unranked (Inc. / Unavail.)
+              </div>
+              <div className="text-xs text-slate-600 mt-0.5">Null GAI preserved</div>
+            </div>
+            <span className="text-xl font-extrabold text-slate-700">
+              {hasAnalyticsRun ? `${persistedTierCounts.unranked} zones` : 'Unavailable'}
+            </span>
+          </div>
+        </section>
+
+        {/* Rankings + Unranked List & Selected Zone Inspector */}
+        {hasAnalyticsRun && selectedPersistedZone ? (
+          <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-5">
+              <div>
+                <h3 className="text-base font-bold text-[#0b1f44]">
+                  Ranked Complete Zones ({analytics.rankedCompleteZones.length})
+                </h3>
+                <p className="text-xs text-slate-500 mb-3">
+                  Only zones with <code>calculation_status=&quot;complete&quot;</code> and a non-null{' '}
+                  <code>gai_score</code> receive a rank. Click any zone to inspect components and
+                  provenance.
+                </p>
+                {analytics.rankedCompleteZones.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-5 text-center text-xs text-slate-600">
+                    No complete zones available to rank in this run (
+                    <code>calculation_status=&quot;{analytics.calculationStatus}&quot;</code>).
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {analytics.rankedCompleteZones.map((zone, idx) => {
+                      const tier = getPersistedGaiTier(zone.gai_score, zone.calculation_status);
+                      const dataMeta = getAnalyticsDataStatusMeta(zone.data_status);
+                      const isSelected = zone.zone_code === selectedPersistedZone.zone_code;
+                      const zoneName = canonicalZoneNameByCode.get(zone.zone_code) ?? zone.zone_code;
+                      const score = zone.gai_score ?? 0;
+                      return (
+                        <button
+                          key={zone.zone_code}
+                          onClick={() => onSelectZone(zone.zone_code)}
+                          className={`w-full text-left rounded-xl px-3 py-2 transition border ${
+                            isSelected
+                              ? 'bg-emerald-50/70 border-emerald-400'
+                              : 'bg-slate-50 border-transparent hover:border-slate-300'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs mb-1">
+                            <span className="font-semibold text-[#0b1f44]">
+                              <span className="font-mono text-slate-500 mr-2">#{idx + 1}</span>
+                              <span className="font-mono text-[#0f2d63] mr-1.5">
+                                {zone.zone_code}
+                              </span>
+                              {zoneName !== zone.zone_code ? zoneName : ''}
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              {zone.is_synthetic === true && (
+                                <span className="rounded-full bg-purple-50 border border-purple-200 px-1.5 py-0.5 text-[9px] font-bold text-purple-800">
+                                  Synthetic
+                                </span>
+                              )}
+                              <span
+                                className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${dataMeta.badgeClass}`}
+                              >
+                                {dataMeta.shortLabel}
+                              </span>
+                              <span
+                                className="font-mono font-bold"
+                                style={{ color: tier?.color ?? '#0b1f44' }}
+                              >
+                                {formatPersistedGaiScore(zone.gai_score, zone.calculation_status)} /
+                                100
+                              </span>
+                            </div>
+                          </div>
+                          <div className="h-2.5 w-full rounded-full bg-slate-200 overflow-hidden">
+                            <div
+                              className="h-full rounded-full transition-all duration-500"
+                              style={{
+                                width: `${Math.min(100, Math.max(0, score))}%`,
+                                backgroundColor: tier?.color ?? '#0f2d63',
+                              }}
+                            />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Unranked Zones — Explicitly Visible with Missing Components */}
+              {analytics.unrankedZones.length > 0 && (
+                <div className="pt-4 border-t border-slate-200">
+                  <h4 className="text-sm font-bold text-[#0b1f44]">
+                    Unranked Zones — Incomplete or Unavailable ({analytics.unrankedZones.length})
+                  </h4>
+                  <p className="text-xs text-slate-500 mb-2.5">
+                    Visible for audit transparency with <code>gai_score=null</code> and exact{' '}
+                    <code>missing_components</code>; never assigned a rank or substituted with zero.
+                  </p>
+                  <div className="space-y-2">
+                    {analytics.unrankedZones.map((zone) => {
+                      const calcMeta = getCalculationStatusMeta(zone.calculation_status);
+                      const dataMeta = getAnalyticsDataStatusMeta(zone.data_status);
+                      const isSelected = zone.zone_code === selectedPersistedZone.zone_code;
+                      const zoneName = canonicalZoneNameByCode.get(zone.zone_code) ?? zone.zone_code;
+                      return (
+                        <button
+                          key={zone.zone_code}
+                          onClick={() => onSelectZone(zone.zone_code)}
+                          className={`w-full text-left rounded-xl px-3 py-2.5 transition border ${
+                            isSelected
+                              ? 'bg-amber-50 border-amber-400'
+                              : 'bg-slate-50 border-slate-200 hover:border-slate-300'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="font-semibold text-[#0b1f44]">
+                              <span className="font-mono text-slate-400 mr-2">Unranked</span>
+                              <span className="font-mono text-[#0f2d63] mr-1.5">
+                                {zone.zone_code}
+                              </span>
+                              {zoneName !== zone.zone_code ? zoneName : ''}
+                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {zone.is_synthetic === true && (
+                                <span className="rounded-full bg-purple-50 border border-purple-200 px-1.5 py-0.5 text-[9px] font-bold text-purple-800">
+                                  Synthetic
+                                </span>
+                              )}
+                              <span
+                                className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${dataMeta.badgeClass}`}
+                              >
+                                {dataMeta.shortLabel}
+                              </span>
+                              <span
+                                className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${calcMeta.badgeClass}`}
+                              >
+                                {calcMeta.shortLabel}
+                              </span>
+                              <span className="italic text-slate-500 font-semibold">
+                                Unavailable
+                              </span>
+                            </div>
+                          </div>
+                          {zone.missing_components.length > 0 && (
+                            <div className="text-[11px] text-amber-900 mt-1">
+                              Missing components:{' '}
+                              {zone.missing_components.map(formatGaiComponentLabel).join(', ')}
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Selected Zone Detail Inspector (Persisted Metrics & Full Provenance) */}
+            <div className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm flex flex-col justify-between gap-4">
+              <div className="space-y-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 flex items-center gap-1.5">
+                      <Sliders className="h-3.5 w-3.5" /> Selected Zone Detail (
+                      {isAnalyticsMock ? 'Contract Mock' : 'Persisted'})
+                    </span>
+                    <h3 className="text-lg font-bold text-[#0b1f44] mt-0.5">
+                      {selectedPersistedZone.zone_code} ·{' '}
+                      {canonicalZoneNameByCode.get(selectedPersistedZone.zone_code) ??
+                        selectedPersistedZone.zone_code}
+                    </h3>
+                  </div>
+                  {selectedTier ? (
+                    <span
+                      className={`px-2.5 py-1 rounded-full text-xs font-bold ${selectedTier.badgeClass}`}
+                    >
+                      {selectedTier.label}
+                    </span>
+                  ) : (
+                    selectedCalcMeta && (
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-xs font-bold ${selectedCalcMeta.badgeClass}`}
+                      >
+                        {selectedCalcMeta.shortLabel}
+                      </span>
+                    )
+                  )}
+                </div>
+
+                {/* Provenance badges: calculation_status, data_status, is_synthetic kept distinct */}
+                <div className="flex flex-wrap gap-1.5">
+                  {selectedCalcMeta && (
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${selectedCalcMeta.badgeClass}`}
+                      title={selectedCalcMeta.description}
+                    >
+                      {selectedCalcMeta.label}
+                    </span>
+                  )}
+                  {selectedDataMeta && (
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${selectedDataMeta.badgeClass}`}
+                      title={selectedDataMeta.description}
+                    >
+                      data_status: {selectedDataMeta.shortLabel}
+                    </span>
+                  )}
+                  {selectedSynthMeta && (
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${selectedSynthMeta.badgeClass}`}
+                      title={selectedSynthMeta.description}
+                    >
+                      {selectedSynthMeta.label}
+                    </span>
+                  )}
+                </div>
+
+                {/* Radial Gauge (Complete score or explicit Unavailable state) */}
+                <div className="my-2 flex items-center justify-center">
+                  <div className="relative w-40 h-40">
+                    <svg viewBox="0 0 150 150" className="w-full h-full -rotate-90">
+                      <circle
+                        cx="75"
+                        cy="75"
+                        r={persistedGaugeRadius}
+                        fill="transparent"
+                        stroke="#e2e8f0"
+                        strokeWidth="14"
+                      />
+                      {selectedCompleteScore !== null && (
+                        <circle
+                          cx="75"
+                          cy="75"
+                          r={persistedGaugeRadius}
+                          fill="transparent"
+                          stroke={selectedTier?.color ?? '#0f2d63'}
+                          strokeWidth="14"
+                          strokeLinecap="round"
+                          strokeDasharray={persistedGaugeCirc}
+                          strokeDashoffset={persistedGaugeOffset}
+                          className="transition-all duration-500"
+                        />
+                      )}
+                    </svg>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                      <span
+                        className={`font-extrabold ${
+                          selectedCompleteScore !== null
+                            ? 'text-3xl text-[#0b1f44]'
+                            : 'text-sm text-slate-500 italic'
+                        }`}
+                      >
+                        {formatPersistedGaiScore(
+                          selectedPersistedZone.gai_score,
+                          selectedPersistedZone.calculation_status
+                        )}
+                      </span>
+                      <span className="text-[11px] text-slate-500">
+                        {selectedCompleteScore !== null ? 'Persisted GAI' : 'Unranked (null)'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Normalized GAI Components (0..1) */}
+                <div className="space-y-2.5">
+                  {[
+                    {
+                      key: 'energy_deficit' as const,
+                      label: 'Energy Deficit Score',
+                      score: selectedPersistedZone.gai_components.energy_deficit_score,
+                      weight: selectedPersistedZone.gai_components.weights.energy_deficit,
+                      color: '#e11d48',
+                    },
+                    {
+                      key: 'ev_to_charger_ratio' as const,
+                      label: 'EV / Charger Ratio Score',
+                      score: selectedPersistedZone.gai_components.ev_to_charger_ratio_score,
+                      weight: selectedPersistedZone.gai_components.weights.ev_to_charger_ratio,
+                      color: '#d97706',
+                    },
+                    {
+                      key: 'traffic_throughput' as const,
+                      label: 'Traffic Throughput Score',
+                      score: selectedPersistedZone.gai_components.traffic_throughput_score,
+                      weight: selectedPersistedZone.gai_components.weights.traffic_throughput,
+                      color: '#0f2d63',
+                    },
+                    {
+                      key: 'grid_risk' as const,
+                      label: 'Grid Risk Score',
+                      score: selectedPersistedZone.gai_components.grid_risk_score,
+                      weight: selectedPersistedZone.gai_components.weights.grid_risk,
+                      color: '#059669',
+                    },
+                  ].map((c) => {
+                    const isMissing = selectedPersistedZone.missing_components.includes(c.key);
+                    return (
+                      <div key={c.key}>
+                        <div className="flex justify-between text-xs mb-1">
+                          <span className="text-[#0b1f44] font-medium">
+                            {c.label}{' '}
+                            <span className="text-slate-500 text-[11px]">
+                              ({Math.round(c.weight * 100)}% wt)
+                            </span>
+                          </span>
+                          {c.score !== null ? (
+                            <span className="font-mono font-bold text-[#0b1f44]">
+                              {formatNormalizedScore(c.score)}
+                            </span>
+                          ) : (
+                            <span className="text-[11px] italic font-semibold text-amber-700">
+                              Unavailable{isMissing ? ' (Missing)' : ''}
+                            </span>
+                          )}
+                        </div>
+                        <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                          {c.score !== null && (
+                            <div
+                              className="h-full rounded-full transition-all duration-500"
+                              style={{
+                                width: `${Math.min(100, Math.max(0, c.score * 100))}%`,
+                                backgroundColor: c.color,
+                              }}
+                            />
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Source-Specific Raw Traffic, Grid Risk & Provenance Metadata */}
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1.5 text-[11px] text-slate-700">
+                  <div>
+                    <b>Traffic Throughput:</b>{' '}
+                    {formatAnalyticsNumber(selectedPersistedZone.traffic_throughput, {
+                      maximumFractionDigits: 1,
+                    })}
+                    {selectedPersistedZone.traffic_metric
+                      ? ` (${selectedPersistedZone.traffic_metric})`
+                      : ''}
+                    {selectedPersistedZone.traffic_source
+                      ? ` · Source: ${selectedPersistedZone.traffic_source}`
+                      : ''}
+                  </div>
+                  <div>
+                    <b>Grid Risk:</b>{' '}
+                    {formatAnalyticsNumber(selectedPersistedZone.grid_risk, {
+                      maximumFractionDigits: 2,
+                    })}
+                    {selectedPersistedZone.grid_risk_metric
+                      ? ` (${selectedPersistedZone.grid_risk_metric})`
+                      : ''}
+                    {selectedPersistedZone.grid_risk_source
+                      ? ` · Source: ${selectedPersistedZone.grid_risk_source}`
+                      : ''}
+                  </div>
+                  <div>
+                    <b>Sources:</b>{' '}
+                    {selectedPersistedZone.source_names &&
+                    selectedPersistedZone.source_names.length > 0
+                      ? selectedPersistedZone.source_names.join(', ')
+                      : 'Unavailable'}
+                    {selectedPersistedZone.source_ids &&
+                    selectedPersistedZone.source_ids.length > 0
+                      ? ` [${selectedPersistedZone.source_ids.join(', ')}]`
+                      : ''}
+                  </div>
+                  <div>
+                    <b>QA Flags:</b>{' '}
+                    {selectedPersistedZone.qa_flags && selectedPersistedZone.qa_flags.length > 0 ? (
+                      <span className="font-mono text-amber-800">
+                        {selectedPersistedZone.qa_flags.join(', ')}
+                      </span>
+                    ) : (
+                      'None'
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <button
+                onClick={() => onOpenOnMap(selectedPersistedZone.zone_code)}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 py-2.5 text-xs font-bold text-white shadow-sm transition"
+              >
+                <MapPin className="h-3.5 w-3.5" />
+                Inspect {selectedPersistedZone.zone_code} on Map
+              </button>
+            </div>
+          </section>
+        ) : (
+          <section className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center space-y-2.5 shadow-sm">
+            <div className="text-sm font-bold text-[#0b1f44]">
+              Persisted Weighted GAI Run Required
+            </div>
+            <p className="text-xs text-slate-600 max-w-2xl mx-auto leading-relaxed">
+              Load a persisted <code>run_id</code> above via{' '}
+              <code>GET /api/v1/analytics/runs/{'{run_id}'}</code>, or explicitly switch to the{' '}
+              <b>Isolated Contract Mock</b> to inspect complete, incomplete, and unavailable zone
+              GAI states without substituting demo fixtures.
+            </p>
+            <div className="pt-1 flex flex-wrap items-center justify-center gap-2">
+              {!isAnalyticsMock && (
+                <button
+                  type="button"
+                  onClick={() => analytics.setSourceMode('mock')}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-purple-700 hover:bg-purple-800 px-4 py-2 text-xs font-bold text-white shadow-sm transition"
+                >
+                  <FlaskConical className="h-3.5 w-3.5" />
+                  Load Isolated Contract Mock
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onToggleDemoMode(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-4 py-2 text-xs font-bold text-[#0b1f44] transition"
+              >
+                Open Weighted GAI Demo Mode
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* Canonical Zones Breakdown Table */}
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <h3 className="text-base font-bold text-[#0b1f44] mb-1">
-            Canonical Planning Zones — Weighted GAI Status
+            Canonical Planning Zones — Persisted Weighted GAI Breakdown
           </h3>
           <p className="text-xs text-slate-500 mb-3">
-            Canonical zones loaded from <code>/api/v1/zones</code>. Click any zone to inspect it on
-            the live map.
+            Normalized component scores (0–1) and persisted GAI (0–100). Incomplete and unavailable
+            zones remain visible as <b>Unranked</b> with null scores preserved as <b>Unavailable</b>.
           </p>
 
-          {liveZones.length === 0 ? (
+          {persistedTableRows.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-xs text-slate-600">
-              {backendData.loading
-                ? 'Loading canonical planning zones from /api/v1/zones…'
+              {backendData.loading || analytics.loading
+                ? 'Loading canonical planning zones and persisted analytics…'
                 : backendData.zonesError?.message ?? 'Planning zones unavailable from backend API.'}
             </div>
           ) : (
@@ -165,41 +798,123 @@ export const GaiView: React.FC<GaiViewProps> = ({
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-500 uppercase text-[11px]">
-                    <th className="py-2.5 pr-4">Code</th>
-                    <th className="py-2.5 pr-4">Zone</th>
-                    <th className="py-2.5 px-3 text-right">Deficit ({pct(weights.deficit)}%)</th>
-                    <th className="py-2.5 px-3 text-right">EV/Charger ({pct(weights.ratio)}%)</th>
-                    <th className="py-2.5 px-3 text-right">Traffic ({pct(weights.traffic)}%)</th>
-                    <th className="py-2.5 px-3 text-right">
-                      Grid ({includeGrid ? `${pct(weights.grid)}%` : '0%'})
-                    </th>
-                    <th className="py-2.5 px-3 text-right">Weighted GAI</th>
-                    <th className="py-2.5 pl-3 text-right">Priority</th>
+                    <th className="py-2.5 pr-3">Rank</th>
+                    <th className="py-2.5 pr-3">Code</th>
+                    <th className="py-2.5 pr-3">Zone</th>
+                    <th className="py-2.5 px-2">Status &amp; Provenance</th>
+                    <th className="py-2.5 px-2 text-right">Deficit</th>
+                    <th className="py-2.5 px-2 text-right">EV/Chg</th>
+                    <th className="py-2.5 px-2 text-right">Traffic</th>
+                    <th className="py-2.5 px-2 text-right">Grid</th>
+                    <th className="py-2.5 px-2 text-right">GAI</th>
+                    <th className="py-2.5 pl-2 text-right">Priority</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {liveZones.map((z) => (
-                    <tr
-                      key={z.properties.zone_code}
-                      onClick={() => onOpenOnMap(z.properties.zone_code)}
-                      className="cursor-pointer hover:bg-emerald-50/50 transition"
-                    >
-                      <td className="py-2.5 pr-4 font-mono font-semibold text-[#0f2d63]">
-                        {z.properties.zone_code}
-                      </td>
-                      <td className="py-2.5 pr-4 font-semibold text-[#0b1f44]">
-                        {z.properties.zone_name}
-                      </td>
-                      <td className="py-2.5 px-3 text-right text-slate-400 italic">Unavailable</td>
-                      <td className="py-2.5 px-3 text-right text-slate-400 italic">Unavailable</td>
-                      <td className="py-2.5 px-3 text-right text-slate-400 italic">Unavailable</td>
-                      <td className="py-2.5 px-3 text-right text-slate-400 italic">Unavailable</td>
-                      <td className="py-2.5 px-3 text-right text-slate-400 italic font-semibold">
-                        Unavailable
-                      </td>
-                      <td className="py-2.5 pl-3 text-right text-slate-400 italic">Unavailable</td>
-                    </tr>
-                  ))}
+                  {persistedTableRows.map((row) => {
+                    const m = row.metrics;
+                    const tier = m ? getPersistedGaiTier(m.gai_score, m.calculation_status) : null;
+                    const calcMeta = m ? getCalculationStatusMeta(m.calculation_status) : null;
+                    const dataMeta = m ? getAnalyticsDataStatusMeta(m.data_status) : null;
+                    const isSelected =
+                      selectedPersistedZone !== null &&
+                      row.zoneCode === selectedPersistedZone.zone_code;
+                    return (
+                      <tr
+                        key={row.zoneCode}
+                        onClick={() => onSelectZone(row.zoneCode)}
+                        className={`cursor-pointer transition ${
+                          isSelected ? 'bg-emerald-50/70' : 'hover:bg-slate-50'
+                        }`}
+                      >
+                        <td className="py-2.5 pr-3 font-mono text-slate-500 whitespace-nowrap">
+                          {row.rank !== null ? `#${row.rank}` : 'Unranked'}
+                        </td>
+                        <td className="py-2.5 pr-3 font-mono font-semibold text-[#0f2d63] whitespace-nowrap">
+                          {row.zoneCode}
+                        </td>
+                        <td className="py-2.5 pr-3 font-semibold text-[#0b1f44]">
+                          <div>{row.zoneName}</div>
+                          {m && m.missing_components.length > 0 && (
+                            <div className="text-[10px] font-normal text-amber-800">
+                              Missing: {m.missing_components.join(', ')}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-2">
+                          {m && calcMeta && dataMeta ? (
+                            <div className="flex flex-wrap gap-1">
+                              <span
+                                className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${calcMeta.badgeClass}`}
+                              >
+                                {calcMeta.shortLabel}
+                              </span>
+                              <span
+                                className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${dataMeta.badgeClass}`}
+                              >
+                                {dataMeta.shortLabel}
+                              </span>
+                              {m.is_synthetic === true && (
+                                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-800 border border-purple-200">
+                                  Synthetic
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-slate-400 italic">Unavailable</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-2 text-right font-mono text-slate-700">
+                          {m && m.gai_components.energy_deficit_score !== null ? (
+                            formatNormalizedScore(m.gai_components.energy_deficit_score)
+                          ) : (
+                            <span className="font-sans italic text-slate-400">Unavailable</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-2 text-right font-mono text-slate-700">
+                          {m && m.gai_components.ev_to_charger_ratio_score !== null ? (
+                            formatNormalizedScore(m.gai_components.ev_to_charger_ratio_score)
+                          ) : (
+                            <span className="font-sans italic text-slate-400">Unavailable</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-2 text-right font-mono text-slate-700">
+                          {m && m.gai_components.traffic_throughput_score !== null ? (
+                            formatNormalizedScore(m.gai_components.traffic_throughput_score)
+                          ) : (
+                            <span className="font-sans italic text-slate-400">Unavailable</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-2 text-right font-mono text-slate-700">
+                          {m && m.gai_components.grid_risk_score !== null ? (
+                            formatNormalizedScore(m.gai_components.grid_risk_score)
+                          ) : (
+                            <span className="font-sans italic text-slate-400">Unavailable</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-2 text-right font-mono font-bold text-[#0b1f44]">
+                          {m && m.calculation_status === 'complete' && m.gai_score !== null ? (
+                            formatPersistedGaiScore(m.gai_score, m.calculation_status)
+                          ) : (
+                            <span className="font-sans font-normal italic text-slate-400">
+                              Unavailable
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2.5 pl-2 text-right">
+                          {tier ? (
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${tier.badgeClass}`}
+                            >
+                              {tier.label}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400 italic">Unranked</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

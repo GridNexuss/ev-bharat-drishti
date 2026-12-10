@@ -27,6 +27,7 @@ import { SitesView } from './components/SitesView';
 import { DataView } from './components/DataView';
 import { ReportsView } from './components/ReportsView';
 import { DataInfoTooltip } from './components/DataInfoTooltip';
+import { AnalyticsRunBar } from './components/AnalyticsRunBar';
 import { useBackendData } from './hooks/useBackendData';
 import { API_BASE_URL } from './services/api';
 
@@ -474,9 +475,25 @@ export function App() {
                       {liveZoneCount ?? 0} canonical planning zones · Active scenario: ₹
                       {backendData.scenario.budgetLakh} L / {backendData.scenario.maxTravelMinutes}m
                       / {backendData.scenario.avgSpeedKmph} km/h
-                      {backendData.optimisationLoading ? ' · Recalculating…' : ''}). Unavailable
-                      demand, EV, connector &amp; Weighted GAI metrics display as{' '}
-                      <b>Unavailable</b>.
+                      {backendData.optimisationLoading ? ' · Recalculating…' : ''}).{' '}
+                      {backendData.analytics.activeRun ? (
+                        <>
+                          Persisted analytics run{' '}
+                          <code className="font-mono">
+                            {backendData.analytics.activeRun.run_id.slice(0, 8)}…
+                          </code>{' '}
+                          (<b>{backendData.analytics.activeRun.calculation_status}</b>
+                          {backendData.analytics.sourceMode === 'mock'
+                            ? ' · Isolated Contract Mock'
+                            : ''}
+                          ) active; null metrics stay <b>Unavailable</b>.
+                        </>
+                      ) : (
+                        <>
+                          Load a persisted analytics <code>run_id</code> below or keep unintegrated
+                          metrics as <b>Unavailable</b>.
+                        </>
+                      )}
                     </>
                   ) : backendData.isApiReachable ? (
                     <>
@@ -515,6 +532,8 @@ export function App() {
               </div>
             </div>
           )}
+
+          {!demoMode && <AnalyticsRunBar analytics={backendData.analytics} />}
 
           {activeTab === 'maps' && (
             <MapsView

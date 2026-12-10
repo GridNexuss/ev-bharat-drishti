@@ -116,6 +116,34 @@ export const DataInfoTooltip: React.FC<DataInfoTooltipProps> = ({
             </div>
           )}
 
+          {!demoMode && backendData?.analytics.activeRun && (
+            <div
+              className={`rounded-xl border px-3 py-2 text-[11px] space-y-0.5 ${
+                backendData.analytics.sourceMode === 'mock'
+                  ? 'bg-purple-50 border-purple-200 text-purple-950'
+                  : 'bg-sky-50 border-sky-200 text-sky-950'
+              }`}
+            >
+              <div className="font-bold">
+                {backendData.analytics.sourceMode === 'mock'
+                  ? 'Isolated Contract Mock Run'
+                  : 'Persisted Analytics Run'}
+              </div>
+              <div className="font-mono text-[10px] break-all">
+                run_id: {backendData.analytics.activeRun.run_id}
+              </div>
+              <div>
+                GAI Status: <b>{backendData.analytics.activeRun.calculation_status}</b> · Model:{' '}
+                <span className="font-mono">{backendData.analytics.activeRun.model_version}</span>
+              </div>
+              <div>
+                Zones: <b>{backendData.analytics.statusCounts.complete}</b> complete ·{' '}
+                <b>{backendData.analytics.statusCounts.incomplete}</b> incomplete ·{' '}
+                <b>{backendData.analytics.statusCounts.unavailable}</b> unavailable
+              </div>
+            </div>
+          )}
+
           <div className="space-y-1.5">
             {DATASET_METADATA.sources.map((src) => (
               <div
