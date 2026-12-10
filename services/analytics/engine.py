@@ -139,6 +139,7 @@ def run_analytics(
         "data_status": "missing",
         "missing_reason": "public-demand factor mode is not yet defined; current model multiplies public_share and public_dependency_ratio",
         "received_row_count": len(demand_rows_list),
+        "received_rows": demand_rows_list,
         "scenario_parameters_received": sorted(demand_config),
         "partial_category_results": [],
     }
