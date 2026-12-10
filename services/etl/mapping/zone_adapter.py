@@ -659,10 +659,11 @@ def quarantine_zone_metric_inputs(
     metric_name: str,
     require_metric_definition: bool = True,
 ) -> dict[str, Any]:
-    """Quarantine zone-level metrics missing required provenance and record warnings."""
+    """Quarantine zone-level metrics with duplicate canonical keys or missing provenance."""
     accepted: dict[str, dict[str, Any]] = {}
     quarantined: list[dict[str, Any]] = []
     warnings: list[dict[str, Any]] = []
+    grouped_by_canonical: dict[str, list[tuple[str, dict[str, Any]]]] = {}
 
     for raw_zone_key, payload in zone_metrics.items():
         zone_code = resolve_canonical_zone_id(raw_zone_key)
@@ -687,6 +688,33 @@ def quarantine_zone_metric_inputs(
         record = dict(payload)
         record["zone_code"] = zone_code
         record["zone_id"] = zone_code
+        grouped_by_canonical.setdefault(zone_code, []).append((raw_zone_key, record))
+
+    for zone_code, entries in grouped_by_canonical.items():
+        if len(entries) > 1:
+            conflicting_keys = sorted(raw_key for raw_key, _ in entries)
+            for raw_zone_key, record in entries:
+                quarantined.append(
+                    {
+                        "zone_code": zone_code,
+                        "raw_zone_key": raw_zone_key,
+                        "metric_name": metric_name,
+                        "reason": "duplicate_canonical_zone_key",
+                        "conflicting_raw_zone_keys": conflicting_keys,
+                        "record": record,
+                    }
+                )
+            warnings.append(
+                {
+                    "code": "quarantined_duplicate_canonical_zone_key",
+                    "zone_code": zone_code,
+                    "metric_name": metric_name,
+                    "conflicting_raw_zone_keys": conflicting_keys,
+                }
+            )
+            continue
+
+        _, record = entries[0]
         value = record.get("value")
 
         if value is None:

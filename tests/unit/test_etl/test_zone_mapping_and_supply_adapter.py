@@ -420,3 +420,99 @@ def test_quarantine_zone_metric_inputs_and_unique_demand_rows() -> None:
                 {"zone_id": "ZONE_01", "vehicle_type": "e-2w", "vehicle_count": 300},
             ]
         )
+
+
+@pytest.mark.parametrize(
+    "ordered_items",
+    [
+        [
+            (
+                "ZONE_01",
+                {
+                    "value": 1200.0,
+                    "metric": "vehicles_per_day",
+                    "source_id": "SRC-TRAFFIC-01",
+                    "data_status": "provisional",
+                },
+            ),
+            (
+                "PNQ-PAZ-01",
+                {
+                    "value": 1500.0,
+                    "metric": "vehicles_per_day",
+                    "source_id": "SRC-TRAFFIC-02",
+                    "data_status": "provisional",
+                },
+            ),
+            (
+                "PNQ-PAZ-02",
+                {
+                    "value": 900.0,
+                    "metric": "vehicles_per_day",
+                    "source_id": "SRC-TRAFFIC-01",
+                    "data_status": "provisional",
+                },
+            ),
+        ],
+        [
+            (
+                "PNQ-PAZ-01",
+                {
+                    "value": 1500.0,
+                    "metric": "vehicles_per_day",
+                    "source_id": "SRC-TRAFFIC-02",
+                    "data_status": "provisional",
+                },
+            ),
+            (
+                "ZONE_01",
+                {
+                    "value": 1200.0,
+                    "metric": "vehicles_per_day",
+                    "source_id": "SRC-TRAFFIC-01",
+                    "data_status": "provisional",
+                },
+            ),
+            (
+                "PNQ-PAZ-02",
+                {
+                    "value": 900.0,
+                    "metric": "vehicles_per_day",
+                    "source_id": "SRC-TRAFFIC-01",
+                    "data_status": "provisional",
+                },
+            ),
+        ],
+    ],
+    ids=["legacy_then_canonical", "canonical_then_legacy"],
+)
+def test_quarantine_zone_metric_inputs_detects_duplicate_canonical_keys_both_orders(
+    ordered_items: list[tuple[str, dict[str, object]]],
+) -> None:
+    from services.etl.mapping.zone_adapter import quarantine_zone_metric_inputs
+
+    result = quarantine_zone_metric_inputs(
+        dict(ordered_items),
+        metric_name="traffic_throughput",
+    )
+
+    assert set(result["accepted"].keys()) == {"PNQ-PAZ-02"}
+    assert "PNQ-PAZ-01" not in result["accepted"]
+
+    assert len(result["quarantined"]) == 2
+    assert all(q["zone_code"] == "PNQ-PAZ-01" for q in result["quarantined"])
+    assert all(q["reason"] == "duplicate_canonical_zone_key" for q in result["quarantined"])
+    assert {q["raw_zone_key"] for q in result["quarantined"]} == {"ZONE_01", "PNQ-PAZ-01"}
+    assert {q["record"]["value"] for q in result["quarantined"]} == {1200.0, 1500.0}
+    assert all(
+        q["conflicting_raw_zone_keys"] == ["PNQ-PAZ-01", "ZONE_01"]
+        for q in result["quarantined"]
+    )
+
+    assert len(result["warnings"]) == 1
+    assert result["warnings"][0] == {
+        "code": "quarantined_duplicate_canonical_zone_key",
+        "zone_code": "PNQ-PAZ-01",
+        "metric_name": "traffic_throughput",
+        "conflicting_raw_zone_keys": ["PNQ-PAZ-01", "ZONE_01"],
+    }
