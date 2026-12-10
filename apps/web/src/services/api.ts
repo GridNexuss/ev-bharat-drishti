@@ -8,7 +8,9 @@ import {
   RecommendedHubsCollection,
   StationFeature,
   StationQueryParams,
+  PaginatedZoneAnalyticsMetricsResponse,
   StationRead,
+  StoredAnalyticsRunResponse,
   ZoneFeature,
   ZoneQueryParams,
   ZoneRead,
@@ -28,6 +30,9 @@ export const API_ROUTES = {
   optimisationRun: `${API_BASE_URL}/api/v1/optimisation/run`,
   exportOptimisationGeoJson: `${API_BASE_URL}/api/v1/exports/optimisation/geojson`,
   exportOptimisationCsv: `${API_BASE_URL}/api/v1/exports/optimisation/csv`,
+  analyticsRun: (runId: string) =>
+    `${API_BASE_URL}/api/v1/analytics/runs/${encodeURIComponent(runId)}`,
+  zoneMetrics: `${API_BASE_URL}/api/v1/zones/metrics`,
 } as const;
 
 async function fetchWithTimeout(
@@ -337,4 +342,73 @@ export async function downloadOptimisationCsv(
 ): Promise<boolean> {
   const result = await downloadOptimisationCsvResult(payload);
   return result.ok;
+}
+
+export async function fetchAnalyticsRunResult(
+  runId: string
+): Promise<ApiResult<StoredAnalyticsRunResponse>> {
+  const trimmed = runId.trim();
+  if (!trimmed) {
+    return {
+      ok: false,
+      error: {
+        kind: 'validation',
+        status: 422,
+        message: 'A valid analytics run_id UUID is required.',
+      },
+    };
+  }
+  try {
+    const res = await fetchWithTimeout(
+      API_ROUTES.analyticsRun(trimmed),
+      { headers: { Accept: 'application/json' } },
+      8000
+    );
+    if (!res.ok) {
+      return { ok: false, error: await classifyHttpError(res, 'Analytics run') };
+    }
+    const data = (await res.json()) as StoredAnalyticsRunResponse;
+    return { ok: true, data, status: res.status };
+  } catch (err) {
+    return { ok: false, error: classifyNetworkError(err, 'Analytics run') };
+  }
+}
+
+export async function fetchZoneMetricsResult(params: {
+  runId: string;
+  zoneCode?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<ApiResult<PaginatedZoneAnalyticsMetricsResponse>> {
+  const trimmedRunId = params.runId.trim();
+  if (!trimmedRunId) {
+    return {
+      ok: false,
+      error: {
+        kind: 'validation',
+        status: 422,
+        message: 'run_id is required to query persisted zone metrics.',
+      },
+    };
+  }
+  const qs = buildQueryString({
+    run_id: trimmedRunId,
+    zone_code: params.zoneCode?.trim() || undefined,
+    limit: params.limit ?? 100,
+    offset: params.offset ?? 0,
+  });
+  try {
+    const res = await fetchWithTimeout(
+      `${API_ROUTES.zoneMetrics}${qs}`,
+      { headers: { Accept: 'application/json' } },
+      8000
+    );
+    if (!res.ok) {
+      return { ok: false, error: await classifyHttpError(res, 'Zone analytics metrics') };
+    }
+    const data = (await res.json()) as PaginatedZoneAnalyticsMetricsResponse;
+    return { ok: true, data, status: res.status };
+  } catch (err) {
+    return { ok: false, error: classifyNetworkError(err, 'Zone analytics metrics') };
+  }
 }

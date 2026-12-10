@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  fetchAnalyticsRunResult,
   fetchHealth,
   fetchStationsResult,
+  fetchZoneMetricsResult,
   fetchZonesResult,
   runOptimisationResult,
 } from '../services/api';
@@ -12,6 +14,8 @@ import {
   MCLPResult,
   PuneOptimisationRequest,
   StationFeature,
+  StoredAnalyticsRunResponse,
+  ZoneAnalyticsMetrics,
   ZoneFeature,
 } from '../types/api';
 
@@ -82,6 +86,14 @@ export interface BackendDataState {
   isApiReachable: boolean;
   isDbConnected: boolean;
   stationSummary: StationSourceSummary;
+  /** Explicit persisted analytics run_id UUID; null until provided (never inferred) */
+  analyticsRunId: string | null;
+  setAnalyticsRunId: (runId: string | null) => void;
+  analyticsRun: StoredAnalyticsRunResponse | null;
+  /** Persisted zone analytics keyed strictly by canonical zone_code */
+  zoneMetricsByCode: Record<string, ZoneAnalyticsMetrics>;
+  analyticsLoading: boolean;
+  analyticsError: ApiErrorInfo | null;
   refresh: () => void;
 }
 
@@ -103,6 +115,21 @@ export function useBackendData(): BackendDataState {
   const [rawOptimisationKey, setRawOptimisationKey] = useState<string | null>(null);
   const [optimisationLoadingState, setOptimisationLoadingState] = useState<boolean>(true);
   const [optimisationError, setOptimisationError] = useState<ApiErrorInfo | null>(null);
+
+  const [analyticsRunId, setAnalyticsRunIdState] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const param = new URLSearchParams(window.location.search).get('run_id')?.trim();
+    return param ? param : null;
+  });
+  const [analyticsRun, setAnalyticsRun] = useState<StoredAnalyticsRunResponse | null>(null);
+  const [zoneMetricsByCode, setZoneMetricsByCode] = useState<Record<string, ZoneAnalyticsMetrics>>({});
+  const [analyticsLoading, setAnalyticsLoading] = useState<boolean>(false);
+  const [analyticsError, setAnalyticsError] = useState<ApiErrorInfo | null>(null);
+
+  const setAnalyticsRunId = useCallback((runId: string | null) => {
+    const trimmed = runId?.trim() || null;
+    setAnalyticsRunIdState(trimmed);
+  }, []);
 
   const [reloadToken, setReloadToken] = useState<number>(0);
   const [optimisationReloadToken, setOptimisationReloadToken] = useState<number>(0);
@@ -338,6 +365,54 @@ export function useBackendData(): BackendDataState {
     };
   }, [stations]);
 
+  useEffect(() => {
+    if (!analyticsRunId) {
+      setAnalyticsRun(null);
+      setZoneMetricsByCode({});
+      setAnalyticsError(null);
+      setAnalyticsLoading(false);
+      return;
+    }
+
+    let active = true;
+    setAnalyticsLoading(true);
+    setAnalyticsError(null);
+
+    Promise.all([
+      fetchAnalyticsRunResult(analyticsRunId),
+      fetchZoneMetricsResult({ runId: analyticsRunId, limit: 500 }),
+    ])
+      .then(([runRes, metricsRes]) => {
+        if (!active) return;
+
+        if (runRes.ok) {
+          setAnalyticsRun(runRes.data);
+        } else {
+          setAnalyticsRun(null);
+          setAnalyticsError(runRes.error);
+        }
+
+        if (metricsRes.ok) {
+          const map: Record<string, ZoneAnalyticsMetrics> = {};
+          for (const item of metricsRes.data.zones) {
+            map[item.zone_code] = item;
+          }
+          setZoneMetricsByCode(map);
+          if (runRes.ok) setAnalyticsError(null);
+        } else {
+          setZoneMetricsByCode({});
+          setAnalyticsError(metricsRes.error);
+        }
+      })
+      .finally(() => {
+        if (active) setAnalyticsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [analyticsRunId, reloadToken]);
+
   return {
     loading,
     lastSyncedAt,
@@ -361,6 +436,12 @@ export function useBackendData(): BackendDataState {
     isApiReachable,
     isDbConnected,
     stationSummary,
+    analyticsRunId,
+    setAnalyticsRunId,
+    analyticsRun,
+    zoneMetricsByCode,
+    analyticsLoading,
+    analyticsError,
     refresh,
   };
 }

@@ -790,15 +790,50 @@ export const MapsView: React.FC<MapsViewProps> = ({
     );
   }, [isDemoMode, apiZones, selectedZoneId]);
 
+  const analyticsRunId = backendData?.analyticsRunId ?? null;
+  const zoneMetricsByCode = backendData?.zoneMetricsByCode ?? {};
+
+  const hasPersistedDemandData = useMemo(
+    () =>
+      Object.values(zoneMetricsByCode).some(
+        (m) => typeof m.demand_kwh_day === 'number' && Number.isFinite(m.demand_kwh_day)
+      ),
+    [zoneMetricsByCode]
+  );
+
+  const selectedPersistedMetric = useMemo(() => {
+    if (isDemoMode) return null;
+    const canonicalCode =
+      selectedApiZoneMeta?.properties.zone_code ?? matchedPilotZone?.code ?? selectedZoneId;
+    return zoneMetricsByCode[canonicalCode] ?? null;
+  }, [isDemoMode, selectedApiZoneMeta, matchedPilotZone, selectedZoneId, zoneMetricsByCode]);
+
   const selectedZoneGai = useMemo<number | null>(() => {
-    if (!isDemoMode || !matchedPilotZone) return null;
-    const base = computeGaiScore(matchedPilotZone, weights);
-    const addedInZone = simulatedHubIds.filter((id) => {
-      const site = allProposedHubs.find((s) => s.id === id);
-      return site?.zoneId === matchedPilotZone.id;
-    }).length;
-    return Math.max(12, base - addedInZone * 11);
-  }, [isDemoMode, matchedPilotZone, weights, simulatedHubIds, allProposedHubs]);
+    if (isDemoMode) {
+      if (!matchedPilotZone) return null;
+      const base = computeGaiScore(matchedPilotZone, weights);
+      const addedInZone = simulatedHubIds.filter((id) => {
+        const site = allProposedHubs.find((s) => s.id === id);
+        return site?.zoneId === matchedPilotZone.id;
+      }).length;
+      return Math.max(12, base - addedInZone * 11);
+    }
+    if (
+      selectedPersistedMetric &&
+      selectedPersistedMetric.calculation_status === 'complete' &&
+      typeof selectedPersistedMetric.gai_score === 'number'
+    ) {
+      return selectedPersistedMetric.gai_score;
+    }
+    return null;
+  }, [
+    isDemoMode,
+    matchedPilotZone,
+    weights,
+    simulatedHubIds,
+    allProposedHubs,
+    selectedPersistedMetric,
+  ]);
 
   const toggleLayer = (key: keyof typeof visibleLayers) => {
     setVisibleLayers((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -963,8 +998,17 @@ export const MapsView: React.FC<MapsViewProps> = ({
           type: 'FeatureCollection',
           features: apiZones.features.map((f) => {
             const zoneCode = f.properties.zone_code;
-            const gai: number | null = null;
-            const tier = { label: 'Unavailable', color: '#64748b' };
+            const persisted = zoneMetricsByCode[zoneCode] ?? null;
+            const gai: number | null =
+              persisted &&
+              persisted.calculation_status === 'complete' &&
+              typeof persisted.gai_score === 'number'
+                ? persisted.gai_score
+                : null;
+            const tier =
+              gai !== null
+                ? getGapTier(gai)
+                : { label: 'Unavailable', color: '#64748b' };
             const isSelected =
               zoneCode.toLowerCase() ===
               (selectedApiZoneMeta?.properties.zone_code ?? selectedZoneId).toLowerCase();
@@ -992,7 +1036,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
         }
       : { type: 'FeatureCollection', features: [] };
 
-    // 3. Demand Heat Polygons (strictly Demo Mode only; hidden in Real-Data Mode until analytics API exists)
+    // 3. Demand Heat Polygons (Demo Mode fixtures, or Real-Data Mode only when persisted demand_kwh_day exists)
     const maxDemandForScale = selectedVehicle === 'All' ? 25000 : 9000;
     const demandFc: GeoJSON.FeatureCollection = isDemoMode
       ? {
@@ -1011,6 +1055,27 @@ export const MapsView: React.FC<MapsViewProps> = ({
                 fillOpacity: 0.12 + normalized * 0.18,
               },
             };
+          }),
+        }
+      : apiZones && hasPersistedDemandData
+      ? {
+          type: 'FeatureCollection',
+          features: apiZones.features.flatMap((f) => {
+            const m = zoneMetricsByCode[f.properties.zone_code];
+            if (!m || typeof m.demand_kwh_day !== 'number' || !Number.isFinite(m.demand_kwh_day)) {
+              return [];
+            }
+            const normalized = Math.min(1, m.demand_kwh_day / 25000);
+            return [
+              {
+                type: 'Feature' as const,
+                id: `demand-${f.properties.zone_code}`,
+                geometry: f.geometry as GeoJSON.Geometry,
+                properties: {
+                  fillOpacity: 0.12 + normalized * 0.18,
+                },
+              },
+            ];
           }),
         }
       : { type: 'FeatureCollection', features: [] };
@@ -1436,8 +1501,12 @@ export const MapsView: React.FC<MapsViewProps> = ({
           badgeClass: 'bg-slate-100 text-slate-700 border border-slate-200',
         };
   const demoZone = isDemoMode ? matchedPilotZone : null;
-  const zoneEvs = demoZone ? getZoneTotalEvs(demoZone, selectedVehicle) : null;
-  const zoneDemand = demoZone ? getZoneDailyDemand(demoZone, selectedVehicle) : null;
+  const zoneEvs = demoZone
+    ? getZoneTotalEvs(demoZone, selectedVehicle)
+    : selectedPersistedMetric?.ev_count ?? null;
+  const zoneDemand = demoZone
+    ? getZoneDailyDemand(demoZone, selectedVehicle)
+    : selectedPersistedMetric?.demand_kwh_day ?? null;
   const totalConnectors = demoZone
     ? demoZone.connectors.slow + demoZone.connectors.fast + demoZone.connectors.ultra
     : null;
@@ -1655,36 +1724,55 @@ export const MapsView: React.FC<MapsViewProps> = ({
                         key: 'demand',
                         label: isDemoMode
                           ? 'Demand Heat (Demo)'
-                          : 'Demand Heat (Demo Only)',
+                          : hasPersistedDemandData
+                          ? 'Demand Heat (Persisted Run)'
+                          : 'Demand Heat (Unavailable)',
                         dot: '#0284c7',
+                        disabled: !isDemoMode && !hasPersistedDemandData,
                       },
-                      { key: 'corridors', label: 'Road Corridors', dot: '#0f2d63' },
+                      { key: 'corridors', label: 'Road Corridors', dot: '#0f2d63', disabled: false },
                     ] as const
                   ).map((item) => {
-                    const active = visibleLayers[item.key];
+                    const isDisabled = Boolean('disabled' in item && item.disabled);
+                    const active = !isDisabled && visibleLayers[item.key];
                     return (
                       <button
                         key={item.key}
-                        onClick={() => toggleLayer(item.key)}
+                        type="button"
+                        disabled={isDisabled}
+                        title={
+                          isDisabled
+                            ? 'Disabled in Real-Data Mode until a persisted analytics run provides zone demand_kwh_day.'
+                            : undefined
+                        }
+                        onClick={() => {
+                          if (!isDisabled) toggleLayer(item.key);
+                        }}
                         className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition ${
-                          active
+                          isDisabled
+                            ? 'bg-slate-100 text-slate-400 border border-slate-200/70 cursor-not-allowed opacity-75'
+                            : active
                             ? 'bg-emerald-50 text-[#0b1f44] border border-emerald-200 font-semibold'
                             : 'bg-slate-50 text-slate-500 border border-transparent hover:text-[#0b1f44]'
                         }`}
                       >
-                        <span className="flex items-center gap-2">
+                        <span className="flex items-center gap-2 text-left">
                           <span
-                            className="w-2.5 h-2.5 rounded-full"
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
                             style={{ backgroundColor: item.dot, opacity: active ? 1 : 0.35 }}
                           />
                           {item.label}
                         </span>
                         <span
-                          className={`text-[10px] font-bold ${
-                            active ? 'text-emerald-700' : 'text-slate-400'
+                          className={`text-[10px] font-bold shrink-0 ${
+                            isDisabled
+                              ? 'text-slate-400'
+                              : active
+                              ? 'text-emerald-700'
+                              : 'text-slate-400'
                           }`}
                         >
-                          {active ? 'ON' : 'OFF'}
+                          {isDisabled ? 'N/A' : active ? 'ON' : 'OFF'}
                         </span>
                       </button>
                     );
@@ -2074,11 +2162,41 @@ export const MapsView: React.FC<MapsViewProps> = ({
                   </>
                 ) : (
                   <div className="space-y-2">
-                    <p className="text-xs leading-relaxed text-slate-500">
-                      EV fleet, daily demand, connector counts, Weighted GAI, and corridor summaries
-                      are <b>Unavailable</b> in Real-Data Mode until backend analytics runs are
-                      integrated.
-                    </p>
+                    {selectedPersistedMetric && analyticsRunId ? (
+                      <div className="rounded-lg border border-sky-200 bg-sky-50/70 p-2.5 text-[11px] text-slate-700 space-y-1">
+                        <div className="font-semibold text-[#0b1f44]">
+                          Persisted Analytics Run: <span className="font-mono">{analyticsRunId}</span>
+                        </div>
+                        <div>
+                          Status: <b>{selectedPersistedMetric.calculation_status}</b> · Data:{' '}
+                          <b>{selectedPersistedMetric.data_status}</b> · Synthetic:{' '}
+                          <b>
+                            {selectedPersistedMetric.is_synthetic === null
+                              ? 'unknown'
+                              : String(selectedPersistedMetric.is_synthetic)}
+                          </b>{' '}
+                          · Model: <span className="font-mono">{selectedPersistedMetric.model_version}</span>
+                        </div>
+                        {selectedPersistedMetric.missing_components.length > 0 && (
+                          <div className="text-amber-800">
+                            Missing GAI components:{' '}
+                            {selectedPersistedMetric.missing_components.join(', ')}
+                          </div>
+                        )}
+                        {selectedPersistedMetric.qa_flags &&
+                          selectedPersistedMetric.qa_flags.length > 0 && (
+                            <div className="text-slate-600">
+                              QA flags: {selectedPersistedMetric.qa_flags.join(', ')}
+                            </div>
+                          )}
+                      </div>
+                    ) : (
+                      <p className="text-xs leading-relaxed text-slate-500">
+                        EV fleet, daily demand, connector counts, Weighted GAI, and corridor summaries
+                        are <b>Unavailable</b> in Real-Data Mode until a persisted backend analytics{' '}
+                        <code className="font-mono text-[11px]">run_id</code> is loaded.
+                      </p>
+                    )}
                     {onToggleDemoMode && (
                       <button
                         type="button"
