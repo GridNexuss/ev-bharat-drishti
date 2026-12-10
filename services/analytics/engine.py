@@ -107,6 +107,7 @@ def run_analytics(
         "traffic_inputs": [],
         "grid_risk_inputs": [],
         "demand_rows": [],
+        "demand_factors": [],
     }
     if not include_synthetic_inputs:
         for label, records in (
@@ -212,6 +213,22 @@ def run_analytics(
         )
 
     factor_config = demand_config.get("public_factor_by_vehicle_type", {})
+    if not isinstance(factor_config, Mapping):
+        raise ValueError("demand_scenario.public_factor_by_vehicle_type must be a mapping.")
+    if not include_synthetic_inputs:
+        retained_factors = {}
+        for category, factor_record in factor_config.items():
+            if isinstance(factor_record, Mapping) and _is_synthetic_record(factor_record):
+                excluded_synthetic_inputs["demand_factors"].append(
+                    {
+                        "vehicle_type": category,
+                        "record": dict(factor_record),
+                        "reason": "synthetic inputs disabled",
+                    }
+                )
+            else:
+                retained_factors[category] = factor_record
+        factor_config = retained_factors
     parameter_config = demand_config.get("vehicle_parameters", {})
     if not isinstance(parameter_config, Mapping):
         raise ValueError("demand_scenario.vehicle_parameters must be a mapping.")
