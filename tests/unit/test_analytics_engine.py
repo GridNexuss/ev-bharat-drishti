@@ -364,6 +364,12 @@ def test_engine_retains_demand_parameters_and_station_level_supply_provenance():
 
     audit = result.input_provenance["zones"][zone]
     assert len(audit["demand"]["category_results"]) == 4
-    assert audit["demand"]["category_results"][0]["provenance"]["input_record"]["source_id"].startswith("demand-")
-    assert audit["demand"]["category_results"][0]["provenance"]["effective_parameters"]["vmt_km_day"] == 20
+    demand_category = audit["demand"]["category_results"][0]
+    assert demand_category["provenance"]["input_record"]["source_id"].startswith(
+        "demand-"
+    )
+    assert (
+        demand_category["provenance"]["effective_parameters"]["vmt_km_day"]
+        == 20
+    )
     assert audit["supply"]["station_results"][0]["source_id"] == "station-source"
