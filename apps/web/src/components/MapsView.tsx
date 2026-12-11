@@ -2320,7 +2320,31 @@ export const MapsView: React.FC<MapsViewProps> = ({
                 ) : (
                   <div className="space-y-2">
                     {selectedPersistedMetric && analyticsRunId && isRunEligibleForActiveMode ? (
-                      <div className="rounded-lg border border-sky-200 bg-sky-50/70 p-2.5 text-[11px] text-slate-700 space-y-1">
+                      hasPersistedSyntheticDemoMetrics ? (
+                        <div className="rounded-lg border border-purple-200 bg-purple-50/80 p-2.5 text-[11px] text-purple-950 space-y-1">
+                        <div className="font-semibold">
+                          Persisted Synthetic Demo Run: <span className="font-mono">{analyticsRunId}</span>
+                        </div>
+                        <div>
+                          Status: <b>{selectedPersistedMetric.calculation_status}</b> · Data:{' '}
+                          <b>{selectedPersistedMetric.data_status}</b> · Synthetic:{' '}
+                          <b>{String(selectedPersistedMetric.is_synthetic)}</b> · Model:{' '}
+                          <span className="font-mono">{selectedPersistedMetric.model_version}</span>
+                        </div>
+                        {selectedPersistedMetric.demand_kwh_day !== null && (
+                          <div>
+                            Persisted Synthetic Demand:{' '}
+                            <b>{selectedPersistedMetric.demand_kwh_day.toLocaleString()} kWh/day</b>
+                            {selectedPersistedMetric.supply_kwh_day !== null && (
+                              <>
+                                {' '}· Supply: <b>{selectedPersistedMetric.supply_kwh_day.toLocaleString()} kWh/day</b>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                      ) : (
+                        <div className="rounded-lg border border-sky-200 bg-sky-50/70 p-2.5 text-[11px] text-slate-700 space-y-1">
                         <div className="font-semibold text-[#0b1f44]">
                           Persisted Analytics Run: <span className="font-mono">{analyticsRunId}</span>
                         </div>
@@ -2380,6 +2404,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                             </div>
                           )}
                       </div>
+                      )
                     ) : (
                       <p className="text-xs leading-relaxed text-slate-500">
                         EV fleet, daily demand, connector counts, Weighted GAI, and corridor summaries
