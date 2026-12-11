@@ -85,6 +85,7 @@ class AnalyticsInputDataset:
     zone_inputs: Mapping[str, Mapping[str, Any]]
     unavailable_real_datasets: Mapping[str, Mapping[str, Any]]
     demand_rows: tuple[Mapping[str, Any], ...]
+    demand_scenario: Mapping[str, Any] | None
     traffic_inputs: Mapping[str, Mapping[str, Any] | None]
     grid_risk_inputs: Mapping[str, Mapping[str, Any] | None]
     stations: tuple[Mapping[str, Any], ...] | None
@@ -128,6 +129,7 @@ class AnalyticsInputProvider:
         )
         demand_rows = self._validate_demand_rows(payload, kind)
         self._validate_vehicle_category_totals(demand_rows, zone_inputs, kind)
+        demand_scenario = self._build_demand_scenario(demand_rows)
         scenario = self._validate_scenario_assumptions(payload, kind)
         stations = self._validate_stations(payload, kind, scenario, zone_inputs)
 
@@ -150,6 +152,7 @@ class AnalyticsInputProvider:
             zone_inputs=zone_inputs,
             unavailable_real_datasets=unavailable,
             demand_rows=tuple(demand_rows),
+            demand_scenario=demand_scenario,
             traffic_inputs=traffic_inputs,
             grid_risk_inputs=grid_risk_inputs,
             stations=stations,
@@ -530,6 +533,54 @@ class AnalyticsInputProvider:
                 "Demand rows contain invalid or duplicate canonical records."
             ) from exc
         return normalized_rows
+
+    @staticmethod
+    def _build_demand_scenario(
+        demand_rows: list[dict[str, Any]],
+    ) -> dict[str, Any] | None:
+        if not demand_rows:
+            return None
+
+        public_factors: dict[str, dict[str, Any]] = {}
+        vehicle_parameters: dict[str, dict[str, Any]] = {}
+        category_values: dict[str, dict[str, Any]] = {}
+        parameter_fields = ("public_share", "vmt_km_day", "energy_kwh_km")
+        for row in demand_rows:
+            vehicle_type = row["vehicle_type"]
+            values = {field: row.get(field) for field in parameter_fields}
+            existing = category_values.get(vehicle_type)
+            if existing is not None:
+                conflicts = [
+                    field
+                    for field in parameter_fields
+                    if existing[field] != values[field]
+                ]
+                if conflicts:
+                    raise AnalyticsInputProviderError(
+                        f"Demand rows for {vehicle_type} contain conflicting "
+                        f"parameters: {', '.join(conflicts)}."
+                    )
+                continue
+
+            category_values[vehicle_type] = values
+            public_factors[vehicle_type] = {
+                "value": row.get("public_share"),
+                "kind": "public_share",
+                "source_id": row.get("source_id"),
+                "source_name": row.get("source_name"),
+                "source_url": row.get("source_url"),
+                "data_status": row.get("data_status"),
+                "is_synthetic": row.get("is_synthetic"),
+            }
+            vehicle_parameters[vehicle_type] = {
+                "vmt_km_day": row.get("vmt_km_day"),
+                "energy_kwh_km": row.get("energy_kwh_km"),
+            }
+
+        return {
+            "public_factor_by_vehicle_type": public_factors,
+            "vehicle_parameters": vehicle_parameters,
+        }
 
     @staticmethod
     def _validate_vehicle_category_totals(

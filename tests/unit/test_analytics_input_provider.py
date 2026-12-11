@@ -15,6 +15,7 @@ from app.services.analytics_input_provider import (
     AnalyticsInputUnavailableError,
 )
 
+from services.analytics.engine import run_analytics
 from services.etl.mapping.zone_adapter import CANONICAL_ZONE_IDS
 
 
@@ -252,9 +253,16 @@ def test_provider_loads_both_committed_canonical_datasets(
     assert all(value is None for value in real.traffic_inputs.values())
     assert all(value is None for value in real.grid_risk_inputs.values())
     assert real.stations is None
+    assert real.demand_scenario is None
     assert demo.dataset_kind == "synthetic_demo_only"
     assert len(demo.zone_inputs) == 10
     assert len(demo.demand_rows) == 40
+    assert set(demo.demand_scenario["public_factor_by_vehicle_type"]) == {
+        "E-2W",
+        "E-3W",
+        "E-4W",
+        "E-BUS",
+    }
     assert len(demo.stations or ()) == 111
     assert demo.planning_boundary_provenance["is_synthetic"] is True
     for zone_code, zone_record in demo.zone_inputs.items():
@@ -304,7 +312,12 @@ def test_canonical_demo_demand_parameters_remain_inline(
     tmp_path: Path,
 ) -> None:
     rows = [
-        _demand_row("PNQ-PAZ-01"),
+        _demand_row(
+            "PNQ-PAZ-01",
+            source_id="SRC-DEMO-DEMAND",
+            source_name="Test demo demand source",
+            source_url="https://example.test/demand",
+        ),
         _demand_row("PNQ-PAZ-02"),
     ]
     path = _write_json(tmp_path / "demo.json", _demo_document(demand_rows=rows))
@@ -319,7 +332,112 @@ def test_canonical_demo_demand_parameters_remain_inline(
     assert dataset.demand_rows[0]["public_share"] == 0.0
     assert dataset.demand_rows[0]["vmt_km_day"] == 28.0
     assert dataset.demand_rows[0]["energy_kwh_km"] == 0.035
+    factor = dataset.demand_scenario["public_factor_by_vehicle_type"]["E-2W"]
+    assert factor == {
+        "value": 0.0,
+        "kind": "public_share",
+        "source_id": "SRC-DEMO-DEMAND",
+        "source_name": "Test demo demand source",
+        "source_url": "https://example.test/demand",
+        "data_status": "synthetic_demo",
+        "is_synthetic": True,
+    }
+    assert dataset.demand_scenario["vehicle_parameters"]["E-2W"] == {
+        "vmt_km_day": 28.0,
+        "energy_kwh_km": 0.035,
+    }
     assert dataset.stations == ()
+
+
+@pytest.mark.parametrize(
+    ("field", "conflicting_value"),
+    [
+        ("public_share", 0.25),
+        ("vmt_km_day", 35.0),
+        ("energy_kwh_km", 0.05),
+    ],
+)
+def test_provider_rejects_conflicting_category_demand_parameters(
+    tmp_path: Path, field: str, conflicting_value: float
+) -> None:
+    rows = [
+        _demand_row("PNQ-PAZ-01"),
+        _demand_row("PNQ-PAZ-02", **{field: conflicting_value}),
+    ]
+    path = _write_json(tmp_path / "demo.json", _demo_document(demand_rows=rows))
+
+    with pytest.raises(
+        AnalyticsInputProviderError,
+        match=f"conflicting parameters: {field}",
+    ):
+        AnalyticsInputProvider(_settings(demo_file=path)).load("illustrative_demo")
+
+
+def test_real_provider_inputs_run_without_synthetic_imputation() -> None:
+    settings = _settings(
+        real_file=REPOSITORY_ROOT / "data/model_inputs/pune_real_model_inputs.json",
+        demo_file=REPOSITORY_ROOT
+        / "data/model_inputs/pune_synthetic_demo_inputs.json",
+    )
+    real = AnalyticsInputProvider(settings).load("real_data")
+
+    result = run_analytics(
+        run_id="run-provider-real-data",
+        stations=(),
+        demand_rows=real.demand_rows,
+        zone_inputs=real.zone_inputs,
+        traffic_inputs=real.traffic_inputs,
+        grid_risk_inputs=real.grid_risk_inputs,
+        include_synthetic_inputs=False,
+        demand_scenario=real.demand_scenario,
+    )
+
+    assert len(result.response["zones"]) == len(CANONICAL_ZONE_IDS)
+    assert all(zone["is_synthetic"] is False for zone in result.response["zones"])
+    assert all(zone["gai_score"] is None for zone in result.response["zones"])
+    assert all(
+        zone["calculation_status"] == "unavailable"
+        for zone in result.response["zones"]
+    )
+    assert result.response["calculation_status"] == "unavailable"
+
+
+def test_demo_provider_inputs_match_analytics_baseline() -> None:
+    settings = _settings(
+        real_file=REPOSITORY_ROOT / "data/model_inputs/pune_real_model_inputs.json",
+        demo_file=REPOSITORY_ROOT
+        / "data/model_inputs/pune_synthetic_demo_inputs.json",
+    )
+    demo = AnalyticsInputProvider(settings).load("illustrative_demo")
+
+    result = run_analytics(
+        run_id="run-provider-illustrative-demo",
+        stations=demo.stations or (),
+        demand_rows=demo.demand_rows,
+        zone_inputs=demo.zone_inputs,
+        traffic_inputs=demo.traffic_inputs,
+        grid_risk_inputs=demo.grid_risk_inputs,
+        include_synthetic_inputs=True,
+        stations_pre_assigned=True,
+        supply_scenario=demo.scenario_assumptions,
+        demand_scenario=demo.demand_scenario,
+    )
+
+    zones = {zone["zone_code"]: zone for zone in result.response["zones"]}
+    assert len(zones) == len(CANONICAL_ZONE_IDS)
+    assert all(zone["calculation_status"] == "complete" for zone in zones.values())
+    assert max(zones.values(), key=lambda zone: zone["gai_score"])["zone_code"] == (
+        "PNQ-PAZ-08"
+    )
+    for zone_code, expected_score in {
+        "PNQ-PAZ-08": 76.01,
+        "PNQ-PAZ-01": 74.91,
+        "PNQ-PAZ-04": 73.78,
+        "PNQ-PAZ-05": 52.28,
+        "PNQ-PAZ-07": 63.23,
+        "PNQ-PAZ-10": 16.87,
+    }.items():
+        assert zones[zone_code]["gai_score"] == expected_score
 
 
 def test_real_mode_never_falls_back_to_configured_demo_file(tmp_path: Path) -> None:
