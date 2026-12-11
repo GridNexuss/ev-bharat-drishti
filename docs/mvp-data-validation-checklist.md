@@ -1,4 +1,4 @@
-# MVP Data-Validation Checklist -- Final Production Analytics Integration
+﻿# MVP Data-Validation Checklist -- Final Production Analytics Integration
 
 Independent reference baseline generated on branch `docs/mvp-data-validation-checklist` using `AnalyticsInputProvider` (`PR #58`), canonical model fixtures (`PR #57`), and `prepare_zone_supply_inputs` under frozen MVP rules (`PR #53`).
 
@@ -20,7 +20,7 @@ Independent reference baseline generated on branch `docs/mvp-data-validation-che
 
 - [ ] **No Zero-Imputation on Missing Inputs:** In `real_data` mode, missing VAHAN EV counts, traffic throughput, grid risk, and `38` OSM stations lacking `total_power_kw` produce `None` / explicit exclusion reasons (`calculation_status = incomplete` or `unavailable`, `gai_score = None`).
 - [ ] **Incomplete Category Guard:** Missing any vehicle category (`E-2W`, `E-3W`, `E-4W`, `E-Bus`) in a zone leaves zone `demand_kwh_day = None` rather than summing partial rows.
-- [ ] **All-10-Zone Min-Max Normalization & Scale:** GAI component scores (`energy_deficit=0.35`, `ev_to_charger_ratio=0.25`, `traffic_throughput=0.25`, `grid_risk=0.15`) normalize on a `0?1` scale across all 10 canonical zones (`PNQ-PAZ-01..10`) before any zone filter is applied (no weight redistribution on missing components), while final API `gai_score` is scaled to `0?100`.
+- [ ] **All-10-Zone Min-Max Normalization & Scale:** GAI component scores (`energy_deficit=0.35`, `ev_to_charger_ratio=0.25`, `traffic_throughput=0.25`, `grid_risk=0.15`) normalize on a `0-1` scale across all 10 canonical zones (`PNQ-PAZ-01..10`) before any zone filter is applied (no weight redistribution on missing components), while final API `gai_score` is scaled to `0-100`.
 
 ## 4. Expected Reference Outputs -- Selected Synthetic Demo Zones
 
