@@ -10,9 +10,8 @@ from uuid import UUID, uuid4
 import pytest
 from app.api.v1.endpoints import analytics as analytics_endpoint
 from app.api.v1.endpoints.analytics import (
-    get_analytics_engine,
+    get_analytics_input_provider,
     get_analytics_persister,
-    get_analytics_run_configuration,
 )
 from app.core.config import REPOSITORY_ROOT, Settings
 from app.database.session import get_database_engine, get_db
@@ -26,7 +25,6 @@ from app.services.analytics_orchestration import (
     AnalyticsEngineContext,
     AnalyticsOrchestrator,
     AnalyticsPolicyConflictError,
-    AnalyticsRunConfiguration,
 )
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine
@@ -184,11 +182,16 @@ def test_mixed_real_and_synthetic_inputs_keep_synthetic_records_out() -> None:
 # API Response & Schema Contracts
 
 class _ZoneRowsSession:
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        zone_codes: tuple[str, ...] = CANONICAL_ZONE_IDS,
+        *,
+        is_synthetic: bool = True,
+    ) -> None:
         self.engine = create_engine("sqlite://")
         self.rows = [
-            (code, None, f"QA boundary {code}", True, {"qa": "fixture"})
-            for code in CANONICAL_ZONE_IDS
+            (code, None, f"QA boundary {code}", is_synthetic, {"qa": "fixture"})
+            for code in zone_codes
         ]
         self.statements: list[object] = []
 
@@ -247,54 +250,38 @@ def _api_zone(run_id: UUID, code: str) -> dict[str, object]:
     }
 
 
-def test_api_post_contract_status_scales_and_synthetic_mapping(qa_client: TestClient) -> None:
-    session = _ZoneRowsSession()
+class _NoDbRealStationProvider(AnalyticsInputProvider):
+    def _load_real_station_inputs(
+        self,
+        engine: Engine,
+        dataset: object,
+    ) -> tuple[
+        tuple[Mapping[str, object], ...],
+        tuple[Mapping[str, object], ...],
+        tuple[Mapping[str, object], ...],
+    ]:
+        del engine, dataset
+        return (), (), ()
+
+
+def test_api_post_contract_status_scales_and_synthetic_mapping(
+    qa_client: TestClient,
+) -> None:
+    session = _ZoneRowsSession(("PNQ-PAZ-01",), is_synthetic=True)
     try:
         def get_test_db() -> Iterator[_ZoneRowsSession]:
             yield session
 
-        app.dependency_overrides[get_db] = get_test_db
-
-        def engine(context: AnalyticsEngineContext) -> Mapping[str, object]:
-            demo = AnalyticsInputProvider(_settings()).load("illustrative_demo")
-            result = run_analytics(
-                run_id=str(context.run_id),
-                stations=demo.stations or (),
-                demand_rows=demo.demand_rows,
-                demand_scenario=demo.demand_scenario,
-                zone_inputs=demo.zone_inputs,
-                traffic_inputs=demo.traffic_inputs,
-                grid_risk_inputs=demo.grid_risk_inputs,
-                zone_codes=[zone.zone_code for zone in context.zones],
-                include_synthetic_inputs=True,
-                stations_pre_assigned=True,
-                supply_scenario=demo.scenario_assumptions,
-            )
-            response = dict(result.response)
-            response["zones"] = [
-                dict(zone, qa_flags=["synthetic_demo"])
-                for zone in result.response["zones"]
-            ]
-            response["model_version"] = response["zones"][0]["model_version"]
-            return {
-                "response": response,
-                "excluded_stations": result.excluded_stations,
-                "scenario_provenance": dict(result.scenario_provenance),
-                "input_provenance": dict(result.input_provenance),
-            }
-
-        def persister(_engine: Engine, response: object, **_snapshots: object) -> UUID:
+        def persister(
+            _engine: Engine, response: object, **_snapshots: object
+        ) -> UUID:
             assert hasattr(response, "run_id")
             return UUID(response.run_id)  # type: ignore[attr-defined]
 
-        app.dependency_overrides[get_analytics_engine] = lambda: engine
+        app.dependency_overrides[get_db] = get_test_db
         app.dependency_overrides[get_analytics_persister] = lambda: persister
-        app.dependency_overrides[
-            get_analytics_run_configuration
-        ] = lambda: AnalyticsRunConfiguration(
-            scenario_snapshot={"fixture": "qa"},
-            provenance_snapshot={"fixture": "qa"},
-            include_synthetic_inputs=True,
+        app.dependency_overrides[get_analytics_input_provider] = (
+            lambda: AnalyticsInputProvider(_settings())
         )
 
         response = qa_client.post(
@@ -303,14 +290,57 @@ def test_api_post_contract_status_scales_and_synthetic_mapping(qa_client: TestCl
         )
         assert response.status_code == 201, response.text
         body = response.json()
+        assert len(body["zones"]) == 1
         zone = body["zones"][0]
         assert zone["zone_code"] == "PNQ-PAZ-01"
         assert zone["data_status"] == "synthetic"
+        assert zone["is_synthetic"] is True
+        qa_flags = zone["qa_flags"] or []
+        assert any("synthetic" in str(flag) for flag in qa_flags)
+        assert zone["model_version"] == body["model_version"]
         assert zone["gai_score"] == 74.91
         assert 0 <= zone["gai_score"] <= 100
         for value in zone["gai_components"].values():
             if isinstance(value, (int, float)):
                 assert 0 <= value <= 1
+    finally:
+        session.close()
+
+
+def test_api_post_production_adapter_real_data_mode_zero_fabrication(
+    qa_client: TestClient,
+) -> None:
+    session = _ZoneRowsSession(("PNQ-PAZ-01",), is_synthetic=False)
+    try:
+        def get_test_db() -> Iterator[_ZoneRowsSession]:
+            yield session
+
+        def persister(
+            _engine: Engine, response: object, **_snapshots: object
+        ) -> UUID:
+            assert hasattr(response, "run_id")
+            return UUID(response.run_id)  # type: ignore[attr-defined]
+
+        app.dependency_overrides[get_db] = get_test_db
+        app.dependency_overrides[get_analytics_persister] = lambda: persister
+        app.dependency_overrides[get_analytics_input_provider] = (
+            lambda: _NoDbRealStationProvider(_settings())
+        )
+
+        response = qa_client.post(
+            "/api/v1/analytics/runs",
+            json={"include_synthetic": False, "zone_codes": ["PNQ-PAZ-01"]},
+        )
+        assert response.status_code == 201, response.text
+        body = response.json()
+        assert len(body["zones"]) == 1
+        zone = body["zones"][0]
+        assert zone["zone_code"] == "PNQ-PAZ-01"
+        assert zone["is_synthetic"] is False
+        assert zone["gai_score"] is None
+        assert zone["calculation_status"] in {"incomplete", "unavailable"}
+        assert zone["missing_components"]
+        assert zone["model_version"] == body["model_version"]
     finally:
         session.close()
 
