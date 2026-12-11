@@ -83,31 +83,6 @@ export function filterZoneMetricsForMode(params: {
   return { isRunEligible: true, zoneMetricsByCode: syntheticFiltered };
 }
 
-const LEGACY_PILOT_TO_CANONICAL: Record<string, string> = {
-  Z01: 'PNQ-PAZ-01',
-  Z02: 'PNQ-PAZ-02',
-  Z03: 'PNQ-PAZ-03',
-  Z04: 'PNQ-PAZ-04',
-  Z05: 'PNQ-PAZ-05',
-  Z06: 'PNQ-PAZ-06',
-  Z07: 'PNQ-PAZ-07',
-  Z08: 'PNQ-PAZ-08',
-  Z09: 'PNQ-PAZ-09',
-  Z10: 'PNQ-PAZ-10',
-};
-
-/**
- * Resolves either a canonical zone code (PNQ-PAZ-01..10) or legacy pilot code (Z01..Z10)
- * to the canonical PNQ-PAZ-XX identifier.
- */
-export function toCanonicalZoneCode(code: string | null | undefined): string | null {
-  if (!code) return null;
-  const normalized = code.trim().toUpperCase();
-  if (/^PNQ-PAZ-(0[1-9]|10)$/.test(normalized)) {
-    return normalized;
-  }
-  return LEGACY_PILOT_TO_CANONICAL[normalized] ?? null;
-}
 
 /**
  * Formats an exact persisted backend GAI score without rounding away backend precision.
