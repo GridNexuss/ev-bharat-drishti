@@ -1,4 +1,5 @@
 import pytest
+from app.schemas.analytics import AnalyticsRunResponse
 
 from services.analytics.engine import ENGINE_MODEL_VERSION, run_analytics
 from services.analytics.gai.config import GAI_MODEL_VERSION
@@ -326,7 +327,15 @@ def test_partial_assigned_station_candidates_cannot_produce_complete_gai():
         item["calculation_status"] == "complete"
         for item in result.response["zones"][1:]
     )
-    AnalyticsRunResponse.model_validate(result.response)
+    public_response = {
+        **result.response,
+        "zones": [
+            {**zone, "model_version": result.response["model_version"]}
+            for zone in result.response["zones"]
+        ],
+    }
+    validated = AnalyticsRunResponse.model_validate(public_response)
+    assert validated.calculation_status == "incomplete"
 
 
 def test_engine_excludes_synthetic_supply_unless_explicitly_included():
