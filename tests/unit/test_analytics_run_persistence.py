@@ -156,7 +156,6 @@ def test_engine_and_gai_versions_survive_repository_round_trip() -> None:
         == "gai-model-v4"
     )
 
-
 def test_rejects_inconsistent_zone_engine_model_versions() -> None:
     with pytest.raises(ValueError, match="response is invalid"):
         _validated_response(

@@ -499,6 +499,11 @@ class AnalyticsOrchestrator:
             result_codes = [zone.zone_code for zone in response.zones]
             if len(result_codes) != len(set(result_codes)):
                 raise ValueError("Engine returned duplicate zone metrics.")
+            if any(
+                zone.model_version != response.model_version
+                for zone in response.zones
+            ):
+                raise ValueError("Engine result model versions are inconsistent.")
             expected_codes = {zone.zone_code for zone in zones}
             actual_codes = set(result_codes)
             if actual_codes != expected_codes:

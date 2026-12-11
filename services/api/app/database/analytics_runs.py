@@ -37,12 +37,12 @@ def _json_snapshot(value: Any, name: str, *, required: bool = False) -> dict[str
         raise ValueError(f"{name} must contain finite JSON values.") from exc
     return decoded
 
-
 def _validated_response(response: AnalyticsRunResponse | dict[str, Any]) -> AnalyticsRunResponse:
     # Pydantic does not revalidate an existing model instance by default. Dumping to
     # plain data first catches post-construction mutation before it reaches JSONB.
     if isinstance(response, AnalyticsRunResponse):
         response = response.model_dump(mode="python")
+
     try:
         parsed = AnalyticsRunResponse.model_validate(response)
         UUID(parsed.run_id)
@@ -52,6 +52,14 @@ def _validated_response(response: AnalyticsRunResponse | dict[str, Any]) -> Anal
     zone_codes = [zone.zone_code for zone in parsed.zones]
     if len(zone_codes) != len(set(zone_codes)):
         raise ValueError("Analytics run contains duplicate zone metrics.")
+
+    # The run-level model version must match every zone-level model version.
+    # The GAI component version is stored separately in effective_provenance.
+    if any(zone.model_version != parsed.model_version for zone in parsed.zones):
+        raise ValueError(
+            "Zone metric model_version must match the run model_version."
+        )
+
     return parsed
 
 
