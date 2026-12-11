@@ -14,11 +14,11 @@ function assert(condition: boolean, message: string): void {
 function makeMetric(overrides: Partial<ZoneAnalyticsMetrics>): ZoneAnalyticsMetrics {
   return {
     zone_code: 'PNQ-PAZ-01',
-    zone_name: 'Hinjawadi IT & West',
-    ev_count: 12000,
+    data_status: 'verified',
     demand_kwh_day: 48000,
     supply_kwh_day: 18000,
     deficit_kwh_day: 30000,
+    ev_count: 12000,
     charger_count: 14,
     ev_to_charger_ratio: 857.1,
     traffic_throughput: 95000,
@@ -28,20 +28,25 @@ function makeMetric(overrides: Partial<ZoneAnalyticsMetrics>): ZoneAnalyticsMetr
     grid_risk_metric: 'feeder_load_ratio',
     grid_risk_source: 'msedcl_feeder_snapshot',
     gai_components: {
-      demand_deficit: 0.72,
-      ev_to_charger: 0.68,
-      traffic_throughput: 0.64,
-      grid_risk: 0.42,
+      energy_deficit_score: 0.72,
+      ev_to_charger_ratio_score: 0.68,
+      traffic_throughput_score: 0.64,
+      grid_risk_score: 0.42,
+      weights: {
+        energy_deficit: 0.35,
+        ev_to_charger_ratio: 0.25,
+        traffic_throughput: 0.25,
+        grid_risk: 0.15,
+      },
     },
     gai_score: 64.5,
     missing_components: [],
     calculation_status: 'complete',
-    data_status: 'verified',
+    model_version: 'gai-v1.0.0',
     source_ids: ['src-1'],
     source_names: ['Canonical Pune Dataset'],
     is_synthetic: false,
     qa_flags: [],
-    model_version: 'gai-v1.0.0',
     ...overrides,
   };
 }
@@ -52,13 +57,13 @@ function makeRun(
 ): StoredAnalyticsRunResponse {
   return {
     run_id: runId,
-    execution_status: 'succeeded',
     calculation_status: 'complete',
     model_version: 'gai-v1.0.0',
-    requested_zone_codes: ['PNQ-PAZ-01'],
-    include_synthetic: effectiveIncludeSynthetic === true,
     zones: [],
-    request_snapshot: {},
+    request_snapshot: {
+      zone_codes: ['PNQ-PAZ-01'],
+      include_synthetic: typeof effectiveIncludeSynthetic === 'boolean' ? effectiveIncludeSynthetic : null,
+    },
     scenario_snapshot: {},
     provenance_snapshot:
       effectiveIncludeSynthetic === undefined
