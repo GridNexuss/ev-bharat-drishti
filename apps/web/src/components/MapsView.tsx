@@ -45,7 +45,11 @@ import {
   runOptimisation,
 } from '../services/api';
 import { BackendDataState } from '../hooks/useBackendData';
-import { filterZoneMetricsForMode } from '../utils/analyticsProvenance';
+import {
+  filterZoneMetricsForMode,
+  formatExactGaiScore,
+  toCanonicalZoneCode,
+} from '../utils/analyticsProvenance';
 import {
   classifyStationProvenance,
   getZoneFeatureCentroid,
@@ -768,17 +772,18 @@ export const MapsView: React.FC<MapsViewProps> = ({
     }));
   };
 
-  const matchedPilotZone = useMemo(
-    () =>
-      isDemoMode
-        ? PUNE_ZONES.find(
-            (z) =>
-              z.id.toLowerCase() === selectedZoneId.toLowerCase() ||
-              z.code.toLowerCase() === selectedZoneId.toLowerCase()
-          ) ?? PUNE_ZONES[0]
-        : null,
-    [isDemoMode, selectedZoneId]
-  );
+  const matchedPilotZone = useMemo(() => {
+    if (!isDemoMode) return null;
+    const targetCanonical = toCanonicalZoneCode(selectedZoneId);
+    return (
+      PUNE_ZONES.find((z) => {
+        if (z.id.toLowerCase() === selectedZoneId.toLowerCase()) return true;
+        if (z.code.toLowerCase() === selectedZoneId.toLowerCase()) return true;
+        const zoneCanonical = toCanonicalZoneCode(z.code);
+        return targetCanonical !== null && zoneCanonical === targetCanonical;
+      }) ?? PUNE_ZONES[0]
+    );
+  }, [isDemoMode, selectedZoneId]);
 
   const selectedApiZoneMeta = useMemo(() => {
     if (isDemoMode || !apiZones?.features?.length) return null;
@@ -857,19 +862,26 @@ export const MapsView: React.FC<MapsViewProps> = ({
 
   const selectedDemoPersistedMetric = useMemo(() => {
     if (!isDemoMode || !matchedPilotZone) return null;
-    return demoPersistedZoneMetricsByCode[matchedPilotZone.code] ?? null;
+    const canonicalCode = toCanonicalZoneCode(matchedPilotZone.code);
+    return (
+      (canonicalCode ? demoPersistedZoneMetricsByCode[canonicalCode] : undefined) ??
+      demoPersistedZoneMetricsByCode[matchedPilotZone.code] ??
+      null
+    );
   }, [isDemoMode, matchedPilotZone, demoPersistedZoneMetricsByCode]);
 
   const selectedZoneGai = useMemo<number | null>(() => {
     if (isDemoMode) {
       if (!matchedPilotZone) return null;
-      const persistedDemoGai =
-        selectedDemoPersistedMetric &&
-        selectedDemoPersistedMetric.calculation_status === 'complete' &&
-        typeof selectedDemoPersistedMetric.gai_score === 'number'
+      if (hasPersistedSyntheticDemoMetrics) {
+        return selectedDemoPersistedMetric &&
+          selectedDemoPersistedMetric.calculation_status === 'complete' &&
+          typeof selectedDemoPersistedMetric.gai_score === 'number' &&
+          Number.isFinite(selectedDemoPersistedMetric.gai_score)
           ? selectedDemoPersistedMetric.gai_score
           : null;
-      const base = persistedDemoGai !== null ? persistedDemoGai : computeGaiScore(matchedPilotZone, weights);
+      }
+      const base = computeGaiScore(matchedPilotZone, weights);
       const addedInZone = simulatedHubIds.filter((id) => {
         const site = allProposedHubs.find((s) => s.id === id);
         return site?.zoneId === matchedPilotZone.id;
@@ -879,7 +891,8 @@ export const MapsView: React.FC<MapsViewProps> = ({
     if (
       selectedPersistedMetric &&
       selectedPersistedMetric.calculation_status === 'complete' &&
-      typeof selectedPersistedMetric.gai_score === 'number'
+      typeof selectedPersistedMetric.gai_score === 'number' &&
+      Number.isFinite(selectedPersistedMetric.gai_score)
     ) {
       return selectedPersistedMetric.gai_score;
     }
@@ -887,6 +900,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
   }, [
     isDemoMode,
     matchedPilotZone,
+    hasPersistedSyntheticDemoMetrics,
     selectedDemoPersistedMetric,
     weights,
     simulatedHubIds,
@@ -1021,18 +1035,30 @@ export const MapsView: React.FC<MapsViewProps> = ({
       ? {
           type: 'FeatureCollection',
           features: PUNE_ZONES.map((zone) => {
-            const persistedDemo = demoPersistedZoneMetricsByCode[zone.code] ?? null;
-            const baseGai =
-              persistedDemo &&
-              persistedDemo.calculation_status === 'complete' &&
-              typeof persistedDemo.gai_score === 'number'
+            const canonicalCode = toCanonicalZoneCode(zone.code) ?? zone.code;
+            const persistedDemo =
+              demoPersistedZoneMetricsByCode[canonicalCode] ??
+              demoPersistedZoneMetricsByCode[zone.code] ??
+              null;
+            const gai: number | null = hasPersistedSyntheticDemoMetrics
+              ? persistedDemo &&
+                persistedDemo.calculation_status === 'complete' &&
+                typeof persistedDemo.gai_score === 'number' &&
+                Number.isFinite(persistedDemo.gai_score)
                 ? persistedDemo.gai_score
-                : computeGaiScore(zone, weights);
-            const addedInZone = simulatedHubIds.filter(
-              (id) => allProposedHubs.find((s) => s.id === id)?.zoneId === zone.id
-            ).length;
-            const gai = Math.max(12, baseGai - addedInZone * 11);
-            const tier = getGapTier(gai);
+                : null
+              : Math.max(
+                  12,
+                  computeGaiScore(zone, weights) -
+                    simulatedHubIds.filter(
+                      (id) => allProposedHubs.find((s) => s.id === id)?.zoneId === zone.id
+                    ).length *
+                      11
+                );
+            const tier =
+              gai !== null
+                ? getGapTier(gai)
+                : { label: 'N/A', color: '#64748b' };
             const isSelected = zone.id === (matchedPilotZone?.id ?? selectedZoneId);
             return {
               type: 'Feature',
@@ -1043,9 +1069,11 @@ export const MapsView: React.FC<MapsViewProps> = ({
               },
               properties: {
                 zoneId: zone.id,
-                zoneCode: zone.code,
+                zoneCode: canonicalCode,
                 zoneName: zone.name,
-                sourceName: 'Illustrative Demo Fixture',
+                sourceName: hasPersistedSyntheticDemoMetrics
+                  ? 'Persisted Synthetic Demo Run'
+                  : 'Illustrative Demo Fixture',
                 isSynthetic: true,
                 isMclpCovered: false,
                 gai,
@@ -1212,6 +1240,8 @@ export const MapsView: React.FC<MapsViewProps> = ({
     coveredZoneCodes,
     isDemoMode,
     zoneMetricsByCode,
+    demoPersistedZoneMetricsByCode,
+    hasPersistedSyntheticDemoMetrics,
     hasPersistedDemandData,
   ]);
 
@@ -1368,41 +1398,47 @@ export const MapsView: React.FC<MapsViewProps> = ({
     if (visibleLayers.gap) {
       if (isDemoMode) {
         PUNE_ZONES.forEach((zone) => {
-          const persistedDemo = demoPersistedZoneMetricsByCode[zone.code] ?? null;
-          const baseDemoGai =
-            persistedDemo &&
-            persistedDemo.calculation_status === 'complete' &&
-            typeof persistedDemo.gai_score === 'number'
+          const canonicalCode = toCanonicalZoneCode(zone.code) ?? zone.code;
+          const persistedDemo =
+            demoPersistedZoneMetricsByCode[canonicalCode] ??
+            demoPersistedZoneMetricsByCode[zone.code] ??
+            null;
+          const gai: number | null = hasPersistedSyntheticDemoMetrics
+            ? persistedDemo &&
+              persistedDemo.calculation_status === 'complete' &&
+              typeof persistedDemo.gai_score === 'number' &&
+              Number.isFinite(persistedDemo.gai_score)
               ? persistedDemo.gai_score
-              : computeGaiScore(zone, weights);
-          const gai = Math.max(
-            12,
-            Math.round(baseDemoGai) -
-              simulatedHubIds.filter(
-                (id) => allProposedHubs.find((s) => s.id === id)?.zoneId === zone.id
-              ).length *
-                11
-          );
-          const zTier = getGapTier(gai);
+              : null
+            : Math.max(
+                12,
+                computeGaiScore(zone, weights) -
+                  simulatedHubIds.filter(
+                    (id) => allProposedHubs.find((s) => s.id === id)?.zoneId === zone.id
+                  ).length *
+                    11
+              );
+          const zTier = gai !== null ? getGapTier(gai) : null;
           const isSelected = zone.id === (matchedPilotZone?.id ?? selectedZoneId);
+          const badgeColor = zTier ? zTier.color : '#64748b';
 
           const pillBtn = el(
             'button',
             `display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:9999px;cursor:pointer;background:${
               isSelected ? '#059669' : 'rgba(10,29,66,0.92)'
-            };border:1px solid ${isSelected ? '#a7f3d0' : zTier.color};color:#ffffff;font-size:11px;font-weight:700;white-space:nowrap;box-shadow:0 4px 12px rgba(10,29,66,0.28);`
+            };border:1px solid ${isSelected ? '#a7f3d0' : badgeColor};color:#ffffff;font-size:11px;font-weight:700;white-space:nowrap;box-shadow:0 4px 12px rgba(10,29,66,0.28);`
           );
           pillBtn.type = 'button';
           pillBtn.append(
             el(
               'span',
-              `width:7px;height:7px;border-radius:9999px;background:${zTier.color};display:inline-block;`
+              `width:7px;height:7px;border-radius:9999px;background:${badgeColor};display:inline-block;`
             ),
             el('span', undefined, zone.shortName),
             el(
               'span',
               `color:${isSelected ? '#d1fae5' : '#cbd5e1'};font-weight:600;`,
-              String(gai)
+              formatExactGaiScore(gai)
             )
           );
           pillBtn.addEventListener('click', (e) => {
@@ -1458,7 +1494,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
             el(
               'span',
               `color:${isSelected ? '#d1fae5' : '#cbd5e1'};font-weight:600;`,
-              persistedGai !== null ? `GAI: ${Math.round(persistedGai)}` : 'GAI: N/A'
+              persistedGai !== null ? `GAI: ${formatExactGaiScore(persistedGai)}` : 'GAI: N/A'
             )
           );
           pillBtn.addEventListener('click', (e) => {
@@ -1499,7 +1535,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
         );
 
         const popup = new maplibregl.Popup({ offset: 14, maxWidth: '295px' }).setDOMContent(
-          buildProposedHubPopupNode(site, isSim, pinColor, routingLabel, isDemoMode)
+          buildProposedHubPopupNode(site, isSim, pinColor, routingLabel, isDemoMode && !hasPersistedSyntheticDemoMetrics)
         );
 
         const marker = new maplibregl.Marker({ element: markerNode })
@@ -1526,6 +1562,8 @@ export const MapsView: React.FC<MapsViewProps> = ({
     apiZones,
     isDemoMode,
     zoneMetricsByCode,
+    demoPersistedZoneMetricsByCode,
+    hasPersistedSyntheticDemoMetrics,
   ]);
 
   // Smooth flyTo when Quick Zone Jump or Focus Site changes
@@ -1617,8 +1655,8 @@ export const MapsView: React.FC<MapsViewProps> = ({
       : null;
 
   const activeZoneCode = isDemoMode
-    ? demoZone?.code ?? selectedZoneId
-    : selectedApiZoneMeta?.properties.zone_code ?? 'Unavailable';
+    ? (toCanonicalZoneCode(demoZone?.code) ?? demoZone?.code ?? selectedZoneId)
+    : selectedApiZoneMeta?.properties.zone_code ?? 'N/A';
   const activeZoneLabel = isDemoMode
     ? demoZone?.shortName ?? selectedZoneId
     : selectedApiZoneMeta?.properties.zone_name ?? 'Unavailable';
@@ -2003,7 +2041,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
             </div>
 
             {/* Active Simulation Toast inside Map (Demo Mode only) */}
-            {isDemoMode && simulatedHubIds.length > 0 && (
+            {isDemoMode && !hasPersistedSyntheticDemoMetrics && simulatedHubIds.length > 0 && (
               <div className="absolute bottom-3 right-3 z-10 flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-white/95 backdrop-blur-md px-3.5 py-2 text-xs text-emerald-900 shadow-lg">
                 <Sparkles className="h-4 w-4 text-emerald-600 shrink-0" />
                 <span>
@@ -2045,14 +2083,20 @@ export const MapsView: React.FC<MapsViewProps> = ({
             <div className="flex flex-wrap gap-2">
               {isDemoMode ? (
                 PUNE_ZONES.map((z) => {
-                  const persistedDemo = demoPersistedZoneMetricsByCode[z.code] ?? null;
-                  const gai =
-                    persistedDemo &&
-                    persistedDemo.calculation_status === 'complete' &&
-                    typeof persistedDemo.gai_score === 'number'
-                      ? Math.round(persistedDemo.gai_score)
-                      : computeGaiScore(z, weights);
-                  const zTier = getGapTier(gai);
+                  const canonicalCode = toCanonicalZoneCode(z.code) ?? z.code;
+                  const persistedDemo =
+                    demoPersistedZoneMetricsByCode[canonicalCode] ??
+                    demoPersistedZoneMetricsByCode[z.code] ??
+                    null;
+                  const gai: number | null = hasPersistedSyntheticDemoMetrics
+                    ? persistedDemo &&
+                      persistedDemo.calculation_status === 'complete' &&
+                      typeof persistedDemo.gai_score === 'number' &&
+                      Number.isFinite(persistedDemo.gai_score)
+                      ? persistedDemo.gai_score
+                      : null
+                    : computeGaiScore(z, weights);
+                  const zTier = gai !== null ? getGapTier(gai) : null;
                   const active = z.id === (matchedPilotZone?.id ?? selectedZoneId);
                   return (
                     <button
@@ -2066,15 +2110,16 @@ export const MapsView: React.FC<MapsViewProps> = ({
                     >
                       <span
                         className="w-2 h-2 rounded-full"
-                        style={{ backgroundColor: zTier.color }}
+                        style={{ backgroundColor: zTier ? zTier.color : '#64748b' }}
                       />
+                      <span className="font-mono text-[10px] opacity-80">{canonicalCode}</span>
                       <span>{z.shortName}</span>
                       <span
                         className={`font-mono text-[10px] ${
                           active ? 'text-emerald-300' : 'text-slate-500'
                         }`}
                       >
-                        {gai}
+                        {formatExactGaiScore(gai)}
                       </span>
                     </button>
                   );
@@ -2121,7 +2166,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                             : 'text-slate-400'
                         }`}
                       >
-                        {persistedGai !== null ? Math.round(persistedGai) : 'N/A'}
+                        {formatExactGaiScore(persistedGai)}
                       </span>
                     </button>
                   );
@@ -2176,9 +2221,11 @@ export const MapsView: React.FC<MapsViewProps> = ({
                 >
                   {selectedZoneGai !== null
                     ? isDemoMode
-                      ? `Weighted GAI (Demo) ${selectedZoneGai}/100`
-                      : `Weighted GAI ${Math.round(selectedZoneGai)}/100`
-                    : 'Weighted GAI: Unavailable'}
+                      ? hasPersistedSyntheticDemoMetrics
+                        ? `Weighted GAI (Synthetic Run) ${formatExactGaiScore(selectedZoneGai)}/100`
+                        : `Weighted GAI (Demo) ${formatExactGaiScore(selectedZoneGai)}/100`
+                      : `Weighted GAI ${formatExactGaiScore(selectedZoneGai)}/100`
+                    : 'Weighted GAI: N/A'}
                 </span>
               </div>
 
@@ -2187,7 +2234,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                   <div className="text-[11px] text-slate-500">EV Fleet ({selectedVehicle})</div>
                   <div className="text-lg font-bold text-[#0b1f44] mt-0.5">
-                    {zoneEvs !== null ? zoneEvs.toLocaleString() : 'Unavailable'}
+                    {zoneEvs !== null ? zoneEvs.toLocaleString() : 'N/A'}
                   </div>
                 </div>
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
@@ -2199,7 +2246,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                         <span className="text-xs font-normal text-slate-500">kWh</span>
                       </>
                     ) : (
-                      'Unavailable'
+                      'N/A'
                     )}
                   </div>
                 </div>
@@ -2237,7 +2284,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                         )}
                       </>
                     ) : (
-                      'Unavailable'
+                      'N/A'
                     )}
                   </div>
                 </div>
@@ -2440,7 +2487,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                             {site.capacityKw} kW · ₹{site.capexLakh}L · {site.dataStatus}
                           </div>
                         </div>
-                        {isDemoMode ? (
+                        {isDemoMode && !hasPersistedSyntheticDemoMetrics ? (
                           <button
                             onClick={() => toggleSimulatedHub(site.id)}
                             className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${

@@ -4,6 +4,7 @@ import {
   getEffectiveIncludeSyntheticInputs,
   isAnalyticsRunCurrent,
 } from './analyticsProvenance';
+import { toCanonicalZoneCode, formatExactGaiScore } from './analyticsProvenance';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) {
@@ -191,4 +192,25 @@ export function runAnalyticsProvenanceTests(): void {
 }
 
 runAnalyticsProvenanceTests();
+
+// 7. Canonical zone code mapping across all 10 zones (PNQ-PAZ-01..10 & Z01..Z10)
+for (let i = 1; i <= 10; i += 1) {
+  const padded = String(i).padStart(2, '0');
+  const canonical = `PNQ-PAZ-${padded}`;
+  const legacy = `Z${padded}`;
+  assert(toCanonicalZoneCode(canonical) === canonical, `Expected ${canonical} to resolve to ${canonical}`);
+  assert(toCanonicalZoneCode(legacy) === canonical, `Expected ${legacy} to resolve to ${canonical}`);
+  assert(
+    toCanonicalZoneCode(legacy.toLowerCase()) === canonical,
+    `Expected ${legacy.toLowerCase()} to resolve to ${canonical}`
+  );
+}
+assert(toCanonicalZoneCode('UNKNOWN-99') === null, 'Unknown zone code should return null');
+
+// 8. Exact persisted GAI score formatting (preserves backend decimals, returns N/A when missing)
+assert(formatExactGaiScore(74.62) === '74.62', 'Should preserve decimal precision');
+assert(formatExactGaiScore(68) === '68', 'Should preserve integer score');
+assert(formatExactGaiScore(null) === 'N/A', 'Null score should format as N/A');
+assert(formatExactGaiScore(undefined) === 'N/A', 'Undefined score should format as N/A');
+
 console.log('analyticsProvenance unit tests passed (all assertions verified)!');

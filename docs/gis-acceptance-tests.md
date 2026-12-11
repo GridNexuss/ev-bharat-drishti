@@ -9,7 +9,7 @@
 ## Mode & Provenance Rules Under Test
 
 1. **Real-Data Mode (`isDemoMode === false`, default):**
-   - Renders canonical PostGIS planning zones (`PNQ-PAZ-01..10`) and stations (`41` records; `38` non-synthetic, `3` synthetic explicitly separated).
+   - Renders canonical PostGIS planning zones (`PNQ-PAZ-01..10`) and stations (`38` OSM records from `SRC-OSM-01` + `3` unverified sample seeds = `41` total in the controlled PostGIS environment; `111` explicitly labelled `synthetic_demo` stations exist separately in `data/model_inputs/pune_synthetic_demo_inputs.json` for Demo Mode supply inputs).
    - Persisted analytics render **only** when:
      - `analyticsRunId` is set and matches `analyticsRun.run_id` at render time,
      - `analyticsRun.provenance_snapshot.orchestration.effective_include_synthetic_inputs === false` (missing, `null`, non-boolean, or `true` fails closed), and
@@ -28,8 +28,8 @@
 - **Steps:**
   1. Inspect map polygon layers, zone pills, Quick Zone Jump bar, Layer Controls, and Zone Inspector.
 - **Expected Result:**
-  - `10` canonical Pune planning zones (`PNQ-PAZ-01..10`) and `41` PostGIS stations render.
-  - Zone pills and Quick Zone Jump display `GAI: N/A`; Zone Inspector displays `Weighted GAI: Unavailable`.
+  - `10` canonical Pune planning zones (`PNQ-PAZ-01..10`) and `41` PostGIS stations (`38` OSM + `3` sample seeds) render.
+  - Zone pills and Quick Zone Jump display `GAI: N/A`; Zone Inspector displays `Weighted GAI: N/A` and `N/A` for missing persisted metrics.
   - `Demand Heat` layer toggle is disabled (`N/A`).
   - Zero static demo fixtures are substituted into Real-Data Mode.
 - **Status:** Verified (Baseline `main`).
@@ -91,7 +91,7 @@
   2. Switch basemaps (`Street`, `Navy`, `Satellite`, `Offline Grid`) and simulate offline tile errors.
   3. Run MCLP optimization with default budget (`250L / 15m`) and zero budget (`0L`).
 - **Expected Result:**
-  - Station filter counts match PostGIS properties (`All`: `41`, `access=yes`: `16`, `Fast ≥50kW`: `0`, `Unknowns`: `41` preserved as `Unavailable`).
+  - Station filter counts match PostGIS properties (`All`: `41` [`38` OSM + `3` sample seeds], `access=yes`: `16`, `Fast ≥50kW`: `0` among OSM records with `total_power_kw: null`, `Unknowns`: `41` preserved as `Unavailable`).
   - Routing badge reports `Valhalla Road Network` (`valhalla_road_network`) when Valhalla responds and `Haversine Circuity Estimate` (`haversine_circuity_estimate`) when offline.
   - `0L` budget returns `0` proposed hubs without falling back to demo sites.
   - `Offline Grid` renders embedded SVG tiles cleanly with zero network dependency.
@@ -104,7 +104,7 @@
   2. Inspect zone GAI pills, Quick Zone Jump, and Zone Inspector (with and without a persisted synthetic `run_id`).
   3. Toggle **Illustrative Demo Mode** OFF.
 - **Expected Result:**
-  - With Demo Mode ON and no synthetic `run_id`, pilot fixtures (`8` zones, `24` stations, simulated hubs) render clearly badged `Demo`.
+  - With Demo Mode ON and no synthetic `run_id`, static pilot fixtures (`10` zones mapped to `PNQ-PAZ-01..10`, `16` static pilot stations in `puneData.ts`, simulated hubs) render clearly badged `Demo`, kept strictly separate from persisted synthetic runs (`111` `synthetic_demo` stations in `pune_synthetic_demo_inputs.json`).
   - With Demo Mode ON and an active persisted synthetic `run_id` (`effective_include_synthetic_inputs === true`), persisted synthetic zone GAI scores and metrics render explicitly labeled `Persisted Synthetic Demo`.
   - Toggling Demo Mode OFF immediately clears Demo metrics and restores strict Real-Data Mode with zero bleed-through.
 - **Status:** Verified (Mode isolation & synthetic Demo selector verified; live synthetic run check ready).
