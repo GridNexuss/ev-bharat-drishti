@@ -1,6 +1,8 @@
 # Analytics API Integration Contract
 
-**Status:** persistence and read APIs are implemented; POST run orchestration remains pending.
+**Status:** persistence and read APIs are implemented. The POST orchestration
+endpoint foundation is registered, but production execution is unavailable until
+the engine, adapter and resolved run configuration are integrated.
 
 **Scope:** zone analytics runs, persisted results, and frontend retrieval. This
 document complements the provisional schemas in
@@ -43,23 +45,67 @@ marked provisional in code and must not be treated as final product calibration.
 - These retrieval endpoints preserve stored nulls and provenance and never
   recalculate results. Unexpected server errors use sanitized error responses.
 
+### Implemented POST endpoint foundation
+
+- `POST /api/v1/analytics/runs` accepts the existing `AnalyticsRunRequest` and
+  returns `AnalyticsRunResponse` with HTTP 201 and `Location` only after the
+  injected orchestrator reports successful persistence.
+- Invalid requested zones return 422. An unavailable engine or unresolved
+  required configuration returns 503. Internal engine, output-validation, and
+  persistence failures return a sanitized 500.
+- The production engine and scenario/provenance configuration providers are
+  intentionally unavailable by default. This foundation does not calculate
+  analytics or implement analytical input inclusion rules.
+- The API resolves omitted or `null` `include_synthetic` to `false`; explicit
+  `true` opts in. Non-boolean values are rejected, and a request conflicting
+  with an explicitly configured policy returns 422. This API boundary policy
+  does not settle how the analytical adapter filters its inputs.
+- `ZoneAnalyticsMetrics.is_synthetic` accepts only a strict boolean or `null`.
+  Integer and string boolean substitutes are rejected before persistence for
+  both list-valued and tuple-valued engine zone collections.
+- The engine boundary is a structural `AnalyticsEngineResult` envelope with
+  `response`, tuple-valued `excluded_stations`, `scenario_provenance`, and
+  `input_provenance`. The API validates `response` against
+  `AnalyticsRunResponse`; production dependency wiring requires the full
+  envelope. Direct responses remain supported only by orchestration unit tests.
+- Effective engine scenario provenance is persisted beside the requested
+  scenario snapshot. Caller metadata, orchestration metadata, engine input
+  provenance, and excluded stations have separate keys. Envelope metadata is
+  copied, checked as finite JSON, and cannot replace orchestration fields.
+- Request, scenario, and provenance inputs are copied before they are passed to
+  the engine. The persisted provenance snapshot records selected `zone_code`
+  values, the explicit synthetic-input policy, and each planning boundary's
+  separate source and synthetic provenance.
+- The persisted provenance object nests the caller's original metadata under
+  `source_provenance` (retaining the established snapshot key); its
+  `orchestration` object contains `selected_zone_codes`,
+  `effective_include_synthetic_inputs`, and ordered
+  `planning_boundary_provenance` entries (`zone_code`, source ID/name,
+  boundary `is_synthetic`, and boundary properties). The separate
+  `engine_provenance` object contains `input_provenance` and `excluded_stations`.
+  Existing stored runs using `source_provenance` remain compatible.
+
 ### Proposed decisions in this document
 
-The synchronous POST response, `Location` header, scenario parameters, and
-recommended synthetic-data default below remain proposals. The implemented GET
-contracts above are backed by schemas and tests.
+Scenario parameters and whether runs should be synchronous or queued remain
+unresolved. The POST response and error envelope are implemented, but the
+production endpoint remains unavailable until required providers are integrated.
 
 ### Unresolved dependencies
 
 The scenario parameter schema, zone-to-engine identifier mapping, data/source
-aggregation rules, synthetic inclusion policy, GAI definitions and calibration,
-zero-charger policy, run lifecycle/retention, and engine failure semantics are
-not finalized. Do not implement or advertise them as settled behavior.
+aggregation rules, analytical input filtering and provenance rules, GAI
+definitions and calibration, zero-charger policy, run lifecycle/retention, and
+engine failure semantics are not finalized. Do not implement or advertise them
+as settled behavior.
 
 ## Current backend state
 
 - `main.py` registers the analytics router before the zone router so the literal
   `/zones/metrics` route cannot be captured by `/zones/{zone_code}`.
+- The POST route is registered and dependency-overridable. Its production engine
+  dependency returns unavailable until Dhruv's engine, Tanveer's adapter, and
+  resolved run configuration are supplied.
 - `AnalyticsRunRequest`, `AnalyticsRunResponse`,
   `PaginatedZoneAnalyticsMetricsResponse`, and `ZoneAnalyticsMetrics` exist.
   They validate shape, finite values, provenance fields, and GAI completeness;
@@ -70,7 +116,62 @@ not finalized. Do not implement or advertise them as settled behavior.
   repository stores validated results but does not calculate them.
 - `services/etl/loading/postgis_loader.py` maps the zone input's `zone_id` (or
   `zone_code`) to the public `zones.zone_code`. No shared analytics zone adapter
-  or demand/supply/GAI engine interface is currently present.
+  contract or demand/supply/GAI engine interface is currently agreed. Tanveer's
+  `services/etl/mapping/zone_adapter.py` provides canonical mapping and supply
+  input preparation, but it is not yet the analytics-run adapter contract.
+
+## Analytics input file configuration
+
+`Settings` defaults to the committed
+`data/model_inputs/pune_real_model_inputs.json` and
+`data/model_inputs/pune_synthetic_demo_inputs.json` files. `ANALYTICS_REAL_INPUT_FILE`
+and `ANALYTICS_DEMO_INPUT_FILE` can independently override those paths. Absolute
+paths are used as supplied; relative paths resolve from the repository root,
+independent of the process working directory. A blank override disables that
+input kind. The paths are independent: requesting `real_data` never falls back
+to the illustrative-demo file, or vice versa.
+
+`AnalyticsInputProvider.load("real_data")` and
+`AnalyticsInputProvider.load("illustrative_demo")` explicitly select and
+validate a file using Tanveer PR #57's canonical structure. The supported root
+`dataset_kind` values are `real_analytical_inputs` and `synthetic_demo_only`;
+the provider does not define a competing `schema_version`/scalar-metric format.
+Both datasets preserve canonical `zone_inputs` and `demand_rows`; applicable
+datasets also contain `traffic_inputs`, `grid_risk_inputs`, `stations`, and
+`scenario_assumptions`. Zone-series mappings must cover the canonical zones.
+Null real values remain null, and the real dataset's `unavailable_real_datasets`
+describes unavailable series without substituting zero.
+
+Real analytical input files carry source catalog metadata and synthetic pilot
+boundary provenance separately. They do not carry station records: real
+stations remain sourced from PostGIS. Illustrative demo station records are
+accepted only from the separately configured `synthetic_demo_only` file and
+must retain their `synthetic_demo` labels. Planning-boundary provenance remains
+synthetic in either mode and does not make analytical inputs synthetic by
+itself. Root, row, and station provenance is checked against the selected mode;
+the two files cannot act as fallback for one another.
+
+The provider rejects duplicate JSON keys, conflicting `zone_code`, `zone_id`,
+or `id` values, duplicate canonical `(zone_code, vehicle_type)` demand rows,
+non-finite or out-of-range values, and duplicate station identities. It reuses
+Tanveer's `resolve_canonical_zone_id`, `validate_unique_demand_rows`,
+`quarantine_zone_metric_inputs`, and `prepare_zone_supply_inputs` validation.
+Demand rows retain their inline `vehicle_count`, `vmt_km_day`, `energy_kwh_km`,
+and `public_share` fields. For synthetic demo input, the sum of vehicle counts
+by zone must match the zone's `ev_count`; station count and power must also
+match the zone's `charger_count` and `installed_power_kw`. The provider does
+not transform these rows into an engine-specific shape or apply any demand
+factor. The engine adapter must agree how to map `public_share` and ensure it
+is consumed once.
+
+This provider remains provisional and is not registered as the production
+engine or connected to POST orchestration while PR #53 is pending. It preserves
+canonical demand rows and their inline vehicle parameters without selecting an
+engine-specific row or parameter-override shape. The final adapter must agree
+how `public_share`, scenario assumptions, real PostGIS stations, demo station
+fixtures, traffic and grid-risk inputs map to the integrated engine, and must
+consume each input exactly once. Missing or uncalibrated inputs remain
+unavailable; the provider does not supply defaults or duplicate formulas.
 
 ## Proposed service boundaries
 
@@ -121,31 +222,30 @@ policy.
 
 ## Route contracts
 
-The two GET routes below are implemented. Run creation remains a proposal and
-must be agreed with the integration owners before implementation.
-
-### Pending: `POST /api/v1/analytics/runs`
+### `POST /api/v1/analytics/runs`
 
 Use the existing `AnalyticsRunRequest` filters: optional `zone_codes` and
-`include_synthetic`. `zone_codes` are trimmed, nonblank, and unique. Extend the
+nullable `include_synthetic`. `zone_codes` are trimmed, nonblank, and unique;
+`include_synthetic` accepts only a boolean or null. Extend the
 request only after Dhruv and the product owner agree on a versioned scenario
 object and its fields. Persist the effective scenario (including resolved
-defaults), not just the caller's partial input. Until the synthetic inclusion
-policy is agreed, do not silently interpret `null` as an undocumented choice.
+defaults), not just the caller's partial input.
 
-Proposed validation: an unknown requested `zone_code` returns 422; a known zone
-with missing input remains in the result as incomplete or unavailable.
-Recommended synthetic policy for owner review: default to excluding synthetic
-inputs and require an explicit opt-in. The existing nullable schema does not
-implement that policy yet.
+An unknown requested `zone_code` returns 422; a known zone with missing input
+remains in the result as incomplete or unavailable. At the API boundary,
+omitted or null `include_synthetic` resolves to false, and explicit true opts
+in; conflict with an explicit configuration policy returns 422. The analytical
+adapter's concrete input filtering and provenance rules remain unresolved.
+Synthetic planning boundaries remain canonical zones and their provenance is
+recorded separately from metric input provenance; boundary synthetic status
+alone does not exclude a zone.
 
-Proposed behavior: calculate synchronously, persist a successful or
-partially available run atomically, return `201 Created` with
-`AnalyticsRunResponse`, and set `Location` to
-`/api/v1/analytics/runs/{run_id}`. The response contains `run_id`, aggregate
-`calculation_status`, `model_version`, and one `ZoneAnalyticsMetrics` entry per
-selected canonical zone. Whether the run should be synchronous or queued remains
-an implementation decision if engine latency requires it.
+On success, return `201 Created` with `AnalyticsRunResponse` and set `Location`
+to `/api/v1/analytics/runs/{run_id}` only after atomic persistence succeeds.
+Return 422 for invalid requested zones, 503 when the engine or required run
+configuration is unavailable, and a sanitized 500 for internal execution,
+validation, or persistence errors. The production engine is currently
+unavailable. Whether live runs should be synchronous or queued remains open.
 
 ### `GET /api/v1/analytics/runs/{run_id}`
 
@@ -170,11 +270,10 @@ the literal `metrics` route before the dynamic `{zone_code}` route, or put it in
 a router included before the zone detail route. Add an acceptance test proving
 `metrics` is never interpreted as a zone code.
 
-## Persistence proposal
+## Persistence behavior
 
-Persistence is required if `GET /analytics/runs/{run_id}` is to be reliable.
-After schema and retention agreement, add a migration (not part of this
-preparation task) for:
+Persistence tables and their Alembic migration already exist. The repository
+validates result snapshots and writes the parent and child rows atomically:
 
 - An `analytics_runs` parent row keyed by `run_id`, storing the normalized
   request, effective scenario parameters, requested zone codes, synthetic-data
@@ -185,13 +284,10 @@ preparation task) for:
   typed columns. Preserve the public canonical `zone_code` and snapshot the
   provenance needed to interpret the result later.
 
-Keep operational execution state (for example, pending/succeeded/failed)
-separate from `calculation_status` (`complete`/`incomplete`/`unavailable`),
-which describes GAI completeness only. Persist the scenario and zone results
-atomically after validation. Decide whether failed operational runs are stored
-before adding an execution-state column. Define retention and idempotency before
-choosing uniqueness rules. Do not add a migration until owners approve these
-decisions.
+`calculation_status` (`complete`/`incomplete`/`unavailable`) describes metric
+completeness; asynchronous execution lifecycle, failed-run persistence,
+retention, and idempotency remain unresolved. Do not add a lifecycle or retention
+migration until owners approve those decisions.
 
 ## Data quality, provenance, and frontend behavior
 
@@ -205,6 +301,23 @@ decisions.
   from `is_synthetic=false`. If synthetic inputs are included, label the result
   with `data_status="synthetic"`, `is_synthetic=true`, and an explanatory
   `qa_flags` entry. Agree how mixed-source or mixed-status inputs are summarized.
+- At the implemented API validation boundary, `is_synthetic` accepts only
+  `true`, `false`, or `null`; integer and string substitutes are rejected
+  before persistence regardless of whether `zones` arrives as a list or tuple.
+  This strict field validation does not replace the pending production adapter's
+  responsibility to report accurate source provenance.
+- In strict Real-Data Mode (`include_synthetic_inputs=false`), non-null
+  analytical measurements or component scores require resolved real-data
+  provenance (`is_synthetic=false`). Unknown synthetic provenance (`null`) must
+  not accompany calculated metrics. A genuinely unavailable zone may retain
+  `is_synthetic=null` when all analytical measurements and component scores are
+  null. The API preserves that unknown value; it never coerces it to `false`.
+- A synthetic analytical result must use the consistent combination
+  `is_synthetic=true`, `data_status="synthetic"`, and a nonblank explanatory
+  `qa_flags` entry. Conflicting labels or missing explanation are rejected
+  before persistence. Synthetic planning-boundary provenance remains separate
+  from analytical input provenance and does not by itself exclude a canonical
+  zone.
 - `traffic_throughput` requires `traffic_metric` and `traffic_source`; `grid_risk`
   requires `grid_risk_metric` and `grid_risk_source`. Preserve all known source
   IDs/names rather than inventing one aggregate source.
@@ -221,16 +334,17 @@ decisions.
   visible but unranked. Keep `data_status`, `is_synthetic`, source fields, and
   `qa_flags` available in details/tooltips.
 
-## Error handling proposal
+## Error handling
 
-The implemented read routes use the existing `{"detail": ...}` envelope:
-invalid UUIDs and query parameters return 422, unknown run IDs return 404, and
-unexpected errors return a sanitized 500 or database-connectivity 503. POST
-orchestration still needs an agreed mapping for invalid requested zones and
-adapter/engine failures. Missing component data for an individual known zone
-must remain a successful incomplete/unavailable result with nulls, not a
-fabricated value or a failed whole-run response. Keep sensitive exception text
-out of responses.
+The read routes use the existing `{"detail": ...}` envelope: invalid UUIDs and
+query parameters return 422, unknown run IDs return 404, and unexpected errors
+return a sanitized 500 or database-connectivity 503. POST returns 422 for invalid
+zones or a request/policy conflict, 503 when the engine or required configuration
+is unavailable, and a sanitized 500 for internal engine, validation, or
+persistence failures. Missing component data for an individual known zone must
+remain a successful incomplete/unavailable result with nulls, not a fabricated
+value or a failed whole-run response. Keep sensitive exception text out of
+responses.
 
 ## Portable local database connection
 
@@ -248,24 +362,24 @@ API container itself. Keep separate URLs for host-run and container-run
 processes. Production connectivity must use the deployment's configured service
 name and must not inherit the development loopback address blindly.
 
-## Dependencies to resolve before implementation
+## Dependencies to resolve before production integration
 
 1. **Tanveer:** canonical zone mapping, available zone input fields, source
    coverage, and mixed-provenance aggregation.
 2. **Dhruv:** typed engine interface, scenario parameters/defaults, units,
    normalization/calibration, GAI weight approval, zero-charger behavior,
    model versioning, and per-zone unavailable/error signalling.
-3. **Frontend/product:** synthetic-data default/opt-in, synchronous versus
+3. **Frontend/product:** analytical input filtering details, synchronous versus
    queued runs, required filters, retrieval/pagination behavior, and display of
-   incomplete results.
+   incomplete results. The API boundary's false default and true opt-in are
+   implemented.
 4. **Backend/data:** run ID and retention policy, execution lifecycle, storage
    format, migration ownership, and request-level error mapping.
 
 ## Acceptance tests required before release
 
-1. Implemented read routes are registered in OpenAPI; route-order tests ensure
+1. POST and read routes are registered in OpenAPI; route-order tests ensure
    `/api/v1/zones/metrics` is not captured by the dynamic zone detail route.
-   POST registration remains pending.
 2. Request validation covers blank/duplicate/unknown `zone_codes`, scenario
    bounds, booleans, NaN/infinity, and the agreed synthetic policy.
 3. Adapter tests prove every requested canonical `zone_code` maps explicitly
@@ -280,10 +394,11 @@ name and must not inherit the development loopback address blindly.
    PostGIS database and verifies atomic creation, scenario/provenance snapshots,
    stable GET retrieval, unknown-run 404, and paginated per-run metrics. Never
    run it against the development database.
-7. Read-route tests verify stable `zone_code` results, pagination totals,
-   422/404/sanitized error envelopes, CORS origins, and explicit
-   synthetic/unavailable fields. POST-specific frontend tests remain pending.
+7. Read and POST route tests verify stable `zone_code` results, pagination
+   totals, 422/404/500/503 error envelopes, CORS origins, and explicit
+   synthetic/unavailable fields.
 
-The read endpoints are available for stored runs. The POST route remains
-unimplemented until the unresolved adapter, engine, scenario and policy
-dependencies are agreed. Do not describe POST orchestration as available.
+The read endpoints are available for stored runs. The POST endpoint foundation
+is available for dependency-overridden tests, but production execution remains
+unavailable until the adapter, engine, scenario and provenance providers are
+integrated. Do not represent mocked test responses as production analytics.

@@ -367,13 +367,13 @@ def _is_unverified_sample_seed(station: dict[str, Any]) -> bool:
     return False
 
 
-def _extract_is_synthetic(station: dict[str, Any]) -> bool:
-    if "is_synthetic" in station and station.get("is_synthetic") is not None:
-        return bool(station.get("is_synthetic"))
+def _extract_is_synthetic(station: dict[str, Any]) -> bool | None:
+    if "is_synthetic" in station and isinstance(station.get("is_synthetic"), bool):
+        return station["is_synthetic"]
     for container in _nested_props(station):
-        if "is_synthetic" in container and container.get("is_synthetic") is not None:
-            return bool(container.get("is_synthetic"))
-    return False
+        if "is_synthetic" in container and isinstance(container.get("is_synthetic"), bool):
+            return container["is_synthetic"]
+    return None
 
 
 def _extract_valid_power_kw(station: dict[str, Any]) -> float | None:
@@ -405,7 +405,10 @@ def evaluate_supply_eligibility(
     if _is_unverified_sample_seed(station):
         reasons.append("unverified_sample_seed")
 
-    if not include_synthetic and _extract_is_synthetic(station):
+    is_synthetic = _extract_is_synthetic(station)
+    if is_synthetic is None:
+        reasons.append("unknown_synthetic_classification")
+    elif not include_synthetic and is_synthetic:
         reasons.append("synthetic_station")
 
     if require_assigned_zone:
@@ -591,16 +594,45 @@ def prepare_zone_supply_inputs(
             excluded.append(contract)
 
     by_zone = group_stations_by_zone(eligible)
+    assigned_excluded_by_zone: dict[str, list[dict[str, Any]]] = {
+        zone_code: [] for zone_code in CANONICAL_ZONE_IDS
+    }
+    for station in excluded:
+        if station.get("zone_assignment_status") == "assigned":
+            z_code = resolve_canonical_zone_id(
+                station.get("zone_code") or station.get("zone_id")
+            )
+            if z_code in assigned_excluded_by_zone:
+                assigned_excluded_by_zone[z_code].append(station)
+
     zone_input_summary: dict[str, dict[str, Any]] = {}
     for zone_code in CANONICAL_ZONE_IDS:
         zone_stations = by_zone[zone_code]
+        excluded_in_zone = assigned_excluded_by_zone[zone_code]
+        eligible_count = len(zone_stations)
+        excluded_count = len(excluded_in_zone)
+        total_assigned = eligible_count + excluded_count
+        if eligible_count == 0:
+            completeness = "unknown"
+        elif excluded_count > 0:
+            completeness = "partial"
+        else:
+            completeness = "complete"
+        reason_counts: dict[str, int] = {}
+        for ex in excluded_in_zone:
+            for reason in ex.get("exclusion_reasons") or []:
+                reason_counts[reason] = reason_counts.get(reason, 0) + 1
         zone_input_summary[zone_code] = {
             "zone_id": zone_code,
             "zone_code": zone_code,
-            "eligible_station_count": len(zone_stations),
+            "eligible_station_count": eligible_count,
+            "excluded_station_count": excluded_count,
+            "total_assigned_station_count": total_assigned,
+            "supply_completeness": completeness,
             "supply_input_status": (
                 "scenario_inputs_ready" if zone_stations else "unknown"
             ),
+            "exclusion_reason_counts": reason_counts,
         }
 
     return {
@@ -615,3 +647,146 @@ def prepare_zone_supply_inputs(
             "include_synthetic": include_synthetic,
         },
     }
+
+
+def _has_non_empty_text(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def quarantine_zone_metric_inputs(
+    zone_metrics: dict[str, dict[str, Any]],
+    *,
+    metric_name: str,
+    require_metric_definition: bool = True,
+) -> dict[str, Any]:
+    """Quarantine zone-level metrics with duplicate canonical keys or missing provenance."""
+    accepted: dict[str, dict[str, Any]] = {}
+    quarantined: list[dict[str, Any]] = []
+    warnings: list[dict[str, Any]] = []
+    grouped_by_canonical: dict[str, list[tuple[str, dict[str, Any]]]] = {}
+
+    for raw_zone_key, payload in zone_metrics.items():
+        zone_code = resolve_canonical_zone_id(raw_zone_key)
+        if zone_code is None:
+            quarantined.append(
+                {
+                    "raw_zone_key": raw_zone_key,
+                    "metric_name": metric_name,
+                    "reason": "unknown_zone_code",
+                    "record": dict(payload),
+                }
+            )
+            warnings.append(
+                {
+                    "code": "quarantined_unknown_zone_code",
+                    "metric_name": metric_name,
+                    "raw_zone_key": raw_zone_key,
+                }
+            )
+            continue
+
+        record = dict(payload)
+        record["zone_code"] = zone_code
+        record["zone_id"] = zone_code
+        grouped_by_canonical.setdefault(zone_code, []).append((raw_zone_key, record))
+
+    for zone_code, entries in grouped_by_canonical.items():
+        if len(entries) > 1:
+            conflicting_keys = sorted(raw_key for raw_key, _ in entries)
+            for raw_zone_key, record in entries:
+                quarantined.append(
+                    {
+                        "zone_code": zone_code,
+                        "raw_zone_key": raw_zone_key,
+                        "metric_name": metric_name,
+                        "reason": "duplicate_canonical_zone_key",
+                        "conflicting_raw_zone_keys": conflicting_keys,
+                        "record": record,
+                    }
+                )
+            warnings.append(
+                {
+                    "code": "quarantined_duplicate_canonical_zone_key",
+                    "zone_code": zone_code,
+                    "metric_name": metric_name,
+                    "conflicting_raw_zone_keys": conflicting_keys,
+                }
+            )
+            continue
+
+        _, record = entries[0]
+        value = record.get("value")
+
+        if value is None:
+            accepted[zone_code] = record
+            continue
+
+        missing_fields: list[str] = []
+        if not (
+            _has_non_empty_text(record.get("source_name"))
+            or _has_non_empty_text(record.get("source_id"))
+        ):
+            missing_fields.append("source_name_or_source_id")
+        if not _has_non_empty_text(record.get("data_status")):
+            missing_fields.append("data_status")
+        if require_metric_definition and not (
+            _has_non_empty_text(record.get("metric"))
+            or _has_non_empty_text(record.get("units"))
+        ):
+            missing_fields.append("metric_or_units")
+
+        if missing_fields:
+            quarantined.append(
+                {
+                    "zone_code": zone_code,
+                    "metric_name": metric_name,
+                    "reason": "missing_required_provenance",
+                    "missing_provenance_fields": missing_fields,
+                    "record": record,
+                }
+            )
+            warnings.append(
+                {
+                    "code": "quarantined_missing_provenance",
+                    "zone_code": zone_code,
+                    "metric_name": metric_name,
+                    "missing_provenance_fields": missing_fields,
+                }
+            )
+            continue
+
+        accepted[zone_code] = record
+
+    return {
+        "accepted": accepted,
+        "quarantined": quarantined,
+        "warnings": warnings,
+    }
+
+
+def validate_unique_demand_rows(
+    demand_rows: Iterable[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Normalize zone codes and reject duplicate (zone_code, vehicle_type) demand records."""
+    validated: list[dict[str, Any]] = []
+    seen_keys: set[tuple[str, str]] = set()
+
+    for row in demand_rows:
+        adapted = adapt_zone_record(row)
+        zone_code = adapted.get("zone_code")
+        if not zone_code:
+            raise ValueError("Demand row has missing or non-canonical zone_code.")
+        raw_vtype = adapted.get("vehicle_type")
+        if not _has_non_empty_text(raw_vtype):
+            raise ValueError(f"Demand row for {zone_code} is missing vehicle_type.")
+        vtype = str(raw_vtype).strip().upper()
+        adapted["vehicle_type"] = vtype
+        key = (zone_code, vtype)
+        if key in seen_keys:
+            raise ValueError(
+                f"Duplicate demand record for zone_code={zone_code}, vehicle_type={vtype}."
+            )
+        seen_keys.add(key)
+        validated.append(adapted)
+
+    return validated
