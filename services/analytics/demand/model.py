@@ -1,4 +1,3 @@
-
 """EV Bharat Drishti - Daily public charging demand model."""
 
 import math
@@ -18,32 +17,25 @@ def _validate_number(
     minimum_exclusive: bool = False,
 ) -> None:
     """Validate a finite numeric model parameter."""
-    valid_type = (
-        isinstance(value, (int, float))
-        and not isinstance(value, bool)
-    )
+    valid_type = isinstance(value, (int, float)) and not isinstance(value, bool)
 
     if not valid_type or not math.isfinite(value):
-        raise ValueError(
-            f"Invalid {name} for {vehicle_type}: {value}"
-        )
+        raise ValueError(f"Invalid {name} for {vehicle_type}: {value}")
 
     if minimum_exclusive:
         invalid_minimum = value <= minimum
     else:
         invalid_minimum = value < minimum
 
-    if invalid_minimum or (
-        maximum is not None and value > maximum
-    ):
-        raise ValueError(
-            f"Invalid {name} for {vehicle_type}: {value}"
-        )
+    if invalid_minimum or (maximum is not None and value > maximum):
+        raise ValueError(f"Invalid {name} for {vehicle_type}: {value}")
 
 
 def calculate_demand(
     ev_data: Iterable[Mapping[str, Any]],
     parameter_overrides: Mapping[str, Mapping[str, Any]] | None = None,
+    *,
+    public_factor_kind: str,
 ) -> list[dict[str, Any]]:
     """
     Calculate daily public charging demand by zone and vehicle category.
@@ -52,34 +44,37 @@ def calculate_demand(
         Demand = vehicle_count
                  * vmt_km_day
                  * energy_kwh_km
-                 * public_share
-                 * public_dependency_ratio
+                 * selected_public_factor
 
-    Missing or uncalibrated parameters raise ValueError.
+    The selected public factor must be either:
+        - public_share
+        - public_dependency_ratio
+
+    Only one public charging factor is applied.
+    Missing or uncalibrated required parameters raise ValueError.
     Parameter overrides do not modify the global configuration.
     """
 
-    if parameter_overrides is not None and not isinstance(
-        parameter_overrides, Mapping
+    if not isinstance(public_factor_kind, str) or public_factor_kind not in (
+        "public_share",
+        "public_dependency_ratio",
     ):
+        raise ValueError("public_factor_kind must be 'public_share' or 'public_dependency_ratio'.")
+
+    if parameter_overrides is not None and not isinstance(parameter_overrides, Mapping):
         raise ValueError("parameter_overrides must be a mapping.")
 
     parameters = {
-        vehicle_type: values.copy()
-        for vehicle_type, values in VEHICLE_PARAMETERS.items()
+        vehicle_type: values.copy() for vehicle_type, values in VEHICLE_PARAMETERS.items()
     }
 
     if parameter_overrides is not None:
         for vehicle_type, overrides in parameter_overrides.items():
             if vehicle_type not in parameters:
-                raise ValueError(
-                    f"Unknown vehicle category in overrides: {vehicle_type}"
-                )
+                raise ValueError(f"Unknown vehicle category in overrides: {vehicle_type}")
 
             if not isinstance(overrides, Mapping):
-                raise ValueError(
-                    f"Overrides for {vehicle_type} must be a mapping."
-                )
+                raise ValueError(f"Overrides for {vehicle_type} must be a mapping.")
 
             parameters[vehicle_type].update(overrides)
 
@@ -99,9 +94,7 @@ def calculate_demand(
         missing_fields = required_fields - row.keys()
 
         if missing_fields:
-            raise ValueError(
-                f"Missing input fields: {sorted(missing_fields)}"
-            )
+            raise ValueError(f"Missing input fields: {sorted(missing_fields)}")
 
         zone_id = row["zone_id"]
         zone_name = row["zone_name"]
@@ -117,9 +110,7 @@ def calculate_demand(
             raise ValueError("vehicle_type must be a string.")
 
         if vehicle_type not in parameters:
-            raise ValueError(
-                f"Unknown vehicle category: {vehicle_type}"
-            )
+            raise ValueError(f"Unknown vehicle category: {vehicle_type}")
 
         count = row["vehicle_count"]
 
@@ -134,21 +125,16 @@ def calculate_demand(
         required_parameters = (
             "vmt_km_day",
             "energy_kwh_km",
-            "public_share",
-            "public_dependency_ratio",
+            public_factor_kind,
         )
 
         for parameter in required_parameters:
             if params.get(parameter) is None:
-                raise ValueError(
-                    f"{parameter} for {vehicle_type} "
-                    "is unavailable or uncalibrated."
-                )
+                raise ValueError(f"{parameter} for {vehicle_type} is unavailable or uncalibrated.")
 
         vmt = params["vmt_km_day"]
         energy = params["energy_kwh_km"]
-        public_share = params["public_share"]
-        dependency = params["public_dependency_ratio"]
+        selected_public_factor = params[public_factor_kind]
 
         _validate_number(
             "vmt_km_day",
@@ -165,20 +151,13 @@ def calculate_demand(
         )
 
         _validate_number(
-            "public_share",
-            public_share,
+            public_factor_kind,
+            selected_public_factor,
             vehicle_type,
             maximum=1,
         )
 
-        _validate_number(
-            "public_dependency_ratio",
-            dependency,
-            vehicle_type,
-            maximum=1,
-        )
-
-        demand = count * vmt * energy * public_share * dependency
+        demand = count * vmt * energy * selected_public_factor
 
         results.append(
             {

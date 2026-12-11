@@ -1,4 +1,3 @@
-
 import copy
 
 import pytest
@@ -31,24 +30,121 @@ def calibrated_test_parameters():
     }
 
 
-def test_calculates_daily_demand(sample_ev_data, calibrated_test_parameters):
+def test_calculates_daily_demand(
+    sample_ev_data,
+    calibrated_test_parameters,
+):
     result = calculate_demand(
         sample_ev_data,
         parameter_overrides=calibrated_test_parameters,
+        public_factor_kind="public_share",
     )
 
     assert len(result) == 1
     assert result[0]["zone_id"] == "PUNE-01"
     assert result[0]["vehicle_type"] == "E-2W"
-    assert result[0]["demand_kwh_day"] == 200.0
+    assert result[0]["demand_kwh_day"] == 400.0
 
 
-def test_rejects_missing_dependency_ratio(sample_ev_data):
-    with pytest.raises(ValueError, match="public_dependency_ratio"):
-        calculate_demand(sample_ev_data)
+def test_calculates_demand_using_dependency_ratio(sample_ev_data):
+    overrides = {
+        "E-2W": {
+            "vmt_km_day": 20,
+            "energy_kwh_km": 0.05,
+            "public_dependency_ratio": 0.5,
+        }
+    }
+
+    result = calculate_demand(
+        sample_ev_data,
+        parameter_overrides=overrides,
+        public_factor_kind="public_dependency_ratio",
+    )
+
+    assert result[0]["demand_kwh_day"] == 500.0
 
 
-def test_rejects_negative_vehicle_count(calibrated_test_parameters):
+def test_does_not_require_inactive_factor(sample_ev_data):
+    overrides = {
+        "E-2W": {
+            "vmt_km_day": 20,
+            "energy_kwh_km": 0.05,
+            "public_share": 0.4,
+            "public_dependency_ratio": None,
+        }
+    }
+
+    result = calculate_demand(
+        sample_ev_data,
+        parameter_overrides=overrides,
+        public_factor_kind="public_share",
+    )
+
+    assert result[0]["demand_kwh_day"] == 400.0
+
+
+def test_ignores_invalid_inactive_factor(sample_ev_data):
+    overrides = {
+        "E-2W": {
+            "vmt_km_day": 20,
+            "energy_kwh_km": 0.05,
+            "public_share": 0.4,
+            "public_dependency_ratio": float("nan"),
+        }
+    }
+
+    result = calculate_demand(
+        sample_ev_data,
+        parameter_overrides=overrides,
+        public_factor_kind="public_share",
+    )
+
+    assert result[0]["demand_kwh_day"] == 400.0
+
+
+def test_rejects_missing_selected_factor(sample_ev_data):
+    overrides = {
+        "E-2W": {
+            "vmt_km_day": 20,
+            "energy_kwh_km": 0.05,
+            "public_share": None,
+        }
+    }
+
+    with pytest.raises(ValueError, match="public_share"):
+        calculate_demand(
+            sample_ev_data,
+            parameter_overrides=overrides,
+            public_factor_kind="public_share",
+        )
+
+
+@pytest.mark.parametrize(
+    "invalid_kind",
+    ["", "invalid_factor", None, 123],
+)
+def test_rejects_invalid_public_factor_kind(
+    sample_ev_data,
+    invalid_kind,
+):
+    with pytest.raises(ValueError, match="public_factor_kind"):
+        calculate_demand(
+            sample_ev_data,
+            public_factor_kind=invalid_kind,
+        )
+
+
+def test_rejects_invalid_factor_kind_with_empty_input():
+    with pytest.raises(ValueError, match="public_factor_kind"):
+        calculate_demand(
+            [],
+            public_factor_kind="invalid_factor",
+        )
+
+
+def test_rejects_negative_vehicle_count(
+    calibrated_test_parameters,
+):
     invalid_data = [
         {
             "zone_id": "PUNE-01",
@@ -62,6 +158,7 @@ def test_rejects_negative_vehicle_count(calibrated_test_parameters):
         calculate_demand(
             invalid_data,
             parameter_overrides=calibrated_test_parameters,
+            public_factor_kind="public_share",
         )
 
 
@@ -69,10 +166,15 @@ def test_rejects_unknown_vehicle_category(sample_ev_data):
     invalid_data = [dict(sample_ev_data[0], vehicle_type="E-UNKNOWN")]
 
     with pytest.raises(ValueError, match="Unknown vehicle category"):
-        calculate_demand(invalid_data)
+        calculate_demand(
+            invalid_data,
+            public_factor_kind="public_share",
+        )
 
 
-def test_rejects_missing_input_field(calibrated_test_parameters):
+def test_rejects_missing_input_field(
+    calibrated_test_parameters,
+):
     invalid_data = [
         {
             "zone_id": "PUNE-01",
@@ -85,57 +187,64 @@ def test_rejects_missing_input_field(calibrated_test_parameters):
         calculate_demand(
             invalid_data,
             parameter_overrides=calibrated_test_parameters,
+            public_factor_kind="public_share",
         )
 
 
-@pytest.mark.parametrize("invalid_count", [True, float("nan"), float("inf"), "100"])
+@pytest.mark.parametrize(
+    "invalid_count",
+    [True, float("nan"), float("inf"), "100"],
+)
 def test_rejects_invalid_vehicle_count(
     sample_ev_data,
     calibrated_test_parameters,
     invalid_count,
 ):
-    invalid_data = [
-        dict(sample_ev_data[0], vehicle_count=invalid_count)
-    ]
+    invalid_data = [dict(sample_ev_data[0], vehicle_count=invalid_count)]
 
     with pytest.raises(ValueError, match="vehicle_count"):
         calculate_demand(
             invalid_data,
             parameter_overrides=calibrated_test_parameters,
+            public_factor_kind="public_share",
         )
 
 
-@pytest.mark.parametrize("invalid_zone_id", ["", "   ", None, 123])
+@pytest.mark.parametrize(
+    "invalid_zone_id",
+    ["", "   ", None, 123],
+)
 def test_rejects_invalid_zone_id(
     sample_ev_data,
     calibrated_test_parameters,
     invalid_zone_id,
 ):
-    invalid_data = [
-        dict(sample_ev_data[0], zone_id=invalid_zone_id)
-    ]
+    invalid_data = [dict(sample_ev_data[0], zone_id=invalid_zone_id)]
 
     with pytest.raises(ValueError, match="zone_id"):
         calculate_demand(
             invalid_data,
             parameter_overrides=calibrated_test_parameters,
+            public_factor_kind="public_share",
         )
 
 
-@pytest.mark.parametrize("invalid_zone_name", ["", "   ", None, 123])
+@pytest.mark.parametrize(
+    "invalid_zone_name",
+    ["", "   ", None, 123],
+)
 def test_rejects_invalid_zone_name(
     sample_ev_data,
     calibrated_test_parameters,
     invalid_zone_name,
 ):
-    invalid_data = [
-        dict(sample_ev_data[0], zone_name=invalid_zone_name)
-    ]
+    invalid_data = [dict(sample_ev_data[0], zone_name=invalid_zone_name)]
 
     with pytest.raises(ValueError, match="zone_name"):
         calculate_demand(
             invalid_data,
             parameter_overrides=calibrated_test_parameters,
+            public_factor_kind="public_share",
         )
 
 
@@ -165,10 +274,21 @@ def test_rejects_invalid_model_parameters(
     overrides = copy.deepcopy(calibrated_test_parameters)
     overrides["E-2W"][parameter] = value
 
+    factor_kind = (
+        parameter
+        if parameter
+        in (
+            "public_share",
+            "public_dependency_ratio",
+        )
+        else "public_share"
+    )
+
     with pytest.raises(ValueError, match=parameter):
         calculate_demand(
             sample_ev_data,
             parameter_overrides=overrides,
+            public_factor_kind=factor_kind,
         )
 
 
@@ -182,20 +302,31 @@ def test_rejects_unknown_category_in_overrides(
     }
 
     with pytest.raises(ValueError, match="Unknown vehicle category"):
-        calculate_demand(sample_ev_data, overrides)
+        calculate_demand(
+            sample_ev_data,
+            parameter_overrides=overrides,
+            public_factor_kind="public_share",
+        )
 
 
-def test_rejects_non_mapping_input_row(calibrated_test_parameters):
+def test_rejects_non_mapping_input_row(
+    calibrated_test_parameters,
+):
     with pytest.raises(ValueError, match="must be a mapping"):
         calculate_demand(
             ["invalid row"],
             parameter_overrides=calibrated_test_parameters,
+            public_factor_kind="public_share",
         )
 
 
 def test_rejects_non_mapping_parameter_overrides(sample_ev_data):
     with pytest.raises(ValueError, match="parameter_overrides"):
-        calculate_demand(sample_ev_data, ["invalid"])
+        calculate_demand(
+            sample_ev_data,
+            ["invalid"],
+            public_factor_kind="public_share",
+        )
 
 
 def test_supports_multiple_zones_and_vehicle_categories():
@@ -219,34 +350,35 @@ def test_supports_multiple_zones_and_vehicle_categories():
             "vmt_km_day": 20,
             "energy_kwh_km": 0.05,
             "public_share": 0.4,
-            "public_dependency_ratio": 0.5,
         },
         "E-3W": {
             "vmt_km_day": 80,
             "energy_kwh_km": 0.06,
             "public_share": 0.5,
-            "public_dependency_ratio": 0.8,
         },
     }
 
-    result = calculate_demand(data, overrides)
+    result = calculate_demand(
+        data,
+        parameter_overrides=overrides,
+        public_factor_kind="public_share",
+    )
 
     assert len(result) == 2
-    assert result[0]["demand_kwh_day"] == 20.0
-    assert result[1]["demand_kwh_day"] == 96.0
+    assert result[0]["demand_kwh_day"] == 40.0
+    assert result[1]["demand_kwh_day"] == 120.0
 
 
 def test_zero_vehicle_count_produces_zero_demand(
     sample_ev_data,
     calibrated_test_parameters,
 ):
-    invalid_data = [
-        dict(sample_ev_data[0], vehicle_count=0)
-    ]
+    zero_count_data = [dict(sample_ev_data[0], vehicle_count=0)]
 
     result = calculate_demand(
-        invalid_data,
-        calibrated_test_parameters,
+        zero_count_data,
+        parameter_overrides=calibrated_test_parameters,
+        public_factor_kind="public_share",
     )
 
     assert result[0]["demand_kwh_day"] == 0.0
@@ -260,24 +392,26 @@ def test_parameter_overrides_do_not_modify_global_configuration(
 
     calculate_demand(
         sample_ev_data,
-        calibrated_test_parameters,
+        parameter_overrides=calibrated_test_parameters,
+        public_factor_kind="public_share",
     )
 
     assert VEHICLE_PARAMETERS == original_config
 
 
-def test_public_share_and_dependency_boundaries_are_valid(
-    sample_ev_data,
-):
+def test_public_factor_boundary_is_valid(sample_ev_data):
     overrides = {
         "E-2W": {
             "vmt_km_day": 20,
             "energy_kwh_km": 0.05,
             "public_share": 1.0,
-            "public_dependency_ratio": 1.0,
         }
     }
 
-    result = calculate_demand(sample_ev_data, overrides)
+    result = calculate_demand(
+        sample_ev_data,
+        parameter_overrides=overrides,
+        public_factor_kind="public_share",
+    )
 
     assert result[0]["demand_kwh_day"] == 1000.0

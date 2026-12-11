@@ -285,8 +285,7 @@ def run_analytics(
         overrides = {
             vehicle_type: {
                 **dict(category_parameters),
-                "public_dependency_ratio": 1.0 if factor_kind == "public_share" else factor_value,
-                "public_share": factor_value if factor_kind == "public_share" else 1.0,
+                factor_kind: factor_value,
             }
         }
         normalized_row = {
@@ -296,7 +295,11 @@ def run_analytics(
             "vehicle_count": row.get("vehicle_count"),
         }
         try:
-            calculated = calculate_demand([normalized_row], parameter_overrides=overrides)[0]
+            calculated = calculate_demand(
+                [normalized_row],
+                parameter_overrides=overrides,
+                public_factor_kind=factor_kind,
+            )[0]
         except (TypeError, ValueError) as exc:
             demand_missing.append({
                 "zone_code": raw_zone,
