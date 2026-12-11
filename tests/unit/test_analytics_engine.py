@@ -18,6 +18,26 @@ def test_engine_returns_all_canonical_zones_and_preserves_missing_inputs():
     assert result.input_provenance["zones"]["PNQ-PAZ-01"]["demand"]["value"] is None
 
 
+def test_engine_normalizes_null_per_zone_records_as_missing():
+    zone_code = CANONICAL_ZONE_IDS[0]
+    result = run_analytics(
+        run_id="run-null-zone-records",
+        zone_inputs={zone_code: None},
+        traffic_inputs={zone_code: None},
+        grid_risk_inputs={zone_code: None},
+    )
+
+    zone = result.response["zones"][0]
+    audit = result.input_provenance["zones"][zone_code]
+    assert zone["ev_count"] is None
+    assert zone["traffic_throughput"] is None
+    assert zone["grid_risk"] is None
+    assert zone["gai_score"] is None
+    assert zone["calculation_status"] == "unavailable"
+    assert audit["traffic"]["missing_reason"] == "traffic_inputs not supplied"
+    assert audit["grid_risk"]["missing_reason"] == "grid_risk_inputs not supplied"
+
+
 def test_engine_normalizes_all_zones_before_filtering_output():
     zone_inputs = {
         code: {"ev_count": 100 + index, "charger_count": 10, "data_status": "provisional"}

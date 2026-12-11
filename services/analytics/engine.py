@@ -23,7 +23,16 @@ from services.etl.mapping.zone_adapter import CANONICAL_ZONE_IDS, prepare_zone_s
 ENGINE_MODEL_VERSION = "analytics-engine-0.1.0"
 
 
-def _as_zone_map(records: Mapping[str, Any] | None, field: str) -> dict[str, Any]:
+def _missing_record(reason: str, *, source: Any = None) -> dict[str, Any]:
+    record = {"value": None, "data_status": "missing", "missing_reason": reason}
+    if source is not None:
+        record["source"] = source
+    return record
+
+
+def _as_zone_map(
+    records: Mapping[str, Mapping[str, Any] | None] | None, field: str
+) -> dict[str, Mapping[str, Any]]:
     if records is None:
         return {}
     if not isinstance(records, Mapping):
@@ -31,14 +40,14 @@ def _as_zone_map(records: Mapping[str, Any] | None, field: str) -> dict[str, Any
     unknown = set(records) - set(CANONICAL_ZONE_IDS)
     if unknown:
         raise ValueError(f"{field} contains non-canonical zone codes: {sorted(unknown)}")
-    return dict(records)
-
-
-def _missing_record(reason: str, *, source: Any = None) -> dict[str, Any]:
-    record = {"value": None, "data_status": "missing", "missing_reason": reason}
-    if source is not None:
-        record["source"] = source
-    return record
+    return {
+        code: (
+            _missing_record(f"{field} not supplied")
+            if record is None
+            else record
+        )
+        for code, record in records.items()
+    }
 
 
 def _is_synthetic_record(record: Mapping[str, Any]) -> bool:
@@ -63,9 +72,9 @@ def run_analytics(
     run_id: str,
     stations: Iterable[Mapping[str, Any]] = (),
     demand_rows: Iterable[Mapping[str, Any]] = (),
-    zone_inputs: Mapping[str, Mapping[str, Any]] | None = None,
-    traffic_inputs: Mapping[str, Mapping[str, Any]] | None = None,
-    grid_risk_inputs: Mapping[str, Mapping[str, Any]] | None = None,
+    zone_inputs: Mapping[str, Mapping[str, Any] | None] | None = None,
+    traffic_inputs: Mapping[str, Mapping[str, Any] | None] | None = None,
+    grid_risk_inputs: Mapping[str, Mapping[str, Any] | None] | None = None,
     zone_codes: Sequence[str] | None = None,
     include_synthetic_inputs: bool = False,
     stations_pre_assigned: bool = False,
