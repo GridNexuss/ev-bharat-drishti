@@ -187,32 +187,32 @@ class ZoneAnalyticsMetrics(APIModel):
     @model_validator(mode="after")
     def validate_calculation_result(self) -> "ZoneAnalyticsMetrics":
         if self.traffic_throughput is not None and not (
-            self.traffic_metric and self.traffic_metric.strip()
-            and self.traffic_source and self.traffic_source.strip()
+            self.traffic_metric
+            and self.traffic_metric.strip()
+            and self.traffic_source
+            and self.traffic_source.strip()
         ):
             raise ValueError(
                 "traffic_metric and traffic_source are required when "
                 "traffic_throughput is provided."
             )
         if self.grid_risk is not None and not (
-            self.grid_risk_metric and self.grid_risk_metric.strip()
-            and self.grid_risk_source and self.grid_risk_source.strip()
+            self.grid_risk_metric
+            and self.grid_risk_metric.strip()
+            and self.grid_risk_source
+            and self.grid_risk_source.strip()
         ):
             raise ValueError(
-                "grid_risk_metric and grid_risk_source are required when "
-                "grid_risk is provided."
+                "grid_risk_metric and grid_risk_source are required when grid_risk is provided."
             )
 
         if self.charger_count == 0 and self.ev_to_charger_ratio is not None:
-            raise ValueError(
-                "ev_to_charger_ratio must be null when charger_count is zero."
-            )
+            raise ValueError("ev_to_charger_ratio must be null when charger_count is zero.")
         if self.ev_to_charger_ratio is not None and (
             self.ev_count is None or self.charger_count is None
         ):
             raise ValueError(
-                "ev_count and charger_count are required when "
-                "ev_to_charger_ratio is provided."
+                "ev_count and charger_count are required when ev_to_charger_ratio is provided."
             )
 
         component_scores = {
@@ -226,9 +226,7 @@ class ZoneAnalyticsMetrics(APIModel):
         }
         declared_missing = set(self.missing_components)
         if declared_missing != missing_scores:
-            raise ValueError(
-                "missing_components must identify exactly the unavailable GAI scores."
-            )
+            raise ValueError("missing_components must identify exactly the unavailable GAI scores.")
 
         available_score_count = len(component_scores) - len(missing_scores)
         if self.calculation_status == "complete":
@@ -248,19 +246,20 @@ class ZoneAnalyticsMetrics(APIModel):
                 )
         elif available_score_count != 0 or self.gai_score is not None:
             raise ValueError(
-                "Unavailable GAI results require all components missing and a null "
-                "gai_score."
+                "Unavailable GAI results require all components missing and a null gai_score."
             )
 
         return self
 
 
 class AnalyticsRunResponse(APIModel):
-    """Provisional run response; status summarizes GAI completeness, not verification.
+    """Run response with engine model version and GAI provenance captured separately.
 
     Empty runs have status unavailable. Otherwise, status is complete when all zones
     are complete, unavailable when all zones are unavailable, and incomplete for
-    mixed or partially complete zone results.
+    mixed or partially complete zone results. The run and each zone's
+    ``model_version`` identify the analytics engine. The GAI component model
+    version is recorded in scenario provenance.
     """
 
     run_id: str = Field(min_length=1)
@@ -280,6 +279,10 @@ class AnalyticsRunResponse(APIModel):
 
     @model_validator(mode="after")
     def validate_run_status(self) -> "AnalyticsRunResponse":
+        if any(zone.model_version != self.model_version for zone in self.zones):
+            raise ValueError(
+                "Every zone metric model_version must match the analytics engine model_version."
+            )
         if not self.zones:
             expected_status = "unavailable"
         elif all(zone.calculation_status == "complete" for zone in self.zones):
@@ -290,9 +293,7 @@ class AnalyticsRunResponse(APIModel):
             expected_status = "incomplete"
 
         if self.calculation_status != expected_status:
-            raise ValueError(
-                f"Run calculation_status must be {expected_status!r} for its zones."
-            )
+            raise ValueError(f"Run calculation_status must be {expected_status!r} for its zones.")
         return self
 
 
@@ -315,7 +316,5 @@ class PaginatedZoneAnalyticsMetricsResponse(APIModel):
     @model_validator(mode="after")
     def validate_returned_count(self) -> "PaginatedZoneAnalyticsMetricsResponse":
         if self.pagination.returned != len(self.zones):
-            raise ValueError(
-                "pagination.returned must match the number of returned zones."
-            )
+            raise ValueError("pagination.returned must match the number of returned zones.")
         return self

@@ -52,8 +52,6 @@ def _validated_response(response: AnalyticsRunResponse | dict[str, Any]) -> Anal
     zone_codes = [zone.zone_code for zone in parsed.zones]
     if len(zone_codes) != len(set(zone_codes)):
         raise ValueError("Analytics run contains duplicate zone metrics.")
-    if any(zone.model_version != parsed.model_version for zone in parsed.zones):
-        raise ValueError("Zone metric model_version must match the run model_version.")
     return parsed
 
 
@@ -130,25 +128,33 @@ def get_analytics_run(engine: Engine, run_id: str | UUID) -> dict[str, Any] | No
         raise ValueError("run_id must be a UUID.") from exc
 
     with engine.connect() as connection:
-        parent = connection.execute(
-            select(
-                AnalyticsRun.run_id,
-                AnalyticsRun.request_snapshot,
-                AnalyticsRun.scenario_snapshot,
-                AnalyticsRun.model_version,
-                AnalyticsRun.calculation_status,
-                AnalyticsRun.provenance_snapshot,
-                AnalyticsRun.created_at,
-                AnalyticsRun.completed_at,
-            ).where(AnalyticsRun.run_id == parsed_id)
-        ).mappings().one_or_none()
+        parent = (
+            connection.execute(
+                select(
+                    AnalyticsRun.run_id,
+                    AnalyticsRun.request_snapshot,
+                    AnalyticsRun.scenario_snapshot,
+                    AnalyticsRun.model_version,
+                    AnalyticsRun.calculation_status,
+                    AnalyticsRun.provenance_snapshot,
+                    AnalyticsRun.created_at,
+                    AnalyticsRun.completed_at,
+                ).where(AnalyticsRun.run_id == parsed_id)
+            )
+            .mappings()
+            .one_or_none()
+        )
         if parent is None:
             return None
-        metrics = connection.execute(
-            select(AnalyticsRunZoneMetric.metrics)
-            .where(AnalyticsRunZoneMetric.run_id == parsed_id)
-            .order_by(AnalyticsRunZoneMetric.zone_code)
-        ).scalars().all()
+        metrics = (
+            connection.execute(
+                select(AnalyticsRunZoneMetric.metrics)
+                .where(AnalyticsRunZoneMetric.run_id == parsed_id)
+                .order_by(AnalyticsRunZoneMetric.zone_code)
+            )
+            .scalars()
+            .all()
+        )
 
     return {
         "run_id": str(parent["run_id"]),
@@ -189,8 +195,10 @@ def get_analytics_zone_metrics(
         ).scalar_one_or_none()
         if exists is None:
             return None
-        count_query = select(func.count()).select_from(AnalyticsRunZoneMetric).where(
-            AnalyticsRunZoneMetric.run_id == parsed_id
+        count_query = (
+            select(func.count())
+            .select_from(AnalyticsRunZoneMetric)
+            .where(AnalyticsRunZoneMetric.run_id == parsed_id)
         )
         page_query = select(AnalyticsRunZoneMetric.metrics).where(
             AnalyticsRunZoneMetric.run_id == parsed_id
@@ -199,11 +207,13 @@ def get_analytics_zone_metrics(
             count_query = count_query.where(AnalyticsRunZoneMetric.zone_code == zone_code)
             page_query = page_query.where(AnalyticsRunZoneMetric.zone_code == zone_code)
         total = connection.execute(count_query).scalar_one()
-        page = connection.execute(
-            page_query.order_by(AnalyticsRunZoneMetric.zone_code)
-            .limit(limit)
-            .offset(offset)
-        ).scalars().all()
+        page = (
+            connection.execute(
+                page_query.order_by(AnalyticsRunZoneMetric.zone_code).limit(limit).offset(offset)
+            )
+            .scalars()
+            .all()
+        )
 
     return PaginatedZoneAnalyticsMetricsResponse(
         zones=[ZoneAnalyticsMetrics.model_validate(item) for item in page],

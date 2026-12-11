@@ -136,9 +136,7 @@ def _validated_request(
     request: AnalyticsRunRequest | Mapping[str, Any],
 ) -> AnalyticsRunRequest:
     raw_request: Any = (
-        request.model_dump(mode="python")
-        if isinstance(request, AnalyticsRunRequest)
-        else request
+        request.model_dump(mode="python") if isinstance(request, AnalyticsRunRequest) else request
     )
     if isinstance(raw_request, Mapping):
         requested_policy = raw_request.get("include_synthetic")
@@ -229,15 +227,9 @@ class AnalyticsOrchestrator:
             )
 
         if scenario_snapshot is None:
-            raise AnalyticsPolicyUnresolvedError(
-                "Scenario parameters must be explicitly resolved."
-            )
-        scenario_for_persistence = _json_snapshot(
-            scenario_snapshot, "scenario_snapshot"
-        )
-        provenance_for_persistence = _json_snapshot(
-            provenance_snapshot, "provenance_snapshot"
-        )
+            raise AnalyticsPolicyUnresolvedError("Scenario parameters must be explicitly resolved.")
+        scenario_for_persistence = _json_snapshot(scenario_snapshot, "scenario_snapshot")
+        provenance_for_persistence = _json_snapshot(provenance_snapshot, "provenance_snapshot")
         if self._engine is None or not callable(self._engine):
             raise AnalyticsEngineUnavailableError("Analytics engine is unavailable.")
 
@@ -269,12 +261,8 @@ class AnalyticsOrchestrator:
             run_id=run_id,
             request=_validated_request(validated_request.model_dump(mode="python")),
             zones=zones,
-            scenario_snapshot=_json_snapshot(
-                scenario_for_persistence, "scenario_snapshot"
-            ),
-            provenance_snapshot=_json_snapshot(
-                provenance_for_persistence, "provenance_snapshot"
-            ),
+            scenario_snapshot=_json_snapshot(scenario_for_persistence, "scenario_snapshot"),
+            provenance_snapshot=_json_snapshot(provenance_for_persistence, "provenance_snapshot"),
             include_synthetic_inputs=selected_policy,
         )
 
@@ -290,9 +278,7 @@ class AnalyticsOrchestrator:
             require_envelope=self._require_engine_envelope,
         )
         if self._require_engine_envelope:
-            engine_policy = engine_result.scenario_provenance.get(
-                "include_synthetic_inputs"
-            )
+            engine_policy = engine_result.scenario_provenance.get("include_synthetic_inputs")
             if type(engine_policy) is not bool:
                 raise InvalidAnalyticsEngineOutputError(
                     "Engine scenario provenance must resolve include_synthetic_inputs."
@@ -308,18 +294,12 @@ class AnalyticsOrchestrator:
             include_synthetic_inputs=selected_policy,
         )
         persisted_provenance["engine_provenance"] = {
-            "input_provenance": _json_snapshot(
-                engine_result.input_provenance, "input_provenance"
-            ),
-            "excluded_stations": _json_value(
-                engine_result.excluded_stations, "excluded_stations"
-            ),
+            "input_provenance": _json_snapshot(engine_result.input_provenance, "input_provenance"),
+            "excluded_stations": _json_value(engine_result.excluded_stations, "excluded_stations"),
         }
         scenario_snapshot_to_persist = (
             {
-                "requested": _json_snapshot(
-                    scenario_for_persistence, "scenario_snapshot"
-                ),
+                "requested": _json_snapshot(scenario_for_persistence, "scenario_snapshot"),
                 "effective_provenance": _json_snapshot(
                     engine_result.scenario_provenance, "scenario_provenance"
                 ),
@@ -333,9 +313,7 @@ class AnalyticsOrchestrator:
             persisted_id = self._persister(
                 database_engine,
                 response,
-                request_snapshot=_validated_request(
-                    validated_request.model_dump(mode="python")
-                ),
+                request_snapshot=_validated_request(validated_request.model_dump(mode="python")),
                 scenario_snapshot=scenario_snapshot_to_persist,
                 provenance_snapshot=persisted_provenance,
             )
@@ -392,9 +370,7 @@ class AnalyticsOrchestrator:
             requested = set(request.zone_codes)
             unknown = requested.difference(available)
             if unknown:
-                raise InvalidAnalyticsZonesError(
-                    "One or more requested zone codes are unknown."
-                )
+                raise InvalidAnalyticsZonesError("One or more requested zone codes are unknown.")
             candidates = {code: available[code] for code in request.zone_codes}
         else:
             candidates = available
@@ -479,9 +455,7 @@ class AnalyticsOrchestrator:
                 "excluded_stations must be a tuple of mappings."
             )
         try:
-            normalized_scenario = _json_snapshot(
-                scenario_provenance, "scenario_provenance"
-            )
+            normalized_scenario = _json_snapshot(scenario_provenance, "scenario_provenance")
             normalized_input = _json_snapshot(input_provenance, "input_provenance")
             normalized_exclusions = _json_value(
                 [dict(station) for station in excluded_stations], "excluded_stations"
@@ -528,8 +502,6 @@ class AnalyticsOrchestrator:
                     "Engine result zones do not match selected zones "
                     f"(missing={sorted(missing)}, unexpected={sorted(unexpected)})."
                 )
-            if any(zone.model_version != response.model_version for zone in response.zones):
-                raise ValueError("Engine result model versions are inconsistent.")
             for zone in response.zones:
                 AnalyticsOrchestrator._validate_synthetic_provenance(
                     zone, include_synthetic_inputs=include_synthetic_inputs
@@ -571,18 +543,13 @@ class AnalyticsOrchestrator:
         synthetic_label_present = zone.data_status == "synthetic"
         has_synthetic_flag = zone.is_synthetic is True
         has_explanation = bool(
-            zone.qa_flags
-            and any(isinstance(flag, str) and flag.strip() for flag in zone.qa_flags)
+            zone.qa_flags and any(isinstance(flag, str) and flag.strip() for flag in zone.qa_flags)
         )
 
         if synthetic_label_present != has_synthetic_flag:
-            raise ValueError(
-                "Synthetic data_status and is_synthetic provenance must agree."
-            )
+            raise ValueError("Synthetic data_status and is_synthetic provenance must agree.")
         if has_synthetic_flag and not has_explanation:
-            raise ValueError(
-                "Synthetic analytical results require an explanatory QA flag."
-            )
+            raise ValueError("Synthetic analytical results require an explanatory QA flag.")
         if not include_synthetic_inputs:
             if has_synthetic_flag:
                 raise ValueError(

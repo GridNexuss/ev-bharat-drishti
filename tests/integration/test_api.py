@@ -170,9 +170,7 @@ def test_cors_preflight_allows_supported_method_and_headers(client):
     assert "access-control-allow-credentials" not in response.headers
 
 
-def test_unexpected_runtime_error_returns_generic_500(
-    non_raising_client, monkeypatch
-):
+def test_unexpected_runtime_error_returns_generic_500(non_raising_client, monkeypatch):
     monkeypatch.setattr(
         "app.api.v1.endpoints.optimisation.execute_pune_optimisation_with_routing",
         _raise_unexpected_runtime_error,
@@ -180,7 +178,7 @@ def test_unexpected_runtime_error_returns_generic_500(
 
     response = non_raising_client.post(
         "/api/v1/optimisation/run",
-        json={"budget_inr": 1},
+        json={"budget_inr": 1, "include_synthetic": True},
     )
 
     assert response.status_code == 500
@@ -188,9 +186,7 @@ def test_unexpected_runtime_error_returns_generic_500(
     assert "private internal exception detail" not in response.text
 
 
-def test_unexpected_500_has_cors_headers_for_allowed_origin(
-    non_raising_client, monkeypatch
-):
+def test_unexpected_500_has_cors_headers_for_allowed_origin(non_raising_client, monkeypatch):
     monkeypatch.setattr(
         "app.api.v1.endpoints.optimisation.execute_pune_optimisation_with_routing",
         _raise_unexpected_runtime_error,
@@ -198,7 +194,7 @@ def test_unexpected_500_has_cors_headers_for_allowed_origin(
 
     response = non_raising_client.post(
         "/api/v1/optimisation/run",
-        json={"budget_inr": 1},
+        json={"budget_inr": 1, "include_synthetic": True},
         headers={"Origin": "http://localhost:5173"},
     )
 
@@ -207,9 +203,7 @@ def test_unexpected_500_has_cors_headers_for_allowed_origin(
     assert "access-control-allow-credentials" not in response.headers
 
 
-def test_unexpected_500_has_no_cors_header_for_untrusted_origin(
-    non_raising_client, monkeypatch
-):
+def test_unexpected_500_has_no_cors_header_for_untrusted_origin(non_raising_client, monkeypatch):
     monkeypatch.setattr(
         "app.api.v1.endpoints.optimisation.execute_pune_optimisation_with_routing",
         _raise_unexpected_runtime_error,
@@ -217,7 +211,7 @@ def test_unexpected_500_has_no_cors_header_for_untrusted_origin(
 
     response = non_raising_client.post(
         "/api/v1/optimisation/run",
-        json={"budget_inr": 1},
+        json={"budget_inr": 1, "include_synthetic": True},
         headers={"Origin": "https://untrusted.example"},
     )
 
@@ -225,9 +219,7 @@ def test_unexpected_500_has_no_cors_header_for_untrusted_origin(
     assert "access-control-allow-origin" not in response.headers
 
 
-def test_unexpected_500_without_origin_has_no_cors_headers(
-    non_raising_client, monkeypatch
-):
+def test_unexpected_500_without_origin_has_no_cors_headers(non_raising_client, monkeypatch):
     monkeypatch.setattr(
         "app.api.v1.endpoints.optimisation.execute_pune_optimisation_with_routing",
         _raise_unexpected_runtime_error,
@@ -235,7 +227,7 @@ def test_unexpected_500_without_origin_has_no_cors_headers(
 
     response = non_raising_client.post(
         "/api/v1/optimisation/run",
-        json={"budget_inr": 1},
+        json={"budget_inr": 1, "include_synthetic": True},
     )
 
     assert response.status_code == 500
@@ -289,9 +281,7 @@ def test_health_endpoint(client):
     }
 
 
-def test_health_endpoint_returns_503_when_database_is_unavailable(
-    client, database_stub
-):
+def test_health_endpoint_returns_503_when_database_is_unavailable(client, database_stub):
     database_stub.error = OperationalError(
         "SELECT 1",
         {},
@@ -346,9 +336,7 @@ def test_unexpected_database_error_returns_generic_500(client, database_stub):
     assert "credential" not in response.text
 
 
-def test_unexpected_operational_database_error_returns_generic_500(
-    client, database_stub
-):
+def test_unexpected_operational_database_error_returns_generic_500(client, database_stub):
     database_stub.error = OperationalError(
         "SELECT * FROM missing_table",
         {},
@@ -401,17 +389,13 @@ def test_stations_reject_invalid_bbox(client):
 
 
 def test_stations_reject_reversed_bbox(client):
-    response = client.get(
-        "/api/v1/stations?bbox=75,19,73,18"
-    )
+    response = client.get("/api/v1/stations?bbox=75,19,73,18")
 
     assert response.status_code == 422
 
 
 def test_stations_reject_invalid_power_range(client):
-    response = client.get(
-        "/api/v1/stations?min_power_kw=100&max_power_kw=50"
-    )
+    response = client.get("/api/v1/stations?min_power_kw=100&max_power_kw=50")
 
     assert response.status_code == 422
 
@@ -437,9 +421,7 @@ def test_station_and_zone_lists_reject_invalid_pagination(client, path):
     assert response.status_code == 422
 
 
-def test_station_pagination_total_counts_filtered_rows_before_page(
-    client, database_stub
-):
+def test_station_pagination_total_counts_filtered_rows_before_page(client, database_stub):
     database_stub.total = 4
     database_stub.row = {
         "id": 7,
@@ -468,24 +450,18 @@ def test_station_pagination_total_counts_filtered_rows_before_page(
     }
 
 
-def test_stations_connector_filter_matches_string_and_object_jsonb(
-    client, database_stub
-):
+def test_stations_connector_filter_matches_string_and_object_jsonb(client, database_stub):
     response = client.get("/api/v1/stations?connector=ccs2")
 
     assert response.status_code == 200
-    compiled = database_stub.statements[0].compile(
-        dialect=postgresql.dialect()
-    )
+    compiled = database_stub.statements[0].compile(dialect=postgresql.dialect())
     assert " OR " in str(compiled)
     assert ["CCS2"] in compiled.params.values()
     assert [{"connector_type": "CCS2"}] in compiled.params.values()
 
 
 @pytest.mark.parametrize("geometry", [None, "not valid JSON"])
-def test_stations_list_rejects_missing_or_malformed_geometry(
-    client, database_stub, geometry
-):
+def test_stations_list_rejects_missing_or_malformed_geometry(client, database_stub, geometry):
     database_stub.row = {"id": 42, "geometry": geometry}
 
     response = client.get("/api/v1/stations")
@@ -494,12 +470,8 @@ def test_stations_list_rejects_missing_or_malformed_geometry(
     assert response.json()["detail"] == "Station 42 has invalid geometry"
 
 
-@pytest.mark.parametrize(
-    "geometry", [None, '{"type":"LineString","coordinates":[]}']
-)
-def test_zones_list_rejects_missing_or_invalid_geometry(
-    client, database_stub, geometry
-):
+@pytest.mark.parametrize("geometry", [None, '{"type":"LineString","coordinates":[]}'])
+def test_zones_list_rejects_missing_or_invalid_geometry(client, database_stub, geometry):
     database_stub.row = {"zone_code": "bad-zone", "geometry": geometry}
 
     response = client.get("/api/v1/zones")
@@ -567,12 +539,12 @@ def test_station_detail_returns_500_for_invalid_geometry(client, database_stub):
     [
         (
             '{"type":"Polygon","coordinates":[[[75.0,19.0],[75.2,19.0],'
-            '[75.2,19.2],[75.0,19.2],[75.0,19.0]]]}',
+            "[75.2,19.2],[75.0,19.2],[75.0,19.0]]]}",
             "Polygon",
         ),
         (
             '{"type":"MultiPolygon","coordinates":[[[[75.0,19.0],'
-            '[75.2,19.0],[75.2,19.2],[75.0,19.2],[75.0,19.0]]]]}',
+            "[75.2,19.0],[75.2,19.2],[75.0,19.2],[75.0,19.0]]]]}",
             "MultiPolygon",
         ),
     ],
@@ -617,9 +589,7 @@ def test_zone_detail_returns_404_when_missing(client, database_stub):
         '{"type":"MultiPolygon","coordinates":[]}',
     ],
 )
-def test_zone_detail_returns_500_for_invalid_geometry(
-    client, database_stub, geometry
-):
+def test_zone_detail_returns_500_for_invalid_geometry(client, database_stub, geometry):
     database_stub.row = {
         "zone_code": "test-zone",
         "geometry": geometry,
@@ -700,13 +670,9 @@ def test_detail_endpoints_against_postgis():
         db.commit()
 
         with TestClient(app) as postgis_client:
-            station_response = postgis_client.get(
-                f"/api/v1/stations/{station.id}"
-            )
+            station_response = postgis_client.get(f"/api/v1/stations/{station.id}")
             zone_response = postgis_client.get(f"/api/v1/zones/{zone_code}")
-            multipolygon_response = postgis_client.get(
-                f"/api/v1/zones/{multipolygon_code}"
-            )
+            multipolygon_response = postgis_client.get(f"/api/v1/zones/{multipolygon_code}")
 
         assert station_response.status_code == 200
         assert station_response.json()["geometry"]["type"] == "Point"

@@ -1,8 +1,16 @@
 import pytest
-from app.schemas.analytics import AnalyticsRunResponse
 
-from services.analytics.engine import run_analytics
+from services.analytics.engine import ENGINE_MODEL_VERSION, run_analytics
+from services.analytics.gai.config import GAI_MODEL_VERSION
 from services.etl.mapping.zone_adapter import CANONICAL_ZONE_IDS
+
+
+def _assert_engine_internal_model_versions(result):
+    """The production adapter maps internal GAI versions to the public engine version."""
+    assert result.response["model_version"] == ENGINE_MODEL_VERSION
+    assert all(
+        zone["model_version"] == GAI_MODEL_VERSION for zone in result.response["zones"]
+    )
 
 
 def test_engine_returns_all_canonical_zones_and_preserves_missing_inputs():
@@ -62,12 +70,12 @@ def test_engine_requires_explicit_run_id_and_synthetic_policy():
 
 
 
-def test_engine_response_validates_against_public_api_schema():
+def test_engine_result_keeps_engine_and_gai_versions_for_adapter_normalization():
     result = run_analytics(run_id="run-schema-check")
-    validated = AnalyticsRunResponse.model_validate(result.response)
 
-    assert validated.run_id == "run-schema-check"
-    assert len(validated.zones) == 10
+    assert result.response["run_id"] == "run-schema-check"
+    assert len(result.response["zones"]) == 10
+    _assert_engine_internal_model_versions(result)
 
 
 def test_engine_calculates_demand_only_with_explicit_single_factor_and_all_categories():
@@ -114,7 +122,7 @@ def test_engine_calculates_demand_only_with_explicit_single_factor_and_all_categ
     zone_status = result.scenario_provenance["demand"]["zone_status"]
     assert zone_status[CANONICAL_ZONE_IDS[0]] == "calculated"
     assert zone_status[CANONICAL_ZONE_IDS[1]] == "incomplete"
-    AnalyticsRunResponse.model_validate(result.response)
+    _assert_engine_internal_model_versions(result)
 
 
 def test_engine_keeps_partial_demand_categories_out_of_zone_total():
@@ -191,7 +199,7 @@ def test_engine_uses_preassigned_station_zones_and_aggregates_supply():
     assert result.scenario_provenance["supply"]["eligible_station_count"] == 2
     assert result.scenario_provenance["supply"]["calculated_station_count"] == 2
     assert result.excluded_stations == ()
-    AnalyticsRunResponse.model_validate(result.response)
+    _assert_engine_internal_model_versions(result)
 
 
 def test_engine_excludes_synthetic_supply_unless_explicitly_included():
@@ -250,7 +258,7 @@ def test_engine_marks_invalid_grid_risk_unavailable_without_aborting_run():
     assert audit["validation"]["raw_value"] == 1.2
     assert audit["validation"]["value_used_for_gai"] is None
     assert result.response["calculation_status"] == "unavailable"
-    AnalyticsRunResponse.model_validate(result.response)
+    _assert_engine_internal_model_versions(result)
 
 
 def test_engine_accepts_missing_traffic_metadata_when_traffic_is_missing():

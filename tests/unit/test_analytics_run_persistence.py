@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from uuid import uuid4
 
 import pytest
@@ -5,7 +6,9 @@ from app.database.analytics_runs import (
     _json_snapshot,
     _validated_request_snapshot,
     _validated_response,
+    get_analytics_run,
     get_analytics_zone_metrics,
+    save_analytics_run,
 )
 from app.schemas.analytics import AnalyticsRunRequest, AnalyticsRunResponse
 
@@ -69,15 +72,105 @@ def test_rejects_duplicate_zone_metrics() -> None:
         _validated_response(_response([_zone("PNQ-PAZ-01"), _zone("PNQ-PAZ-01")]))
 
 
-def test_rejects_zone_model_version_mismatch() -> None:
-    with pytest.raises(ValueError, match="must match"):
-        _validated_response(_response([_zone("PNQ-PAZ-01", model_version="other")]))
+def test_zone_engine_model_version_must_match_run_engine_version() -> None:
+    response = _response([_zone("PNQ-PAZ-01", model_version="gai-test-version")])
+    response["model_version"] = "analytics-engine-test-version"
+    with pytest.raises(ValueError, match="response is invalid"):
+        _validated_response(response)
+
+
+def test_engine_and_gai_versions_survive_repository_round_trip() -> None:
+    class QueryResult:
+        def __init__(self, row=None, values=None):
+            self.row = row
+            self.values = values or []
+
+        def mappings(self):
+            return self
+
+        def one_or_none(self):
+            return self.row
+
+        def scalars(self):
+            return self
+
+        def all(self):
+            return self.values
+
+    class FakeRepositoryEngine:
+        def __init__(self):
+            self.parent = None
+            self.metrics = []
+            self.call_count = 0
+
+        def begin(self):
+            return self
+
+        def connect(self):
+            return self
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def execute(self, statement, parameters=None):
+            self.call_count += 1
+            if self.call_count == 1:
+                values = {column.key: bind.value for column, bind in statement._values.items()}
+                now = datetime.now(timezone.utc)
+                self.parent = {
+                    **values,
+                    "created_at": now,
+                    "completed_at": now,
+                }
+                return QueryResult()
+            if self.call_count == 2:
+                self.metrics = parameters
+                return QueryResult()
+            if self.call_count == 3:
+                return QueryResult(row=self.parent)
+            if self.call_count == 4:
+                return QueryResult(values=[row["metrics"] for row in self.metrics])
+            raise AssertionError(f"Unexpected repository statement: {statement}")
+
+    repository = FakeRepositoryEngine()
+    response = _response([_zone("PNQ-PAZ-01", model_version="analytics-engine-v9")])
+    response["model_version"] = "analytics-engine-v9"
+    run_id = save_analytics_run(
+        repository,
+        response,
+        request_snapshot={"zone_codes": None, "include_synthetic": True},
+        scenario_snapshot={
+            "effective_provenance": {"gai": {"model_version": "gai-model-v4"}}
+        },
+    )
+
+    retrieved = get_analytics_run(repository, run_id)
+    assert retrieved is not None
+    assert retrieved["model_version"] == "analytics-engine-v9"
+    assert retrieved["zones"][0].model_version == "analytics-engine-v9"
+    assert (
+        retrieved["scenario_snapshot"]["effective_provenance"]["gai"]["model_version"]
+        == "gai-model-v4"
+    )
+
+
+def test_rejects_inconsistent_zone_engine_model_versions() -> None:
+    with pytest.raises(ValueError, match="response is invalid"):
+        _validated_response(
+            _response(
+                [
+                    _zone("PNQ-PAZ-01", model_version="test-model-v1"),
+                    _zone("PNQ-PAZ-02", model_version="different-engine-v2"),
+                ]
+            )
+        )
 
 
 def test_json_snapshots_preserve_nulls_and_reject_non_json_values() -> None:
-    assert _json_snapshot({"unknown": None}, "request_snapshot", required=True) == {
-        "unknown": None
-    }
+    assert _json_snapshot({"unknown": None}, "request_snapshot", required=True) == {"unknown": None}
     with pytest.raises(ValueError, match="finite JSON"):
         _json_snapshot({"invalid": float("nan")}, "scenario_snapshot")
 

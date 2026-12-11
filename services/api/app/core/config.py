@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     analytics_demo_input_file: Path | None = REPOSITORY_ROOT / (
         "data/model_inputs/pune_synthetic_demo_inputs.json"
     )
+    analytics_real_candidate_file: Path | None = None
+    analytics_demo_candidate_file: Path | None = REPOSITORY_ROOT / (
+        "data/candidates/pune_candidate_sites_sample.json"
+    )
     cors_allowed_origins: list[str] = Field(
         default_factory=lambda: [
             "http://localhost:5173",
@@ -37,7 +41,13 @@ class Settings(BaseSettings):
             raise ValueError("CORS origins must not include a wildcard.")
         return normalized_origins
 
-    @field_validator("analytics_real_input_file", "analytics_demo_input_file", mode="before")
+    @field_validator(
+        "analytics_real_input_file",
+        "analytics_demo_input_file",
+        "analytics_real_candidate_file",
+        "analytics_demo_candidate_file",
+        mode="before",
+    )
     @classmethod
     def resolve_analytics_input_file(cls, value: object) -> Path | None:
         if value is None or (isinstance(value, str) and not value.strip()):
