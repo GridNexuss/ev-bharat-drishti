@@ -51,7 +51,7 @@
   1. Load `/?run_id=<synthetic_run_id>` while Illustrative Demo Mode is OFF.
 - **Expected Result:**
   - Real-Data Mode strictly blocks all persisted synthetic zone metrics (`zoneMetricsByCode` resolves to `{}`).
-  - Zone pills remain `GAI: N/A`, Zone Inspector shows `Weighted GAI: Unavailable`, and `Demand Heat` remains disabled.
+  - Zone pills remain `GAI: N/A`, Zone Inspector shows `Weighted GAI: N/A`, and `Demand Heat` remains disabled.
   - Synthetic analytics are never blended with real station/zone data.
 - **Status:** Verified (Contract & unit logic verified; live run check ready).
 
@@ -80,7 +80,7 @@
 - **Steps:**
   1. Load `/?run_id=<partial_run_id>` in Real-Data Mode and select the incomplete zone.
 - **Expected Result:**
-  - GAI badge displays `Weighted GAI: Unavailable` (never `0` or fabricated score).
+  - GAI badge displays `Weighted GAI: N/A` (never `0` or fabricated score).
   - Non-null `supply_kwh_day`, `deficit_kwh_day`, `ev_to_charger_ratio`, `traffic_throughput`, and `missing_components` remain visible independently in the Zone Inspector.
 - **Status:** Ready for production analytics engine execution.
 

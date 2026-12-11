@@ -1,10 +1,10 @@
 import { StoredAnalyticsRunResponse, ZoneAnalyticsMetrics } from '../types/api';
 import {
   filterZoneMetricsForMode,
+  formatExactGaiScore,
   getEffectiveIncludeSyntheticInputs,
   isAnalyticsRunCurrent,
 } from './analyticsProvenance';
-import { formatExactGaiScore } from './analyticsProvenance';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) {
@@ -189,14 +189,27 @@ export function runAnalyticsProvenanceTests(): void {
   assert(demoSynthRes.isRunEligible === true, 'synthetic run must be eligible in Demo Mode');
   assert(Object.keys(demoSynthRes.zoneMetricsByCode).length === 1, 'only synthetic row retained in Demo Mode');
   assert(Boolean(demoSynthRes.zoneMetricsByCode['PNQ-PAZ-02']), 'PNQ-PAZ-02 must be retained in Demo Mode');
+
+  // 7. Illustrative Demo Mode rejects non-synthetic runs
+  const demoNonSynthRes = filterZoneMetricsForMode({
+    isDemoMode: true,
+    analyticsRunId: runA,
+    analyticsRun: makeRun(runA, false),
+    rawZoneMetricsByCode: {
+      'PNQ-PAZ-01': realMetric,
+      'PNQ-PAZ-02': syntheticMetric,
+    },
+  });
+  assert(demoNonSynthRes.isRunEligible === false, 'non-synthetic run must not be eligible in Demo Mode');
+  assert(Object.keys(demoNonSynthRes.zoneMetricsByCode).length === 0, 'no rows retained for non-synthetic run in Demo Mode');
+
+  // 8. Exact persisted GAI score formatting (preserves backend decimals, returns N/A when missing)
+  assert(formatExactGaiScore(74.62) === '74.62', 'Should preserve decimal precision');
+  assert(formatExactGaiScore(68) === '68', 'Should preserve integer score');
+  assert(formatExactGaiScore(null) === 'N/A', 'Null score should format as N/A');
+  assert(formatExactGaiScore(undefined) === 'N/A', 'Undefined score should format as N/A');
 }
 
 runAnalyticsProvenanceTests();
-
-// 8. Exact persisted GAI score formatting (preserves backend decimals, returns N/A when missing)
-assert(formatExactGaiScore(74.62) === '74.62', 'Should preserve decimal precision');
-assert(formatExactGaiScore(68) === '68', 'Should preserve integer score');
-assert(formatExactGaiScore(null) === 'N/A', 'Null score should format as N/A');
-assert(formatExactGaiScore(undefined) === 'N/A', 'Undefined score should format as N/A');
 
 console.log('analyticsProvenance unit tests passed (all assertions verified)!');
