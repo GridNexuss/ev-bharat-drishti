@@ -7,11 +7,11 @@ and the React/MapLibre client.
 single end-to-end release test. Run them against the exact release candidate;
 do not infer full-pilot acceptance from unit tests or mocked API responses.
 
-**Dependency snapshot:** PR #53 (analytics engine) and PR #58 (production
-analytics input provider) are treated as pending integration dependencies for
-this plan. Reconfirm their status before scheduling a release run. The web
-client exists at `apps/web` and has partial API integration, but browser-level
-acceptance and the analytics POST-to-retrieval flow remain pending.
+**Dependency snapshot:** PRs #53 (analytics engine), #58 (canonical input
+provider), #60 (independent numerical baseline), and #62 (provider-engine
+contract fixes) are merged. The production adapter is registered in FastAPI
+and passed isolated PostGIS real/demo acceptance. Browser-level analytics
+POST-to-retrieval and availability of complete real measurements remain pending.
 
 ## Acceptance status key
 
@@ -21,8 +21,8 @@ acceptance and the analytics POST-to-retrieval flow remain pending.
 - **Executable with isolated PostGIS:** use a uniquely named disposable test
   database and the repository's strict identity guard. Never run write tests
   against `evbharat` or delete a volume.
-- **Blocked:** the scenario requires PR #53, PR #58, or remaining frontend
-  integration before its acceptance criteria can pass.
+- **Blocked:** the scenario requires unavailable reviewed real inputs or
+  remaining frontend integration before its acceptance criteria can pass.
 
 Use only reviewed real inputs and clearly labelled synthetic/demo fixtures.
 Preserve unknown values as null/unavailable; do not treat null as zero. Do not
@@ -117,7 +117,8 @@ client checks, not substitutes for browser acceptance.
 ### E2E-DATA-01 — Real-data station and zone workflow
 
 - **Status:** Backend API and read-only data verification are executable now;
-  production analytics use remains blocked by PR #58 and PR #53.
+  registered analytics runs preserve unavailable values because required real
+  measurements are missing.
 - **Prerequisites:** Reviewed real source data loaded and registered; station
   and zone tables are available; synthetic inclusion is off.
 - **Steps:** Request paginated station and zone FeatureCollections, then detail
@@ -137,8 +138,9 @@ client checks, not substitutes for browser acceptance.
 
 ### E2E-DATA-02 — Synthetic illustrative demo isolation
 
-- **Status:** Provider unit tests and demo UI code are executable now; full
-  analytics execution is blocked by PR #53/#58.
+- **Status:** Provider, engine, adapter, and isolated PostGIS POST API demo
+  calculations are executable; browser run creation/handoff remains pending
+  frontend integration.
 - **Prerequisites:** Committed demo fixture is available; real mode is the
   default; demo mode is explicitly selected.
 - **Steps:** Run provider tests, switch the UI to Illustrative Demo Mode, inspect
@@ -157,13 +159,15 @@ client checks, not substitutes for browser acceptance.
 
 ### E2E-AN-01 — Demand, supply, and deficit calculation
 
-- **Status:** **Blocked by PR #53 and PR #58.** Provider/adapter checks do not
-  constitute calculation acceptance.
+- **Status:** Engine/adapter checks and registered API execution on isolated
+  PostGIS are executable. Additional approved real scenario data is still
+  needed to verify non-null real demand and supply calculations.
 - **Prerequisites:** Merged engine and input-provider contracts; reviewed
   scenario parameters and units; all ten canonical zones; source-aligned demand
   rows; eligible station supply inputs and exclusion audit records.
-- **Steps:** Once dependencies are integrated, run one real-data and one
-  explicitly labelled demo scenario through the supported analytics request.
+- **Steps:** Run real-data and explicitly labelled demo scenarios through the
+  registered analytics request. The current real dataset should return null
+  measurements; demo runs should use only the illustrative fixture.
   Compare per-zone outputs with independently reviewed golden fixtures for
   demand, eligible supply, completeness, and deficit.
 - **Expected:** Demand factors are applied once; only eligible stations count
@@ -176,14 +180,13 @@ client checks, not substitutes for browser acceptance.
   presented as live data.
 - **Existing coverage:** ETL and provider validation are covered by
   [ETL tests](../tests/unit/test_etl/) and
-  [provider tests](../tests/unit/test_analytics_input_provider.py). There is
-  no production demand/supply/deficit calculation test until PR #53 is
-  integrated.
+  [provider tests](../tests/unit/test_analytics_input_provider.py) and
+  [engine adapter tests](../services/api/tests/unit/test_analytics_engine_adapter.py).
 
 ### E2E-AN-02 — GAI normalization, missing data, and ranking
 
-- **Status:** **Blocked by PR #53.** Current schemas validate response shape;
-  they do not establish formula or calibration correctness.
+- **Status:** Engine, adapter, and registered API tests are executable.
+  Product approval of GAI calibration remains a release dependency.
 - **Prerequisites:** Approved component formulas, units, normalization bounds,
   weights, outlier rules, zero-charger behavior, and incomplete-data policy.
 - **Steps:** Exercise complete, partially missing, all-missing, zero-charger,
@@ -203,9 +206,8 @@ client checks, not substitutes for browser acceptance.
 
 ### E2E-AN-03 — Full-pilot normalization consistency
 
-- **Status:** Adapter-level checks are executable on the adapter branch;
-  release-baseline integration depends on PR #58 and engine processing depends
-  on PR #53.
+- **Status:** Engine and adapter checks, including isolated PostGIS full-pilot
+  comparisons, are executable; browser-level baseline display remains pending.
 - **Prerequisites:** Canonical data for all ten zones and a request selecting a
   single output zone; agreed engine normalization contract.
 - **Steps:** Verify the request snapshot retains all zone, demand, traffic,
@@ -216,24 +218,23 @@ client checks, not substitutes for browser acceptance.
   analytical inputs before normalization/GAI. Canonical `zone_code` values are
   consistent through request, engine, response, persistence, and UI.
 - **Acceptance:** The selected zone's score and input provenance are identical
-  between requests when scenario and full-pilot data are identical. Unknown
-  values remain unknown.
-- **Existing coverage:**
-  [provider tests](../tests/unit/test_analytics_input_provider.py),
-  [orchestration tests](../tests/unit/test_analytics_orchestration.py), and
-  [POST tests](../tests/unit/test_analytics_post_api.py); no production-engine
-  normalization comparison exists yet.
+  between requests when scenario and full-pilot data are identical. The
+  synthetic baseline matches all ten documented values; unknown real values
+  remain unknown.
+- **Existing coverage:** [provider tests](../tests/unit/test_analytics_input_provider.py),
+  [orchestration tests](../tests/unit/test_analytics_orchestration.py),
+  [adapter tests](../services/api/tests/unit/test_analytics_engine_adapter.py),
+  and isolated PostGIS API acceptance.
 
 ### E2E-AN-04 — Analytics persistence and retrieval
 
-- **Status:** Read API and persistence unit tests are executable now. End-to-end
-  production run creation is **blocked by PR #53/#58**.
+- **Status:** Read API and persistence tests, including production POST creation
+  through the registered adapter on isolated PostGIS, are executable and passed.
 - **Prerequisites:** Migrations at head; isolated disposable PostGIS for any
   write test; an actual engine result for release acceptance.
-- **Steps:** Run persistence and read API tests; run the opt-in PostGIS
-  persistence test only with its uniquely named disposable database. Once the
-  engine is integrated, create a run, retrieve it by UUID, and page/filter its
-  zone metrics.
+- **Steps:** Run persistence and read API tests; use the strict uniquely named
+  disposable PostGIS database test to create registered real/demo runs, retrieve
+  by UUID, and page/filter zone metrics.
 - **Expected:** Parent and child rows are atomic; exactly one result per zone;
   stable `zone_code` ordering; snapshots, nulls and provenance are preserved;
   unknown run is 404 and invalid UUID/query is 422. Read routes do not
@@ -249,8 +250,10 @@ client checks, not substitutes for browser acceptance.
 
 ### E2E-GIS-01 — Map rendering, zone selection, and layer controls
 
-- **Status:** Manual UI acceptance is executable with the current client; full
-  real analytics layers depend on PR #53/#58. No browser E2E suite exists.
+- **Status:** Manual UI acceptance is executable with the current client; real
+  analytics layers require available real measurements. Registered analytics
+  runs currently preserve missing real metrics as null/unavailable.
+  No browser E2E suite exists.
 - **Prerequisites:** API and UI running; canonical zone/station data available;
   choose Real-Data or explicitly labelled Demo Mode.
 - **Steps:** In Maps, inspect basemap, canonical zone polygons, station points,
@@ -313,15 +316,15 @@ client checks, not substitutes for browser acceptance.
 ### E2E-FE-01 — Frontend API integration and analytics run handoff
 
 - **Status:** Partial. Station/zone, optimization, export, and analytics GET
-  clients exist. Creating/handing off a production analytics run is **blocked
-  by PR #53/#58 and pending frontend integration**.
+  clients exist. The API can create and persist runs; browser POST creation and
+  handoff to analytics GET clients remain pending frontend integration.
 - **Prerequisites:** `apps/web` dependencies installed; API healthy; browser
   console/network panel open; use a valid persisted run UUID for read tests.
 - **Steps:** Run `npm run typecheck` and `npm run build`. In browser, confirm
   health/zones/stations load, optimization responds to scenario changes, and
   analytics run ID retrieval calls `GET /api/v1/analytics/runs/{run_id}` and
-  `GET /api/v1/zones/metrics`. After POST wiring exists, submit a run and pass
-  its `Location`/run ID into these reads.
+  `GET /api/v1/zones/metrics`. Once the frontend POST client is integrated,
+  submit a run and pass its `Location`/run ID into these reads.
 - **Expected:** Loading, validation, not-found, unavailable, and network states
   are distinct; stale data from a prior run is not shown as current; metrics
   retain null/provenance semantics; API errors are sanitized for display.
@@ -355,7 +358,8 @@ client checks, not substitutes for browser acceptance.
 ### E2E-EXP-02 — Frontend CSV and printable PDF report
 
 - **Status:** Manual browser acceptance is executable now; analytics-rich
-  report content is **blocked by PR #53/#58**.
+  report content remains unavailable until real inputs are supplied and the
+  production API is enabled.
 - **Prerequisites:** Web client running; real API records for real-mode CSVs or
   explicitly labelled demo fixtures for demo reports; browser print-to-PDF.
 - **Steps:** Export station and zone CSVs, backend optimization CSV, and report
@@ -372,8 +376,9 @@ client checks, not substitutes for browser acceptance.
 
 ### E2E-ERR-01 — Errors, nulls, and unavailable data
 
-- **Status:** API contract/unit tests are executable now; end-to-end analytics
-  scenarios are blocked by PR #53/#58.
+- **Status:** API, engine, and adapter tests are executable; end-to-end POST
+  registered-engine API, persistence, and adapter scenarios are executable;
+  browser-level analytics workflow verification remains pending.
 - **Prerequisites:** TestClient/API and UI; controlled fixtures for invalid
   parameters, missing resources, unavailable database/datasets, null metrics,
   and malformed analytics IDs.
@@ -415,9 +420,10 @@ client checks, not substitutes for browser acceptance.
 
 1. All executable backend and frontend build checks pass on the release
    candidate; opt-in PostGIS write tests pass only on a disposable database.
-2. E2E-AN-01 through E2E-AN-04 pass with the integrated PR #53 engine and PR
-   #58 input provider, including a real-data run with nulls and a separately
-   labelled synthetic demo run.
+2. Backend E2E-AN-01 through E2E-AN-04 pass through the registered adapter on
+   isolated PostGIS, including real-data unavailable/null results and a
+   separately labelled synthetic demo run. Complete real-world measurements
+   remain a data dependency, not an acceptance-test substitute.
 3. E2E-GIS-01, E2E-FE-01, E2E-EXP-02, and E2E-DEMO-01 pass in the target
    browser; mocked API responses alone are insufficient.
 4. Routing method, scenario parameters, canonical zone IDs, metrics,

@@ -256,17 +256,18 @@ If the browser reports CORS failure, compare its exact origin with
 - Analytics persistence and GET retrieval routes are registered. They return
   stored snapshots and do not calculate metrics.
 
-### Pending production analytics behavior
+### Analytics mode behavior and limits
 
-- `POST /api/v1/analytics/runs` is a registered orchestration foundation, but
-  the production engine provider remains unavailable. Expect a sanitized 503
-  until PR #53 engine integration and PR #58 production input-provider
-  integration are complete and configured.
-- Demand, supply, deficit, GAI normalization and production rankings must not
-  be represented as calculated real results before that integration. Missing
-  real inputs remain unavailable; do not substitute demo values.
+- `POST /api/v1/analytics/runs` uses the registered production adapter and
+  persists a validated real or explicitly opted-in illustrative run. Missing or
+  invalid input configuration returns sanitized 503; current real-data gaps
+  return persisted null/unavailable metrics rather than demo substitutions.
+- The engine calculation path and provider integration are implemented. The
+  demo fixture produces labelled illustrative results; the committed real
+  dataset still lacks verified demand, traffic, grid-risk and eligible supply
+  measurements, so its GAI outputs are unavailable.
 - The web client currently retrieves persisted analytics by run ID and reads
-  zone metrics, but it does not create/submit production analytics runs.
+  zone metrics, but it does not create/submit analytics runs yet.
 - In Real-Data Mode, the optimization candidate fixture is still explicitly
   synthetic demo input; visible recommendations must carry that label.
 
@@ -358,7 +359,7 @@ Swagger UI may load assets from jsDelivr; for offline API inspection use
 | Valhalla times out | Check `docker compose --project-directory . --env-file .env -f infra/docker-compose.yml --profile routing ps`, `/status`, routing volume and `VALHALLA_URL`. Clear/unset the process variable and restart FastAPI to use the estimate fallback. |
 | Frontend cannot start | In `apps/web`, confirm Node/npm, run `npm ci`, `npm run typecheck`, then `npm run dev -- --host 127.0.0.1`. Check that port 5173 is free. Do not claim the frontend is unavailable: it is implemented; browser E2E automation is pending. |
 | Browser API/CORS errors | Confirm API is at `127.0.0.1:8000`, browser origin is one of the two configured CORS origins, and `VITE_API_BASE_URL` is correct. Inspect sanitized HTTP status, not credentials. |
-| Analytics POST returns 503 | Expected before PR #53 engine and PR #58 production provider are integrated/configured. Use stored analytics GET routes only when a real persisted run ID exists. Do not present a mock run as production. |
+| Analytics POST returns 503 | Check that configured analytics input files exist and validate. A real run may return 201 with unavailable/null metrics when real measurements are missing. Do not substitute demo values or present synthetic results as real. |
 | Analytics values are null/unavailable | Preserve that state. Check run ID and provenance; do not replace with zero or demo metrics in Real-Data Mode. Current real inputs lack VAHAN demand, traffic, grid-risk and established eligible charging-supply measurements. |
 
 ## 10. Safe shutdown and restart
@@ -416,7 +417,7 @@ do not run it against the primary development database during normal demo setup.
 - [End-to-end acceptance plan](end-to-end-acceptance-plan.md)
 - [Valhalla setup/provenance guide](../infra/valhalla/README.md)
 
-The end-to-end acceptance plan distinguishes executable checks from scenarios
-blocked by production engine/provider integration and pending browser
-acceptance. Do not claim full MVP release readiness until its acceptance gate
-passes on the release candidate.
+The end-to-end acceptance plan distinguishes the passed backend analytics
+acceptance from scenarios awaiting complete real measurement datasets and
+browser POST-to-retrieval acceptance. Do not claim full MVP release readiness
+until its acceptance gate passes on the release candidate.

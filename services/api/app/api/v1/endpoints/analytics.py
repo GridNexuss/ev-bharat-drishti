@@ -43,9 +43,11 @@ router = APIRouter(tags=["Analytics"])
 
 
 def get_analytics_engine() -> AnalyticsEngine | None:
-    """Production engine registration remains unavailable pending integration."""
+    """Return the production adapter while keeping the dependency overrideable."""
 
-    return None
+    from app.services.analytics_engine_adapter import production_analytics_engine
+
+    return production_analytics_engine
 
 
 def get_analytics_persister() -> AnalyticsPersister:

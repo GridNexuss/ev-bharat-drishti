@@ -20,7 +20,7 @@ The FastAPI application currently exposes these routes:
 | `GET` | `/api/v1/stations/{station_id}` | Implemented | One public station record with GeoJSON Point geometry. |
 | `GET` | `/api/v1/zones` | Implemented | Filtered, paginated zone GeoJSON FeatureCollection. |
 | `GET` | `/api/v1/zones/{zone_code}` | Implemented | One public zone record with Polygon or MultiPolygon geometry. |
-| `POST` | `/api/v1/analytics/runs` | Registered foundation | Production engine/provider unavailable; returns 503 until integrated. |
+| `POST` | `/api/v1/analytics/runs` | Registered production adapter | Runs use request-scoped real or explicitly opted-in illustrative inputs; missing configuration returns 503, current unavailable real measurements persist as null. |
 | `GET` | `/api/v1/analytics/runs/{run_id}` | Implemented | Retrieves a persisted analytics run snapshot. |
 | `GET` | `/api/v1/zones/metrics` | Implemented | Retrieves persisted zone metrics for a required run ID. |
 | `POST` | `/api/v1/optimisation/run` | Implemented | Runs budget-constrained charger-placement optimisation. |
@@ -28,9 +28,9 @@ The FastAPI application currently exposes these routes:
 | `POST` | `/api/v1/exports/optimisation/csv` | Implemented | Runs optimisation and downloads selected sites as CSV. |
 
 Station, zone, optimisation, export and analytics routers are registered under
-`/api/v1`. Analytics GET endpoints return stored snapshots; the POST route is
-registered, but production calculations remain unavailable until the engine
-and production input provider are integrated.
+`/api/v1`. Analytics GET endpoints return stored snapshots. The POST route uses
+the registered production adapter; missing real measurements remain null and
+produce unavailable/incomplete results instead of fabricated values.
 
 ### 1.1 Root response - implemented
 
@@ -162,7 +162,7 @@ the current [analytics integration contract](analytics-integration-contract.md).
 | `GET` | `/api/v1/zones` | List analysis-zone features with filters and pagination. | Implemented. |
 | `GET` | `/api/v1/zones/{zone_code}` | Retrieve one zone and its GeoJSON geometry. | Implemented; returns 404 when missing. |
 | `GET` | `/api/v1/analytics/summary` | Return agreed district/zone summary metrics. | Not designed; depends on agreed analytics definitions/data. |
-| `POST` | `/api/v1/analytics/runs` | Request a zone-level analytics run. | Registered orchestration foundation; production engine/provider unavailable and returns 503. |
+| `POST` | `/api/v1/analytics/runs` | Request a zone-level analytics run. | Registered adapter; 201 only after atomic persistence, 422 for invalid policy/zones, 503 for unavailable configuration, sanitized 500 for execution or persistence failures. |
 | `GET` | `/api/v1/analytics/runs/{run_id}` | Retrieve a prior analytics run. | Implemented; returns persisted snapshots and 404 for unknown IDs. |
 | `GET` | `/api/v1/zones/metrics` | Retrieve paginated zone-level analytics metrics. | Implemented; requires `run_id`; see the current analytics integration contract. |
 | `POST` | `/api/v1/optimisation/run` | Run budget-constrained charger-placement optimisation. | Implemented; see Section 5. |

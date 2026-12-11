@@ -199,9 +199,10 @@ stop the server with `Ctrl+C`.
 
 Station and zone detail routes are also registered. See
 [api-contract.md](api-contract.md) for filters, payloads, and response schemas.
-Analytics persistence/read routes and the POST orchestration foundation are
-registered. Production run execution remains unavailable until the engine and
-production input provider are integrated; see
+Analytics persistence/read routes and the POST production adapter are
+registered. Isolated PostGIS real/demo execution and persistence acceptance has
+passed. Real-mode measurements remain unavailable until reviewed demand,
+traffic, grid-risk, and eligible supply sources are added; see
 [analytics-integration-contract.md](analytics-integration-contract.md).
 
 Check the service and database:

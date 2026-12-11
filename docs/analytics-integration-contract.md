@@ -1,8 +1,11 @@
 # Analytics API Integration Contract
 
-**Status:** persistence and read APIs are implemented. The POST orchestration
-endpoint foundation is registered, but production execution is unavailable until
-the engine, adapter and resolved run configuration are integrated.
+**Status:** persistence, read APIs, the analytics engine, canonical input
+provider, and registered provider-to-engine adapter are implemented. The
+registered FastAPI path passed isolated PostGIS acceptance. Real mode currently
+persists unavailable/null measurements because the verified demand, traffic,
+grid-risk, and eligible-supply inputs are absent; synthetic mode is explicitly
+labelled illustrative output.
 
 **Scope:** zone analytics runs, persisted results, and frontend retrieval. This
 document complements the provisional schemas in
@@ -53,16 +56,16 @@ marked provisional in code and must not be treated as final product calibration.
 - Invalid requested zones return 422. An unavailable engine or unresolved
   required configuration returns 503. Internal engine, output-validation, and
   persistence failures return a sanitized 500.
-- The production engine remains unavailable by default. The canonical input
-  provider resolves one mode-specific full-pilot dataset snapshot for each
-  request; requested zones are retained separately for output filtering. It
-  does not calculate analytics or convert inputs to an engine-specific
-  contract.
+- FastAPI's overrideable `get_analytics_engine` dependency returns
+  `production_analytics_engine`, which bridges orchestration context to
+  `services.analytics.engine.run_analytics`. It passes the validated
+  full-pilot snapshot and keeps selected zones as the engine's output filter.
 - The API resolves omitted or `null` `include_synthetic` to `false`; explicit
   `true` opts in. Non-boolean values are rejected, and a request conflicting
   with an explicitly configured policy returns 422. The input provider selects
   the real dataset and PostGIS station source for `false`, or the isolated demo
-  dataset for `true`; engine filtering within those inputs remains unresolved.
+  dataset for `true`. The adapter validates this mode agreement before invoking
+  the engine.
 - `ZoneAnalyticsMetrics.is_synthetic` accepts only a strict boolean or `null`.
   Integer and string boolean substitutes are rejected before persistence for
   both list-valued and tuple-valued engine zone collections.
@@ -89,7 +92,14 @@ marked provisional in code and must not be treated as final product calibration.
   The full configured-source candidate population is retained separately from
   eligible station inputs and exclusion audit records. Eligible stations alone
   count as supply inputs; assigned exclusions remain visible for completeness
-  accounting. Excluded records retain their station/source identities, original
+  accounting. The production adapter gives the complete candidate population to
+  the existing ETL supply adapter, which re-evaluates eligibility and returns
+  per-zone `complete`/`partial`/`unknown` supply completeness. Partial eligible
+  supply may be reported as an auditable subtotal, but is withheld from deficit
+  and GAI calculation; the energy-deficit component and final GAI score remain
+  null and `partial_supply_evidence` is set. The adapter's
+  `candidate_supply_accounting_complete` field means identity reconciliation
+  only; it is not analytical supply completeness. Excluded records retain their station/source identities, original
   `zone_assignment_status`, `candidate_zone_ids`, and ETL-derived exclusion
   reason codes. Outside, ambiguous, synthetic, unverified/unknown-provenance,
   and nonconfigured-source cases remain distinguishable. A station is not
@@ -98,6 +108,19 @@ marked provisional in code and must not be treated as final product calibration.
   strings in station snapshots. Numeric values remain JSON numbers; booleans,
   nulls, and nested metadata retain their types. Strict finite JSON validation
   remains enabled at orchestration and persistence boundaries.
+- `services/api/app/services/analytics_engine_adapter.py` passes the provider's
+  validated `demand_scenario` directly to `run_analytics()` and preserves
+  nullable zone, traffic, and grid-risk inputs for the engine's missing-record
+  handling. It does not derive scenario parameters or duplicate formulas.
+- Adapter provenance keeps engine input provenance, source catalog, planning
+  boundary provenance, station candidate/eligible/excluded counts, identities,
+  and exclusion reasons distinct. Only eligible stations reach supply
+  calculation; exclusions remain in the result envelope and audit snapshot.
+- The adapter normalizes per-zone `model_version` to the run model version
+  required by the public response schema. The engine's GAI model version is
+  retained in scenario provenance. Synthetic results receive the explanatory
+  `synthetic_demo_inputs_included` QA flag required at the orchestration
+  boundary.
 - The persisted provenance object nests the caller's original metadata under
   `source_provenance` (retaining the established snapshot key); its
   `orchestration` object contains `selected_zone_codes`,
@@ -107,28 +130,27 @@ marked provisional in code and must not be treated as final product calibration.
   `engine_provenance` object contains `input_provenance` and `excluded_stations`.
   Existing stored runs using `source_provenance` remain compatible.
 
-### Proposed decisions in this document
+### Decisions still open
 
-Scenario parameters and whether runs should be synchronous or queued remain
-unresolved. The POST response and error envelope are implemented; production
-execution remains unavailable until the engine contract and real-mode scenario
-configuration are integrated.
+Real scenario inputs remain unavailable in the committed canonical real dataset;
+the API preserves that state rather than supplying numeric defaults. Whether
+runs should be asynchronous remains unresolved. GAI weights remain provisional.
 
 ### Unresolved dependencies
 
-The scenario parameter schema, zone-to-engine identifier mapping, data/source
-aggregation rules, analytical input filtering and provenance rules, GAI
-definitions and calibration, zero-charger policy, run lifecycle/retention, and
-engine failure semantics are not finalized. Do not implement or advertise them
-as settled behavior.
+Run lifecycle/retention, product calibration of GAI weights, and whether
+production runs should be synchronous or queued remain open. The current
+adapter uses canonical `zone_code` identifiers, the provider's validated
+scenario mapping, explicit mode filtering, and engine-owned calculations.
 
 ## Current backend state
 
 - `main.py` registers the analytics router before the zone router so the literal
   `/zones/metrics` route cannot be captured by `/zones/{zone_code}`.
-- The POST route is registered and dependency-overridable. Its production engine
-  dependency returns unavailable until Dhruv's engine, Tanveer's adapter, and
-  resolved run configuration are supplied.
+- The POST route and production adapter are registered and dependency-overridable.
+  Isolated PostGIS acceptance covers default/explicit real mode, explicit demo
+  mode, persistence/retrieval, provenance, output filtering, and failed-run
+  atomicity. An unavailable or invalid input configuration still returns 503.
 - `AnalyticsRunRequest`, `AnalyticsRunResponse`,
   `PaginatedZoneAnalyticsMetricsResponse`, and `ZoneAnalyticsMetrics` exist.
   They validate shape, finite values, provenance fields, and GAI completeness;
@@ -143,10 +165,9 @@ as settled behavior.
   `assign_station_zones_postgis`; demo stations remain isolated in the demo
   fixture.
 - `services/etl/loading/postgis_loader.py` maps the zone input's `zone_id` (or
-  `zone_code`) to the public `zones.zone_code`. No shared analytics zone adapter
-  contract or demand/supply/GAI engine interface is currently agreed. Tanveer's
-  `services/etl/mapping/zone_adapter.py` provides canonical mapping and supply
-  input preparation, but it is not yet the analytics-run adapter contract.
+  `zone_code`) to public `zones.zone_code`. The analytics adapter passes
+  canonical `zone_code` values directly to the engine and reuses Tanveer's
+  spatial assignment and supply eligibility functions.
 
 ## Analytics input file configuration
 
@@ -187,10 +208,11 @@ Tanveer's `resolve_canonical_zone_id`, `validate_unique_demand_rows`,
 Demand rows retain their inline `vehicle_count`, `vmt_km_day`, `energy_kwh_km`,
 and `public_share` fields. For synthetic demo input, the sum of vehicle counts
 by zone must match the zone's `ev_count`; station count and power must also
-match the zone's `charger_count` and `installed_power_kw`. The provider does
-not transform these rows into an engine-specific shape or apply any demand
-factor. The engine adapter must agree how to map `public_share` and ensure it
-is consumed once.
+match the zone's `charger_count` and `installed_power_kw`. The provider creates
+the engine's `demand_scenario` structure from validated demand rows, checks
+parameter consistency across each vehicle category, and marks `public_share`
+as the single selected factor. The adapter passes that structure through
+unchanged; demand calculation remains in the engine.
 
 The provider now resolves one request-scoped input snapshot from the selected
 mode while retaining the full ten-zone analytical dataset. Requested
@@ -205,24 +227,24 @@ records remain available in an audit list with their identities, original
 assignment status, candidate zone IDs, and reason codes. Output zone selection
 does not make a station ineligible. UUID and temporal provenance values are
 explicitly serialized while numeric and nested JSON metadata retain their
-types. Demo station rows remain in the full demo
-fixture and never come from PostGIS. The API derives scenario and provenance
-snapshots from this same validated dataset and passes an opaque copy through
-the orchestration context; it does not convert the snapshot into an
-engine-specific shape.
+types. Demo station rows remain in the demo fixture and never come from
+PostGIS. The API derives scenario and provenance snapshots from this validated
+dataset. The standalone engine adapter maps that snapshot to the existing
+`run_analytics()` call signature.
 
-The provider is not registered as the production engine while PR #53 is
-pending. The production engine adapter must agree how `public_share`, scenario
-assumptions, real PostGIS stations, demo station fixtures, traffic, and
-grid-risk inputs map to the integrated engine, and ensure each input is
-consumed once. When real-mode scenario assumptions are not configured, the API
-passes an explicit unavailable/missing scenario snapshot with no numerical
-defaults. A compatible injected engine may return incomplete/null results for
-that resolved unavailable scenario. Empty, invalid, or conflicting scenario
-configuration remains fail-closed. Missing or uncalibrated inputs remain
-unavailable; the provider does not supply defaults or duplicate formulas.
+PR #53, PR #58, PR #60, and PR #62 are merged. The adapter reuses the provider's
+validated `demand_scenario` and engine's `run_analytics()` implementation; it
+does not duplicate scenario derivation or analytical formulas. When real-mode
+scenario assumptions are not configured, the API passes an explicit
+unavailable/missing snapshot with no numerical defaults. With the current real
+fixture, demand, supply, traffic, and grid-risk measurements remain unavailable,
+so the engine returns null metrics and unavailable GAI rather than fabricated
+scores. The synthetic demo is explicitly labelled and matches the independent
+ten-zone reference baseline. FastAPI registration and isolated PostGIS
+acceptance are complete; browser-level frontend POST-to-retrieval acceptance
+and additional real-world measurement datasets remain outstanding.
 
-## Proposed service boundaries
+## Service boundaries
 
 Keep calculations in Dhruv's engine and zone/data mapping in Tanveer's adapter.
 FastAPI should validate requests, call those interfaces, validate returned
@@ -232,7 +254,8 @@ formulas.
 
 ### Tanveer's zone adapter
 
-Agree a typed adapter contract that:
+The merged input provider and `analytics_engine_adapter.py` implement this
+boundary:
 
 1. Accepts requested public `zone_code` values, or resolves all canonical zones
    when the request omits them.
@@ -247,27 +270,26 @@ Agree a typed adapter contract that:
    `zone_code` should be rejected as a request error; a known zone with missing
    inputs should still be representable as unavailable or incomplete.
 
-Tanveer must confirm the stable mapping from public `zone_code` to the
-engine's identifier, the available source fields, and the provenance policy
-for combining fields from multiple sources.
+Canonical `zone_code` values are passed directly to the engine. Planning
+boundary provenance stays separate from analytical provenance; the full input
+scope remains all ten canonical zones before output filtering.
 
 ### Dhruv's demand, supply, and GAI engine
 
-Agree one callable interface that receives the adapter's normalized zone
-inputs plus an explicit, validated scenario and returns exactly one typed
-result per input `zone_code`. The result must include the raw demand, supply,
+The implemented `run_analytics()` callable receives canonical provider inputs
+plus an explicit scenario and returns one result per selected output zone after
+full-pilot normalization. The result includes raw demand, supply,
 deficit, EV/charger counts and ratio when available; source-defined traffic and
 grid-risk values with their units/metric names and sources; normalized GAI
 component scores; final score only when complete; `missing_components`,
 `calculation_status`, `model_version`, and provenance.
 
-The API validates and stores this result; it does not normalize inputs, derive
-missing values, calculate ratios or scores, or re-rank zones. The engine must
-define scenario parameter names, units, defaults, range validation, model
-versioning, and error/status signalling before the API request schema is
-finalized. The current schema's proposed weights (0.35, 0.25, 0.25, 0.15) are
-provisional and fixed by validation; they are not an approved calculation
-policy.
+The registered adapter invokes this engine; the API validates and stores its
+result without duplicating ratios or scores. Missing inputs remain null. The current schema's proposed weights
+(0.35, 0.25, 0.25, 0.15) remain provisional and are not approved product
+calibration. Candidate populations with assigned exclusions are classified by
+the existing ETL completeness policy; a partial population cannot produce a
+complete deficit or GAI score.
 
 ## Route contracts
 
@@ -283,8 +305,9 @@ defaults), not just the caller's partial input.
 An unknown requested `zone_code` returns 422; a known zone with missing input
 remains in the result as incomplete or unavailable. At the API boundary,
 omitted or null `include_synthetic` resolves to false, and explicit true opts
-in; conflict with an explicit configuration policy returns 422. The analytical
-adapter's concrete input filtering and provenance rules remain unresolved.
+in; conflict with an explicit configuration policy returns 422. The adapter
+enforces the selected real/demo dataset, preserves full-pilot normalization,
+and carries provider exclusions and provenance into the result envelope.
 Synthetic planning boundaries remain canonical zones and their provenance is
 recorded separately from metric input provenance; boundary synthetic status
 alone does not exclude a zone.
@@ -293,8 +316,9 @@ On success, return `201 Created` with `AnalyticsRunResponse` and set `Location`
 to `/api/v1/analytics/runs/{run_id}` only after atomic persistence succeeds.
 Return 422 for invalid requested zones, 503 when the engine or required run
 configuration is unavailable, and a sanitized 500 for internal execution,
-validation, or persistence errors. The production engine is currently
-unavailable. Whether live runs should be synchronous or queued remains open.
+validation, or persistence errors. Missing/invalid provider configuration still
+returns 503; real-mode unavailable measurements are persisted as null results.
+Whether live runs should be synchronous or queued remains open.
 
 ### `GET /api/v1/analytics/runs/{run_id}`
 
@@ -353,8 +377,8 @@ migration until owners approve those decisions.
 - At the implemented API validation boundary, `is_synthetic` accepts only
   `true`, `false`, or `null`; integer and string substitutes are rejected
   before persistence regardless of whether `zones` arrives as a list or tuple.
-  This strict field validation does not replace the pending production adapter's
-  responsibility to report accurate source provenance.
+  This strict field validation complements the registered adapter's source
+  provenance.
 - In strict Real-Data Mode (`include_synthetic_inputs=false`), non-null
   analytical measurements or component scores require resolved real-data
   provenance (`is_synthetic=false`). Unknown synthetic provenance (`null`) must
@@ -411,19 +435,14 @@ API container itself. Keep separate URLs for host-run and container-run
 processes. Production connectivity must use the deployment's configured service
 name and must not inherit the development loopback address blindly.
 
-## Dependencies to resolve before production integration
+## Remaining rollout dependencies
 
-1. **Tanveer:** canonical zone mapping, available zone input fields, source
-   coverage, and mixed-provenance aggregation.
-2. **Dhruv:** typed engine interface, scenario parameters/defaults, units,
-   normalization/calibration, GAI weight approval, zero-charger behavior,
-   model versioning, and per-zone unavailable/error signalling.
-3. **Frontend/product:** analytical input filtering details, synchronous versus
-   queued runs, required filters, retrieval/pagination behavior, and display of
-   incomplete results. The API boundary's false default and true opt-in are
-   implemented.
-4. **Backend/data:** run ID and retention policy, execution lifecycle, storage
-   format, migration ownership, and request-level error mapping.
+1. **Data:** real demand, traffic, grid-risk, and eligible charging supply
+   sources remain incomplete; unknown values continue to produce null metrics.
+2. **Product:** GAI weights and calibration remain provisional; synchronous
+   versus queued runs and retention policy remain open.
+3. **Frontend:** POST run creation and handoff to the implemented GET routes
+   still need browser-level integration and acceptance.
 
 ## Acceptance tests required before release
 
@@ -439,16 +458,16 @@ name and must not inherit the development loopback address blindly.
 5. Schema/API tests prove null preservation, exact `missing_components`, null
    `gai_score` for incomplete/unavailable zones, and that only complete scores
    can be ranked.
-6. The opt-in persistence integration test uses a uniquely named disposable
-   PostGIS database and verifies atomic creation, scenario/provenance snapshots,
-   stable GET retrieval, unknown-run 404, and paginated per-run metrics. Never
-   run it against the development database.
+6. The isolated PostGIS acceptance test uses a uniquely named disposable
+   database and verifies actual registered real/demo POST execution, atomic
+   creation, scenario/provenance snapshots, GET retrieval, and paginated metrics.
+   Never run it against the development database.
 7. Read and POST route tests verify stable `zone_code` results, pagination
    totals, 422/404/500/503 error envelopes, CORS origins, and explicit
    synthetic/unavailable fields.
 
-The read endpoints are available for stored runs. The POST endpoint foundation
-is available for dependency-overridden tests and receives request-scoped input
-snapshots, but production execution remains unavailable until PR #53's engine
-contract and real-mode scenario configuration are integrated. Do not represent
-mocked test responses as production analytics.
+The read and POST endpoints use the registered production adapter and
+request-scoped input snapshots. Isolated PostGIS acceptance passed for real and
+illustrative demo execution. This does not make demo results verified real-world
+measurements; keep their synthetic labels visible. Do not represent mocked test
+responses as production analytics.

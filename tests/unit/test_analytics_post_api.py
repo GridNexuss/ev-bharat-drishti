@@ -13,6 +13,7 @@ from app.core.config import Settings
 from app.database.session import get_db
 from app.main import app
 from app.schemas.analytics import AnalyticsRunResponse
+from app.services.analytics_engine_adapter import production_analytics_engine
 from app.services.analytics_input_provider import (
     AnalyticsInputProvider,
     AnalyticsInputSnapshot,
@@ -184,6 +185,7 @@ def test_production_engine_unavailable_returns_503_without_persistence(
 
     app.dependency_overrides[get_analytics_run_configuration] = _configuration
     app.dependency_overrides[get_analytics_persister] = lambda: persister
+    app.dependency_overrides[get_analytics_engine] = lambda: None
     try:
         response = client.post(
             "/api/v1/analytics/runs",
@@ -198,6 +200,10 @@ def test_production_engine_unavailable_returns_503_without_persistence(
         assert persistence_calls == []
     finally:
         session.close()
+
+
+def test_fastapi_default_engine_is_the_production_adapter() -> None:
+    assert get_analytics_engine() is production_analytics_engine
 
 
 def test_explicitly_unavailable_real_scenario_reaches_engine(

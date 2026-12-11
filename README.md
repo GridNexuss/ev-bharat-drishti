@@ -55,12 +55,12 @@ The proposed product aims to:
 
 The repository implements station and zone API/ETL foundations, Pune-pilot
 MCLP optimisation, GeoJSON/CSV exports, analytics persistence/read APIs, and a
-registered analytics POST foundation. The POST production engine remains
-unavailable until the analytics engine and production input provider are
-integrated. Demand estimation and GAI calculation are not production
-capabilities. A React/Vite/MapLibre frontend exists with partial API
-integration; full analytics run creation and end-to-end browser acceptance
-remain pending.
+registered analytics POST adapter. The backend engine/provider path passed
+isolated PostGIS real/demo acceptance. Real-mode measurements remain null or
+unavailable because the committed dataset lacks verified demand, traffic,
+grid-risk, and eligible charging supply. A React/Vite/MapLibre frontend exists
+with partial API integration; browser analytics run creation and end-to-end
+acceptance remain pending.
 
 | Status label | Meaning here |
 |---|---|
@@ -69,7 +69,7 @@ remain pending.
 | Synthetic/sample | Pilot zone and candidate fixtures are explicitly synthetic; station fixture is sample-only. |
 | Provisional | Proposed GAI weights, analytics schemas, and source-access assumptions are not validated calculations or permissions. |
 | Integrated UI | React, Vite, and MapLibre client with station/zone, optimization, export, and persisted analytics read helpers. Browser-level end-to-end acceptance remains pending. |
-| Pending integration | Production demand/supply/deficit/GAI engine, analytics run creation in the frontend, and production data refresh. |
+| Pending integration | Analytics run creation in the frontend, complete reviewed real-data refresh, and product approval of provisional GAI calibration. |
 
 ## Pune District pilot
 
@@ -146,15 +146,17 @@ uses the pinned Valhalla 3.9.3 container. When routing is unavailable, the
 optimiser can use a Haversine-based estimate; that estimate is not road routing.
 `apps/web` contains a React/Vite/MapLibre application. Its API client supports
 station/zone reads, optimization, exports, and persisted analytics retrieval.
-The client does not yet create production analytics runs. See
+The browser client does not yet create or hand off analytics runs; the backend
+POST route is registered and passed isolated PostGIS real/demo acceptance. See
 [`docs/demo-runbook.md`](docs/demo-runbook.md) for startup and limitations.
 
 The API registers root and health routes, station and zone list/detail routes,
 optimisation, optimization GeoJSON/CSV exports, analytics persistence/read
-routes, and the analytics POST orchestration foundation. Production analytics
-execution remains unavailable until engine and provider integration. See
+routes, and the registered analytics POST production adapter. The committed
+real dataset lacks demand, traffic, grid-risk, and eligible charging supply
+measurements, so real-mode analytics preserve unavailable values as null. See
 [`docs/analytics-integration-contract.md`](docs/analytics-integration-contract.md)
-for current analytics behavior and remaining engine/provider dependencies. The
+for current analytics behavior and remaining data/frontend dependencies. The
 [API contract](docs/api-contract.md) labels its older analytics examples as
 historical synthetic fixtures.
 
