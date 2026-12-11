@@ -2292,24 +2292,24 @@ export const MapsView: React.FC<MapsViewProps> = ({
                     <p className="text-xs leading-relaxed text-slate-600 pt-1">
                       {demoZone.summary}
                     </p>
-                    {selectedDemoPersistedMetric && analyticsRunId && isRunCurrentAndSyntheticDemo && (
+                    {selectedPersistedMetric && analyticsRunId && isRunEligibleForActiveMode && (
                       <div className="rounded-lg border border-purple-200 bg-purple-50/80 p-2.5 text-[11px] text-purple-950 space-y-1">
                         <div className="font-semibold">
                           Persisted Synthetic Demo Run: <span className="font-mono">{analyticsRunId}</span>
                         </div>
                         <div>
-                          Status: <b>{selectedDemoPersistedMetric.calculation_status}</b> · Data:{' '}
-                          <b>{selectedDemoPersistedMetric.data_status}</b> · Synthetic:{' '}
-                          <b>{String(selectedDemoPersistedMetric.is_synthetic)}</b> · Model:{' '}
-                          <span className="font-mono">{selectedDemoPersistedMetric.model_version}</span>
+                          Status: <b>{selectedPersistedMetric.calculation_status}</b> · Data:{' '}
+                          <b>{selectedPersistedMetric.data_status}</b> · Synthetic:{' '}
+                          <b>{String(selectedPersistedMetric.is_synthetic)}</b> · Model:{' '}
+                          <span className="font-mono">{selectedPersistedMetric.model_version}</span>
                         </div>
-                        {selectedDemoPersistedMetric.demand_kwh_day !== null && (
+                        {selectedPersistedMetric.demand_kwh_day !== null && (
                           <div>
                             Persisted Synthetic Demand:{' '}
-                            <b>{selectedDemoPersistedMetric.demand_kwh_day.toLocaleString()} kWh/day</b>
-                            {selectedDemoPersistedMetric.supply_kwh_day !== null && (
+                            <b>{selectedPersistedMetric.demand_kwh_day.toLocaleString()} kWh/day</b>
+                            {selectedPersistedMetric.supply_kwh_day !== null && (
                               <>
-                                {' '}· Supply: <b>{selectedDemoPersistedMetric.supply_kwh_day.toLocaleString()} kWh/day</b>
+                                {' '}· Supply: <b>{selectedPersistedMetric.supply_kwh_day.toLocaleString()} kWh/day</b>
                               </>
                             )}
                           </div>
@@ -2319,7 +2319,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                   </>
                 ) : (
                   <div className="space-y-2">
-                    {selectedPersistedMetric && analyticsRunId && isRunCurrentAndVerifiedNonSynthetic ? (
+                    {selectedPersistedMetric && analyticsRunId && isRunEligibleForActiveMode ? (
                       <div className="rounded-lg border border-sky-200 bg-sky-50/70 p-2.5 text-[11px] text-slate-700 space-y-1">
                         <div className="font-semibold text-[#0b1f44]">
                           Persisted Analytics Run: <span className="font-mono">{analyticsRunId}</span>
