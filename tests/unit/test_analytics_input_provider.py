@@ -1,0 +1,646 @@
+"""Validation of the canonical real and explicitly synthetic model-input files."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+from app.core.config import REPOSITORY_ROOT, Settings
+from app.services import analytics_input_provider as input_provider
+from app.services.analytics_input_provider import (
+    AnalyticsInputProvider,
+    AnalyticsInputProviderError,
+    AnalyticsInputUnavailableError,
+)
+
+from services.etl.mapping.zone_adapter import CANONICAL_ZONE_IDS
+
+
+def _settings(
+    *, real_file: Path | None = None, demo_file: Path | None = None
+) -> Settings:
+    return Settings(
+        _env_file=None,
+        database_url="postgresql://test-only:test-only@127.0.0.1/test-only",
+        analytics_real_input_file=real_file,
+        analytics_demo_input_file=demo_file,
+    )
+
+
+def _real_document() -> dict[str, Any]:
+    return {
+        "dataset_kind": "real_analytical_inputs",
+        "data_status": "partial_with_missing_real_series",
+        "is_synthetic": False,
+        "pilot_geography": "Pune (test fixture)",
+        "crs": "EPSG:4326",
+        "sources": {
+            "stations": {
+                "source_id": "SRC-TEST-REAL",
+                "source_name": "Test source catalog entry",
+                "is_synthetic": False,
+                "record_count": 0,
+                "source_record_ids": [],
+                "total_power_kw_populated_count": 0,
+                "operational_status_known_count": 0,
+            },
+            "planning_zones": {
+                "source_name": "GridNexus Pilot Zone Fixture (WGS84)",
+                "data_status": "synthetic_pilot_boundary",
+                "is_synthetic": True,
+                "zone_codes": list(CANONICAL_ZONE_IDS),
+            },
+        },
+        "unavailable_real_datasets": {
+            "test_unavailable_series": {
+                "value": None,
+                "data_status": "missing",
+                "missing_reason": "Test-only unavailable real series.",
+            }
+        },
+        "zone_inputs": {
+            zone: {
+                "zone_code": zone,
+                "ev_count": None,
+                "charger_count": None,
+                "data_status": "missing",
+                "is_synthetic": False,
+                "missing_reason": "No real value in test fixture.",
+            }
+            for zone in CANONICAL_ZONE_IDS
+        },
+        "demand_rows": [],
+    }
+
+
+def _demo_document(
+    *,
+    demand_rows: list[dict[str, Any]] | None = None,
+    stations: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    return {
+        "dataset_kind": "synthetic_demo_only",
+        "data_status": "synthetic_demo",
+        "is_synthetic": True,
+        "disclaimer": "Test-only synthetic fixture; not an analytical result.",
+        "pilot_geography": "Pune (test fixture)",
+        "crs": "EPSG:4326",
+        "planning_zones_provenance": {
+            "source_name": "GridNexus Pilot Zone Fixture (WGS84)",
+            "data_status": "synthetic_pilot_boundary",
+            "is_synthetic": True,
+            "zone_codes": list(CANONICAL_ZONE_IDS),
+        },
+        "scenario_assumptions": {
+            "operating_hours_per_day": 12.0,
+            "utilisation_factor": 0.0,
+            "parameter_status": "synthetic_demo_provisional",
+        },
+        "zone_inputs": {
+            zone: {
+                "zone_code": zone,
+                "ev_count": 0,
+                "charger_count": 0,
+                "installed_power_kw": 0.0,
+                "data_status": "synthetic_demo",
+                "is_synthetic": True,
+            }
+            for zone in CANONICAL_ZONE_IDS
+        },
+        "traffic_inputs": {
+            zone: {
+                "zone_code": zone,
+                "value": 0.0,
+                "metric": "test_only_traffic_measure",
+                "source_name": "Test-only synthetic traffic fixture",
+                "data_status": "synthetic_demo",
+                "is_synthetic": True,
+            }
+            for zone in CANONICAL_ZONE_IDS
+        },
+        "grid_risk_inputs": {
+            zone: {
+                "zone_code": zone,
+                "value": 0.0,
+                "metric": "test_only_normalized_grid_risk",
+                "source_name": "Test-only synthetic grid fixture",
+                "data_status": "synthetic_demo",
+                "is_synthetic": True,
+            }
+            for zone in CANONICAL_ZONE_IDS
+        },
+        "demand_rows": demand_rows or [],
+        "stations": stations or [],
+    }
+
+
+def _demand_row(
+    zone: str = "PNQ-PAZ-01", *, vehicle_type: str = "E-2W", **updates: Any
+) -> dict[str, Any]:
+    return {
+        "zone_code": zone,
+        "zone_name": "Test zone",
+        "vehicle_type": vehicle_type,
+        "vehicle_count": 0,
+        "vmt_km_day": 28.0,
+        "energy_kwh_km": 0.035,
+        "public_share": 0.0,
+        "data_status": "synthetic_demo",
+        "is_synthetic": True,
+        **updates,
+    }
+
+
+def _real_demand_row(**updates: Any) -> dict[str, Any]:
+    return {
+        "zone_code": "PNQ-PAZ-01",
+        "zone_name": "Test zone",
+        "vehicle_type": "E-2W",
+        "vehicle_count": 1,
+        "vmt_km_day": 28.0,
+        "energy_kwh_km": 0.035,
+        "public_share": 0.12,
+        "data_status": "verified",
+        "is_synthetic": False,
+        "source_name": "Test-only declared real source",
+        **updates,
+    }
+
+
+def _real_zone_series(value_record: dict[str, Any]) -> dict[str, Any]:
+    return {
+        zone: (
+            value_record
+            if zone == "PNQ-PAZ-01"
+            else {
+                "zone_code": zone,
+                "value": None,
+                "data_status": "missing",
+                "is_synthetic": False,
+                "missing_reason": "No real value in test fixture.",
+            }
+        )
+        for zone in CANONICAL_ZONE_IDS
+    }
+
+
+def _write_json(path: Path, payload: object) -> Path:
+    path.write_text(json.dumps(payload, allow_nan=False), encoding="utf-8")
+    return path
+
+
+def test_settings_resolve_relative_input_paths_from_repository_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    settings = _settings(real_file=Path("data/inputs/real.json"))
+    assert settings.analytics_real_input_file == (
+        REPOSITORY_ROOT / "data" / "inputs" / "real.json"
+    ).resolve()
+    assert settings.analytics_demo_input_file is None
+
+
+def test_settings_read_separate_optional_paths_from_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real_file, demo_file = tmp_path / "real.json", tmp_path / "demo.json"
+    monkeypatch.setenv("ANALYTICS_REAL_INPUT_FILE", str(real_file))
+    monkeypatch.setenv("ANALYTICS_DEMO_INPUT_FILE", str(demo_file))
+    settings = Settings(
+        _env_file=None,
+        database_url="postgresql://test-only:test-only@127.0.0.1/test-only",
+    )
+    assert settings.analytics_real_input_file == real_file.resolve()
+    assert settings.analytics_demo_input_file == demo_file.resolve()
+
+
+def test_settings_default_to_committed_mode_specific_datasets(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("ANALYTICS_REAL_INPUT_FILE", raising=False)
+    monkeypatch.delenv("ANALYTICS_DEMO_INPUT_FILE", raising=False)
+    settings = Settings(
+        _env_file=None,
+        database_url="postgresql://test-only:test-only@127.0.0.1/test-only",
+    )
+    assert settings.analytics_real_input_file == (
+        REPOSITORY_ROOT / "data/model_inputs/pune_real_model_inputs.json"
+    )
+    assert settings.analytics_demo_input_file == (
+        REPOSITORY_ROOT / "data/model_inputs/pune_synthetic_demo_inputs.json"
+    )
+
+
+def test_provider_loads_both_committed_canonical_datasets(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("ANALYTICS_REAL_INPUT_FILE", raising=False)
+    monkeypatch.delenv("ANALYTICS_DEMO_INPUT_FILE", raising=False)
+    settings = Settings(
+        _env_file=None,
+        database_url="postgresql://test-only:test-only@127.0.0.1/test-only",
+    )
+    provider = AnalyticsInputProvider(settings)
+
+    real = provider.load("real_data")
+    demo = provider.load("illustrative_demo")
+
+    assert real.dataset_kind == "real_analytical_inputs"
+    assert len(real.source_provenance["sources"]["stations"]["source_record_ids"]) == 38
+    assert all(value is None for value in real.traffic_inputs.values())
+    assert all(value is None for value in real.grid_risk_inputs.values())
+    assert real.stations is None
+    assert demo.dataset_kind == "synthetic_demo_only"
+    assert len(demo.zone_inputs) == 10
+    assert len(demo.demand_rows) == 40
+    assert len(demo.stations or ()) == 111
+    assert demo.planning_boundary_provenance["is_synthetic"] is True
+    for zone_code, zone_record in demo.zone_inputs.items():
+        zone_demand = sum(
+            row["vehicle_count"]
+            for row in demo.demand_rows
+            if row["zone_code"] == zone_code
+        )
+        zone_stations = [
+            station for station in demo.stations or ()
+            if station["zone_code"] == zone_code
+        ]
+        assert zone_demand == zone_record["ev_count"]
+        assert len(zone_stations) == zone_record["charger_count"]
+        assert sum(station["rated_power_kw"] for station in zone_stations) == (
+            zone_record["installed_power_kw"]
+        )
+
+
+def test_canonical_real_dataset_preserves_nulls_and_boundary_provenance(
+    tmp_path: Path,
+) -> None:
+    path = _write_json(tmp_path / "real.json", _real_document())
+    dataset = AnalyticsInputProvider(_settings(real_file=path)).load("real_data")
+
+    assert dataset.dataset_kind == "real_analytical_inputs"
+    assert dataset.is_synthetic is False
+    assert dataset.source_provenance["sources"]["stations"]["source_id"] == (
+        "SRC-TEST-REAL"
+    )
+    assert dataset.planning_boundary_provenance["is_synthetic"] is True
+    assert dataset.stations is None  # real station rows are sourced from PostGIS
+    assert dataset.demand_rows == ()
+    assert set(dataset.zone_inputs) == set(CANONICAL_ZONE_IDS)
+    assert all(
+        dataset.zone_inputs[zone]["ev_count"] is None
+        and dataset.zone_inputs[zone]["charger_count"] is None
+        and dataset.zone_inputs[zone]["installed_power_kw"] is None
+        for zone in CANONICAL_ZONE_IDS
+    )
+    assert set(dataset.traffic_inputs) == set(CANONICAL_ZONE_IDS)
+    assert all(value is None for value in dataset.traffic_inputs.values())
+    assert all(value is None for value in dataset.grid_risk_inputs.values())
+
+
+def test_canonical_demo_demand_parameters_remain_inline(
+    tmp_path: Path,
+) -> None:
+    rows = [
+        _demand_row("PNQ-PAZ-01"),
+        _demand_row("PNQ-PAZ-02"),
+    ]
+    path = _write_json(tmp_path / "demo.json", _demo_document(demand_rows=rows))
+    dataset = AnalyticsInputProvider(_settings(demo_file=path)).load(
+        "illustrative_demo"
+    )
+
+    assert dataset.dataset_kind == "synthetic_demo_only"
+    assert dataset.planning_boundary_provenance["data_status"] == (
+        "synthetic_pilot_boundary"
+    )
+    assert dataset.demand_rows[0]["public_share"] == 0.0
+    assert dataset.demand_rows[0]["vmt_km_day"] == 28.0
+    assert dataset.demand_rows[0]["energy_kwh_km"] == 0.035
+    assert dataset.stations == ()
+
+
+def test_real_mode_never_falls_back_to_configured_demo_file(tmp_path: Path) -> None:
+    demo = _write_json(tmp_path / "demo.json", _demo_document())
+    with pytest.raises(AnalyticsInputUnavailableError, match="No real_data"):
+        AnalyticsInputProvider(_settings(demo_file=demo)).load("real_data")
+
+
+def test_demo_mode_never_falls_back_to_configured_real_file(tmp_path: Path) -> None:
+    real = _write_json(tmp_path / "real.json", _real_document())
+    with pytest.raises(AnalyticsInputUnavailableError, match="No illustrative_demo"):
+        AnalyticsInputProvider(_settings(real_file=real)).load("illustrative_demo")
+
+
+def test_configured_missing_file_is_unavailable(tmp_path: Path) -> None:
+    with pytest.raises(AnalyticsInputUnavailableError, match="unavailable"):
+        AnalyticsInputProvider(
+            _settings(real_file=tmp_path / "not-created.json")
+        ).load("real_data")
+
+
+@pytest.mark.parametrize(
+    "contents",
+    [
+        "{ malformed",
+        '{"dataset_kind":"real_analytical_inputs","value":NaN}',
+        '{"dataset_kind":"real_analytical_inputs","dataset_kind":"synthetic_demo_only"}',
+    ],
+    ids=["invalid-json", "non-standard-number", "duplicate-json-key"],
+)
+def test_malformed_nonfinite_and_duplicate_key_json_rejected(
+    tmp_path: Path, contents: str
+) -> None:
+    path = tmp_path / "bad.json"
+    path.write_text(contents, encoding="utf-8")
+    with pytest.raises(AnalyticsInputProviderError):
+        AnalyticsInputProvider(_settings(real_file=path)).load("real_data")
+
+
+@pytest.mark.parametrize(
+    ("section", "record"),
+    [
+        (
+            "zone_inputs",
+            {
+                "zone_code": "PNQ-PAZ-01",
+                "zone_id": "PNQ-PAZ-02",
+                "ev_count": None,
+                "charger_count": None,
+                "installed_power_kw": None,
+                "data_status": "missing",
+                "is_synthetic": False,
+                "missing_reason": "test",
+            },
+        ),
+        ("demand_rows", _demand_row("PNQ-PAZ-01", id="PNQ-PAZ-02")),
+        (
+            "traffic_inputs",
+            {
+                "zone_code": "PNQ-PAZ-01",
+                "id": "PNQ-PAZ-02",
+                "value": 0,
+                "metric": "test",
+                "source_name": "test",
+                "data_status": "synthetic_demo",
+                "is_synthetic": True,
+            },
+        ),
+    ],
+    ids=["zone-record", "nested-demand-row", "nested-traffic-record"],
+)
+def test_conflicting_zone_identifiers_are_rejected(
+    tmp_path: Path, section: str, record: dict[str, Any]
+) -> None:
+    payload = _real_document() if section == "zone_inputs" else _demo_document()
+    if section == "zone_inputs":
+        payload[section]["PNQ-PAZ-01"] = record
+    elif section == "demand_rows":
+        payload[section] = [record]
+    else:
+        payload[section]["PNQ-PAZ-01"] = record
+    key = "real_file" if section == "zone_inputs" else "demo_file"
+    path = _write_json(tmp_path / "conflict.json", payload)
+    settings = _settings(**{key: path})
+    kind = "real_data" if section == "zone_inputs" else "illustrative_demo"
+    with pytest.raises(AnalyticsInputProviderError, match="identifiers conflict"):
+        AnalyticsInputProvider(settings).load(kind)
+
+
+def test_duplicate_canonical_demand_rows_are_rejected(tmp_path: Path) -> None:
+    duplicate = _demand_row("ZONE_01")
+    path = _write_json(
+        tmp_path / "duplicate-demand.json",
+        _demo_document(demand_rows=[_demand_row(), duplicate]),
+    )
+    with pytest.raises(AnalyticsInputProviderError, match="duplicate canonical"):
+        AnalyticsInputProvider(_settings(demo_file=path)).load("illustrative_demo")
+
+
+def test_demo_vehicle_category_total_must_match_zone_ev_count(tmp_path: Path) -> None:
+    payload = _demo_document(demand_rows=[_demand_row(vehicle_count=1)])
+    path = _write_json(tmp_path / "mismatched-demand-total.json", payload)
+    with pytest.raises(AnalyticsInputProviderError, match="category total"):
+        AnalyticsInputProvider(_settings(demo_file=path)).load("illustrative_demo")
+
+
+@pytest.mark.parametrize("section", ["traffic_inputs", "grid_risk_inputs"])
+def test_non_null_zero_metric_cannot_have_missing_status(
+    tmp_path: Path, section: str
+) -> None:
+    payload = _real_document()
+    payload[section] = _real_zone_series(
+        {
+            "zone_code": "PNQ-PAZ-01",
+            "value": 0,
+            "metric": "test-only declared metric",
+            "source_name": "Test-only declared source",
+            "data_status": "missing",
+            "is_synthetic": False,
+        }
+    )
+    path = _write_json(tmp_path / f"{section}-missing-value.json", payload)
+    with pytest.raises(AnalyticsInputProviderError, match="cannot have missing status"):
+        AnalyticsInputProvider(_settings(real_file=path)).load("real_data")
+
+
+def test_missing_status_demand_row_cannot_contain_populated_inputs(
+    tmp_path: Path,
+) -> None:
+    payload = _real_document()
+    payload["demand_rows"] = [
+        _real_demand_row(data_status="missing", source_name=None)
+    ]
+    path = _write_json(tmp_path / "contradictory-demand.json", payload)
+    with pytest.raises(AnalyticsInputProviderError, match="Missing-status demand"):
+        AnalyticsInputProvider(_settings(real_file=path)).load("real_data")
+
+
+@pytest.mark.parametrize("section", ["traffic_inputs", "grid_risk_inputs"])
+def test_populated_real_zone_metrics_require_etl_provenance(
+    tmp_path: Path, section: str
+) -> None:
+    payload = _real_document()
+    payload[section] = _real_zone_series(
+        {
+            "zone_code": "PNQ-PAZ-01",
+            "value": 0,
+            "metric": "test-only metric definition",
+            "data_status": "verified",
+            "is_synthetic": False,
+        }
+    )
+    path = _write_json(tmp_path / f"{section}-no-source.json", payload)
+    with pytest.raises(AnalyticsInputProviderError, match="ETL contract"):
+        AnalyticsInputProvider(_settings(real_file=path)).load("real_data")
+
+
+def test_populated_real_demand_requires_source_provenance(tmp_path: Path) -> None:
+    payload = _real_document()
+    payload["demand_rows"] = [_real_demand_row(source_name=None)]
+    path = _write_json(tmp_path / "demand-no-source.json", payload)
+    with pytest.raises(AnalyticsInputProviderError, match="ETL contract"):
+        AnalyticsInputProvider(_settings(real_file=path)).load("real_data")
+
+
+def test_populated_real_zone_count_requires_source_provenance(tmp_path: Path) -> None:
+    payload = _real_document()
+    zone = payload["zone_inputs"]["PNQ-PAZ-01"]
+    zone.update({"ev_count": 0, "data_status": "verified"})
+    path = _write_json(tmp_path / "zone-count-no-source.json", payload)
+    with pytest.raises(AnalyticsInputProviderError, match="ETL contract"):
+        AnalyticsInputProvider(_settings(real_file=path)).load("real_data")
+
+
+def test_normalized_statuses_match_returned_traffic_and_boundary_records(
+    tmp_path: Path,
+) -> None:
+    payload = _real_document()
+    payload["data_status"] = " partial_with_missing_real_series "
+    payload["sources"]["planning_zones"]["data_status"] = (
+        " synthetic_pilot_boundary "
+    )
+    payload["traffic_inputs"] = _real_zone_series(
+        {
+            "zone_code": "PNQ-PAZ-01",
+            "value": 0,
+            "metric": "test-only metric definition",
+            "source_name": "Test-only declared source",
+            "data_status": " verified ",
+            "is_synthetic": False,
+        }
+    )
+    path = _write_json(tmp_path / "normalized-status.json", payload)
+    dataset = AnalyticsInputProvider(_settings(real_file=path)).load("real_data")
+    assert dataset.data_status == "partial_with_missing_real_series"
+    assert dataset.traffic_inputs["PNQ-PAZ-01"]["data_status"] == "verified"
+    assert dataset.planning_boundary_provenance["data_status"] == (
+        "synthetic_pilot_boundary"
+    )
+    assert dataset.source_provenance["sources"]["planning_zones"]["data_status"] == (
+        "synthetic_pilot_boundary"
+    )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("installed_power_kw", -0.1),
+        ("ev_count", -1),
+        ("grid_value", 1.1),
+        ("public_share", 1.01),
+        ("public_share", -0.01),
+    ],
+)
+def test_project_numeric_ranges_are_enforced(
+    tmp_path: Path, field: str, value: float
+) -> None:
+    payload = _demo_document()
+    if field == "grid_value":
+        payload["grid_risk_inputs"]["PNQ-PAZ-01"]["value"] = value
+    elif field in {"public_share"}:
+        payload["demand_rows"] = [_demand_row(public_share=value)]
+    else:
+        payload["zone_inputs"]["PNQ-PAZ-01"][field] = value
+    path = _write_json(tmp_path / "bad-range.json", payload)
+    with pytest.raises(AnalyticsInputProviderError):
+        AnalyticsInputProvider(_settings(demo_file=path)).load("illustrative_demo")
+
+
+@pytest.mark.parametrize(
+    ("status", "is_synthetic"),
+    [
+        ("SYNTHETIC_DEMO", True),
+        ("synthetic_demo", False),
+        ("unknown_status", True),
+    ],
+)
+def test_demo_provenance_is_strict_and_mode_isolated(
+    tmp_path: Path, status: str, is_synthetic: bool
+) -> None:
+    payload = _demo_document()
+    payload["zone_inputs"]["PNQ-PAZ-01"]["data_status"] = status
+    payload["zone_inputs"]["PNQ-PAZ-01"]["is_synthetic"] = is_synthetic
+    path = _write_json(tmp_path / "bad-provenance.json", payload)
+    with pytest.raises(AnalyticsInputProviderError):
+        AnalyticsInputProvider(_settings(demo_file=path)).load("illustrative_demo")
+
+
+def test_duplicate_synthetic_station_identity_is_rejected(tmp_path: Path) -> None:
+    station = {
+        "station_id": "TEST-SYN-STATION-1",
+        "source_record_id": "TEST-SYN-STATION-1",
+        "source_name": "Test-only synthetic station fixture",
+        "zone_code": "PNQ-PAZ-01",
+        "latitude": 18.5937,
+        "longitude": 73.7362,
+        "rated_power_kw": 1.0,
+        "total_power_kw": 1.0,
+        "qa_status": "passed",
+        "reported_status": "operational",
+        "access_classification": "OPEN",
+        "station_accessibility": "yes",
+        "data_status": "synthetic_demo",
+        "is_synthetic": True,
+    }
+    payload = _demo_document(stations=[station, dict(station)])
+    payload["zone_inputs"]["PNQ-PAZ-01"]["charger_count"] = 1
+    payload["zone_inputs"]["PNQ-PAZ-01"]["installed_power_kw"] = 1.0
+    path = _write_json(tmp_path / "duplicate-stations.json", payload)
+    with pytest.raises(AnalyticsInputProviderError, match="must be present and unique"):
+        AnalyticsInputProvider(_settings(demo_file=path)).load("illustrative_demo")
+
+
+def test_real_dataset_rejects_synthetic_analytical_zone(tmp_path: Path) -> None:
+    payload = _real_document()
+    payload["zone_inputs"]["PNQ-PAZ-01"]["is_synthetic"] = True
+    path = _write_json(tmp_path / "synthetic-real.json", payload)
+    with pytest.raises(AnalyticsInputProviderError, match="cannot enter real-data mode"):
+        AnalyticsInputProvider(_settings(real_file=path)).load("real_data")
+
+
+def test_dataset_crs_must_match_canonical_station_coordinates(tmp_path: Path) -> None:
+    payload = _demo_document()
+    payload["crs"] = "EPSG:3857"
+    path = _write_json(tmp_path / "wrong-crs.json", payload)
+    with pytest.raises(AnalyticsInputProviderError, match="EPSG:4326"):
+        AnalyticsInputProvider(_settings(demo_file=path)).load("illustrative_demo")
+
+
+def test_demo_stations_are_checked_by_etl_adapter_and_match_zone_inputs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    station = {
+        "station_id": "TEST-SYN-STATION-1",
+        "source_record_id": "TEST-SYN-STATION-1",
+        "source_name": "Test-only synthetic station fixture",
+        "zone_code": "PNQ-PAZ-01",
+        "latitude": 18.5937,
+        "longitude": 73.7362,
+        "rated_power_kw": 1.0,
+        "total_power_kw": 1.0,
+        "qa_status": "passed",
+        "reported_status": "operational",
+        "access_classification": "OPEN",
+        "station_accessibility": "yes",
+        "data_status": "synthetic_demo",
+        "is_synthetic": True,
+    }
+    payload = _demo_document(stations=[station])
+    payload["zone_inputs"]["PNQ-PAZ-01"]["charger_count"] = 1
+    payload["zone_inputs"]["PNQ-PAZ-01"]["installed_power_kw"] = 1.0
+
+    def fake_prepare(stations: list[dict[str, Any]], **_: Any) -> dict[str, Any]:
+        return {
+            "excluded_stations": [],
+            "eligible_stations": stations,
+            "by_zone": {zone: [] for zone in CANONICAL_ZONE_IDS}
+            | {"PNQ-PAZ-01": stations},
+        }
+
+    monkeypatch.setattr(input_provider, "prepare_zone_supply_inputs", fake_prepare)
+    path = _write_json(tmp_path / "demo-stations.json", payload)
+    loaded = AnalyticsInputProvider(_settings(demo_file=path)).load("illustrative_demo")
+    assert loaded.stations is not None and len(loaded.stations) == 1
