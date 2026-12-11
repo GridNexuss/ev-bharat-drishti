@@ -553,6 +553,30 @@ export const MapsView: React.FC<MapsViewProps> = ({
     return map;
   }, [apiZones]);
 
+  const analyticsRunId = backendData?.analyticsRunId ?? null;
+  const analyticsRun = backendData?.analyticsRun ?? null;
+  const rawZoneMetricsByCode = backendData?.zoneMetricsByCode ?? {};
+
+  // Strict mode isolation + render-time run_id coupling:
+  // - Real-Data Mode (!isDemoMode): requires effective_include_synthetic_inputs === false and row is_synthetic === false.
+  // - Illustrative Demo Mode (isDemoMode): allows persisted synthetic runs (effective_include_synthetic_inputs === true)
+  //   while never leaking synthetic rows into Real-Data Mode.
+  const { isRunEligible: isRunEligibleForActiveMode, zoneMetricsByCode: activeModeZoneMetricsByCode } =
+    useMemo(
+      () =>
+        filterZoneMetricsForMode({
+          isDemoMode,
+          analyticsRunId,
+          analyticsRun,
+          rawZoneMetricsByCode,
+        }),
+      [isDemoMode, analyticsRunId, analyticsRun, rawZoneMetricsByCode]
+    );
+
+  // Persisted runs (both Real-Data Mode and persisted synthetic runs in Demo Mode) MUST use canonical
+  // PostGIS geometries (apiZones) keyed by canonical zone_code — never legacy Z01..Z10 pilot circles.
+  const useStaticDemoFixtures = isDemoMode && !isRunEligibleForActiveMode;
+
   // Use live non-stale MCLP candidates in Real-Data Mode (including 0 sites); pilot fixtures strictly in Demo Mode
   const allProposedHubs = useMemo<NormalizedProposedHub[]>(() => {
     if (useStaticDemoFixtures) {
@@ -770,30 +794,6 @@ export const MapsView: React.FC<MapsViewProps> = ({
       proposed: mode === 'both' || mode === 'proposed',
     }));
   };
-
-  const analyticsRunId = backendData?.analyticsRunId ?? null;
-  const analyticsRun = backendData?.analyticsRun ?? null;
-  const rawZoneMetricsByCode = backendData?.zoneMetricsByCode ?? {};
-
-  // Strict mode isolation + render-time run_id coupling:
-  // - Real-Data Mode (!isDemoMode): requires effective_include_synthetic_inputs === false and row is_synthetic === false.
-  // - Illustrative Demo Mode (isDemoMode): allows persisted synthetic runs (effective_include_synthetic_inputs === true)
-  //   while never leaking synthetic rows into Real-Data Mode.
-  const { isRunEligible: isRunEligibleForActiveMode, zoneMetricsByCode: activeModeZoneMetricsByCode } =
-    useMemo(
-      () =>
-        filterZoneMetricsForMode({
-          isDemoMode,
-          analyticsRunId,
-          analyticsRun,
-          rawZoneMetricsByCode,
-        }),
-      [isDemoMode, analyticsRunId, analyticsRun, rawZoneMetricsByCode]
-    );
-
-  // Persisted runs (both Real-Data Mode and persisted synthetic runs in Demo Mode) MUST use canonical
-  // PostGIS geometries (apiZones) keyed by canonical zone_code — never legacy Z01..Z10 pilot circles.
-  const useStaticDemoFixtures = isDemoMode && !isRunEligibleForActiveMode;
 
   const matchedPilotZone = useMemo(
     () =>
