@@ -7,24 +7,49 @@ import re
 import subprocess
 import sys
 from ipaddress import ip_interface
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from app.api.v1.endpoints.analytics import (
+    get_analytics_engine,
+    get_analytics_input_provider,
+)
 from app.database.analytics_runs import (
     AnalyticsRunPersistenceError,
     get_analytics_run,
     get_analytics_zone_metrics,
     save_analytics_run,
 )
-from app.database.session import get_database_engine
+from app.database.session import get_database_engine, get_db
 from app.main import app
+from app.services.analytics_input_provider import AnalyticsInputUnavailableError
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.orm import sessionmaker
+
+from scripts.ingest_pune_osm_stations import ingest_pune_osm_stations
+from services.etl.loading.postgis_loader import load_zones_to_postgis
 
 TEST_URL_ENV = "ANALYTICS_PERSISTENCE_TEST_URL"
 DATABASE_NAME_PATTERN = re.compile(r"^evbharat_analytics_test_[a-f0-9]{12}$")
 BASE_REVISION = "1a1f8a5fd382"
+ROOT = Path(__file__).resolve().parents[2]
+OSM_GEOJSON = ROOT / "data" / "processed" / "pune_osm_stations_raw.geojson"
+ZONES_GEOJSON = ROOT / "data" / "sample" / "pune_pilot_zones.geojson"
+DEMO_GAI_BASELINE = {
+    "PNQ-PAZ-01": 74.91,
+    "PNQ-PAZ-02": 42.50,
+    "PNQ-PAZ-03": 71.65,
+    "PNQ-PAZ-04": 73.78,
+    "PNQ-PAZ-05": 52.28,
+    "PNQ-PAZ-06": 57.28,
+    "PNQ-PAZ-07": 63.23,
+    "PNQ-PAZ-08": 76.01,
+    "PNQ-PAZ-09": 53.53,
+    "PNQ-PAZ-10": 16.87,
+}
 
 
 def test_disposable_database_url_rejects_query_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -189,7 +214,24 @@ def test_run_snapshot_is_atomic_retrievable_and_paginated() -> None:
         assert first.pagination.total == 2
         assert get_analytics_zone_metrics(target_engine, uuid4()) is None
 
+        zone_load = load_zones_to_postgis(target_engine, ZONES_GEOJSON)
+        assert zone_load["loaded_count"] == 10
+        ingestion = ingest_pune_osm_stations(target_engine, OSM_GEOJSON)
+        assert ingestion["load_summary"]["loaded_count"] == 38
+
+        isolated_session = sessionmaker(
+            bind=target_engine,
+            autoflush=False,
+            autocommit=False,
+            expire_on_commit=False,
+        )
+
+        def override_get_db():
+            with isolated_session() as db:
+                yield db
+
         original_overrides = app.dependency_overrides.copy()
+        app.dependency_overrides[get_db] = override_get_db
         app.dependency_overrides[get_database_engine] = lambda: target_engine
         try:
             with TestClient(app, raise_server_exceptions=False) as client:
@@ -228,6 +270,252 @@ def test_run_snapshot_is_atomic_retrievable_and_paginated() -> None:
                 assert client.get(
                     "/api/v1/analytics/runs/" + str(uuid4())
                 ).status_code == 404
+
+                # Real-mode execution uses only the imported OSM records and
+                # canonical real-input fixture; missing measurements stay null.
+                real_post = client.post(
+                    "/api/v1/analytics/runs",
+                    json={"include_synthetic": False},
+                )
+                assert real_post.status_code == 201, real_post.text
+                real_body = real_post.json()
+                assert real_body["calculation_status"] == "unavailable"
+                assert len(real_body["zones"]) == 10
+                assert all(
+                    zone["gai_score"] is None
+                    and zone["demand_kwh_day"] is None
+                    and zone["supply_kwh_day"] is None
+                    and zone["deficit_kwh_day"] is None
+                    and zone["traffic_throughput"] is None
+                    and zone["grid_risk"] is None
+                    for zone in real_body["zones"]
+                )
+                assert real_post.headers["Location"].endswith(
+                    real_body["run_id"]
+                )
+                real_get = client.get(
+                    f"/api/v1/analytics/runs/{real_body['run_id']}"
+                )
+                assert real_get.status_code == 200
+                real_stored = real_get.json()
+                real_input_provenance = real_stored["provenance_snapshot"][
+                    "engine_provenance"
+                ]["input_provenance"]
+                real_sources = real_input_provenance["provider"]["dataset"][
+                    "source_provenance"
+                ]["sources"]
+                assert real_sources["stations"]["source_id"] == "SRC-OSM-01"
+                assert real_sources["stations"]["record_count"] == 38
+                assert real_input_provenance["provider"]["dataset"][
+                    "planning_boundary_provenance"
+                ]["is_synthetic"] is True
+                assert set(real_input_provenance["engine"]["zones"]) == set(
+                    DEMO_GAI_BASELINE
+                )
+                real_population = real_input_provenance["provider"][
+                    "station_population"
+                ]
+                assert real_population["configured_source_candidate_count"] == 38
+                assert real_population["eligible_station_count"] == 0
+                assert real_population["excluded_station_count"] == 38
+                assert real_population["configured_source_excluded_count"] == 38
+                assert real_population["nonconfigured_source_excluded_count"] == 0
+                assert real_population["candidate_supply_accounting_complete"] is True
+                stored_exclusions = real_stored["provenance_snapshot"][
+                    "engine_provenance"
+                ]["excluded_stations"]
+                assert len(stored_exclusions) == 38
+                assert all(
+                    exclusion.get("reason")
+                    and exclusion.get("exclusion_reasons")
+                    and exclusion.get("source_record_id")
+                    for exclusion in stored_exclusions
+                )
+                assert real_stored["scenario_snapshot"]["effective_provenance"][
+                    "resolved_scenario_snapshot"
+                ]["availability"] == "unavailable"
+                real_effective_provenance = real_stored["scenario_snapshot"][
+                    "effective_provenance"
+                ]
+                assert real_effective_provenance["include_synthetic_inputs"] is False
+                assert real_effective_provenance["gai"]["normalization_scope"] == list(
+                    sorted(DEMO_GAI_BASELINE)
+                )
+                assert real_effective_provenance["gai"]["model_version"]
+                assert "demand" in real_effective_provenance
+                assert "supply" in real_effective_provenance
+                assert "gai" in real_effective_provenance
+                assert all(
+                    zone["model_version"] == real_body["model_version"]
+                    for zone in real_stored["zones"]
+                )
+                assert all(
+                    zone["gai_score"] is None and zone["is_synthetic"] is False
+                    for zone in real_stored["zones"]
+                )
+                assert client.get(
+                    "/api/v1/zones/metrics",
+                    params={"run_id": real_body["run_id"], "limit": 500},
+                ).json()["pagination"]["total"] == 10
+                for policy_body in ({}, {"include_synthetic": None}):
+                    default_real_post = client.post(
+                        "/api/v1/analytics/runs", json=policy_body
+                    )
+                    assert default_real_post.status_code == 201, default_real_post.text
+                    default_real_body = default_real_post.json()
+                    default_real_run = client.get(
+                        f"/api/v1/analytics/runs/{default_real_body['run_id']}"
+                    )
+                    assert default_real_run.status_code == 200
+                    assert default_real_run.json()["provenance_snapshot"][
+                        "orchestration"
+                    ]["effective_include_synthetic_inputs"] is False
+                    assert default_real_run.json()["provenance_snapshot"][
+                        "engine_provenance"
+                    ]["input_provenance"]["provider"]["dataset"]["dataset_kind"] == (
+                        "real_analytical_inputs"
+                    )
+
+                # Synthetic mode reads only the committed illustrative fixture.
+                demo_post = client.post(
+                    "/api/v1/analytics/runs",
+                    json={"include_synthetic": True},
+                )
+                assert demo_post.status_code == 201, demo_post.text
+                demo_body = demo_post.json()
+                assert len(demo_body["zones"]) == 10
+                demo_scores = {
+                    zone["zone_code"]: zone["gai_score"]
+                    for zone in demo_body["zones"]
+                }
+                assert demo_scores == pytest.approx(DEMO_GAI_BASELINE)
+                assert all(
+                    zone["is_synthetic"] is True
+                    and zone["data_status"] == "synthetic"
+                    and any(zone["qa_flags"])
+                    for zone in demo_body["zones"]
+                )
+                demo_get = client.get(
+                    f"/api/v1/analytics/runs/{demo_body['run_id']}"
+                )
+                assert demo_get.status_code == 200
+                demo_stored = demo_get.json()
+                demo_provider_provenance = demo_stored["provenance_snapshot"][
+                    "engine_provenance"
+                ]["input_provenance"]["provider"]
+                assert demo_provider_provenance["dataset"]["dataset_kind"] == (
+                    "synthetic_demo_only"
+                )
+                assert demo_provider_provenance["dataset"][
+                    "planning_boundary_provenance"
+                ]["data_status"] == "synthetic_pilot_boundary"
+                demo_effective_provenance = demo_stored["scenario_snapshot"][
+                    "effective_provenance"
+                ]
+                assert demo_effective_provenance["include_synthetic_inputs"] is True
+                assert demo_effective_provenance["gai"]["model_version"]
+                assert demo_effective_provenance["demand"]["received_row_count"] == 40
+                assert demo_effective_provenance["supply"]["eligible_station_count"] == 111
+                assert all(
+                    zone["model_version"] == demo_body["model_version"]
+                    for zone in demo_stored["zones"]
+                )
+                assert demo_provider_provenance["station_population"][
+                    "configured_source_candidate_count"
+                ] == 111
+                assert demo_provider_provenance["station_population"][
+                    "excluded_station_count"
+                ] == 0
+                assert all(
+                    station["source_id"] != "SRC-OSM-01"
+                    for station in demo_stored["provenance_snapshot"][
+                        "engine_provenance"
+                    ]["excluded_stations"]
+                )
+
+                # Filtering output to one zone preserves the full-pilot GAI score.
+                one_zone_post = client.post(
+                    "/api/v1/analytics/runs",
+                    json={
+                        "include_synthetic": True,
+                        "zone_codes": ["PNQ-PAZ-01"],
+                    },
+                )
+                assert one_zone_post.status_code == 201, one_zone_post.text
+                one_zone_body = one_zone_post.json()
+                assert len(one_zone_body["zones"]) == 1
+                assert one_zone_body["zones"][0]["gai_score"] == pytest.approx(
+                    demo_scores["PNQ-PAZ-01"]
+                )
+                one_zone_run = client.get(
+                    f"/api/v1/analytics/runs/{one_zone_body['run_id']}"
+                ).json()
+                assert one_zone_run["provenance_snapshot"]["orchestration"][
+                    "selected_zone_codes"
+                ] == ["PNQ-PAZ-01"]
+                assert one_zone_run["provenance_snapshot"]["engine_provenance"][
+                    "input_provenance"
+                ]["provider"]["selection"]["analytical_scope_zone_codes"] == list(
+                    sorted(DEMO_GAI_BASELINE)
+                )
+
+                # Invalid selections and unavailable provider configuration fail
+                # before persistence while using the registered production engine.
+                with target_engine.connect() as connection:
+                    before_configuration_failure = connection.scalar(
+                        text("SELECT count(*) FROM analytics_runs")
+                    )
+                invalid_request = client.post(
+                    "/api/v1/analytics/runs",
+                    json={
+                        "include_synthetic": False,
+                        "zone_codes": ["PNQ-PAZ-MISSING"],
+                    },
+                )
+                assert invalid_request.status_code == 422
+
+                class MissingInputProvider:
+                    def resolve_request_snapshot(self, **_kwargs):
+                        raise AnalyticsInputUnavailableError(
+                            "private fixture path must not be exposed"
+                        )
+
+                app.dependency_overrides[get_analytics_input_provider] = (
+                    lambda: MissingInputProvider()
+                )
+                missing_configuration = client.post(
+                    "/api/v1/analytics/runs",
+                    json={"include_synthetic": False},
+                )
+                assert missing_configuration.status_code == 503
+                assert "private" not in missing_configuration.text
+                app.dependency_overrides.pop(get_analytics_input_provider, None)
+                with target_engine.connect() as connection:
+                    after_configuration_failure = connection.scalar(
+                        text("SELECT count(*) FROM analytics_runs")
+                    )
+                assert after_configuration_failure == before_configuration_failure
+
+                # Engine failures are sanitized and cannot persist a partial run.
+                with target_engine.connect() as connection:
+                    before_failure = connection.scalar(
+                        text("SELECT count(*) FROM analytics_runs")
+                    )
+
+                def failing_engine(context):
+                    raise RuntimeError("test-only engine failure")
+
+                app.dependency_overrides[get_analytics_engine] = lambda: failing_engine
+                failed_post = client.post(
+                    "/api/v1/analytics/runs",
+                    json={"include_synthetic": True},
+                )
+                assert failed_post.status_code == 500
+                with target_engine.connect() as connection:
+                    after_failure = connection.scalar(
+                        text("SELECT count(*) FROM analytics_runs")
+                    )
+                assert after_failure == before_failure
         finally:
             app.dependency_overrides.clear()
             app.dependency_overrides.update(original_overrides)

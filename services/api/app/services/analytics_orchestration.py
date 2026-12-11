@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Mapping, Sequence
+from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any, Protocol
 from uuid import UUID, uuid4
@@ -90,7 +91,8 @@ class AnalyticsEngineContext:
 
     ``include_synthetic_inputs`` is the explicitly resolved request policy. The
     orchestration layer does not define how an engine selects or filters its
-    underlying analytical inputs.
+    underlying analytical inputs. ``input_snapshot`` is the opaque validated
+    provider snapshot; no engine-specific input mapping is imposed here.
     """
 
     run_id: UUID
@@ -99,6 +101,7 @@ class AnalyticsEngineContext:
     scenario_snapshot: Mapping[str, Any]
     provenance_snapshot: Mapping[str, Any]
     include_synthetic_inputs: bool
+    input_snapshot: object | None = None
 
 
 class AnalyticsEngineResult(Protocol):
@@ -117,6 +120,7 @@ class AnalyticsRunConfiguration:
     scenario_snapshot: Mapping[str, Any] | None = None
     provenance_snapshot: Mapping[str, Any] | None = None
     include_synthetic_inputs: bool | None = None
+    input_snapshot: object | None = None
 
 
 class AnalyticsEngine(Protocol):
@@ -198,6 +202,7 @@ class AnalyticsOrchestrator:
         scenario_snapshot: Mapping[str, Any] | None = None,
         provenance_snapshot: Mapping[str, Any] | None = None,
         include_synthetic: bool | None = None,
+        input_snapshot: object | None = None,
     ) -> AnalyticsRunResponse:
         """Execute and persist a run using only explicitly resolved dependencies.
 
@@ -264,6 +269,7 @@ class AnalyticsOrchestrator:
             scenario_snapshot=_json_snapshot(scenario_for_persistence, "scenario_snapshot"),
             provenance_snapshot=_json_snapshot(provenance_for_persistence, "provenance_snapshot"),
             include_synthetic_inputs=selected_policy,
+            input_snapshot=deepcopy(input_snapshot),
         )
 
         try:
