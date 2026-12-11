@@ -45,6 +45,7 @@ import {
   runOptimisation,
 } from '../services/api';
 import { BackendDataState } from '../hooks/useBackendData';
+import { filterZoneMetricsForMode } from '../utils/analyticsProvenance';
 import {
   classifyStationProvenance,
   getZoneFeatureCentroid,
@@ -794,34 +795,39 @@ export const MapsView: React.FC<MapsViewProps> = ({
   const analyticsRun = backendData?.analyticsRun ?? null;
   const rawZoneMetricsByCode = backendData?.zoneMetricsByCode ?? {};
 
-  // Render-time run_id coupling + fail-closed effective provenance verification:
-  // Require active analyticsRunId, matching analyticsRun.run_id, and
-  // provenance_snapshot.orchestration.effective_include_synthetic_inputs === false (missing/invalid fails closed).
-  const isRunCurrentAndVerifiedNonSynthetic = useMemo(() => {
-    if (!analyticsRunId || !analyticsRun) return false;
-    if (analyticsRun.run_id.trim().toLowerCase() !== analyticsRunId.trim().toLowerCase()) {
-      return false;
-    }
-    const provSnapshot = analyticsRun.provenance_snapshot;
-    if (!provSnapshot || typeof provSnapshot !== 'object') return false;
-    const orchestration = (provSnapshot as Record<string, unknown>).orchestration;
-    if (!orchestration || typeof orchestration !== 'object') return false;
-    const effectiveIncludeSynthetic = (orchestration as Record<string, unknown>)
-      .effective_include_synthetic_inputs;
-    return effectiveIncludeSynthetic === false;
-  }, [analyticsRunId, analyticsRun]);
+  // Strict mode isolation + render-time run_id coupling:
+  // - Real-Data Mode (!isDemoMode): requires effective_include_synthetic_inputs === false and row is_synthetic === false.
+  // - Illustrative Demo Mode (isDemoMode): allows persisted synthetic runs (effective_include_synthetic_inputs === true)
+  //   while never leaking synthetic rows into Real-Data Mode.
+  const { isRunEligible: isRunEligibleForActiveMode, zoneMetricsByCode: activeModeZoneMetricsByCode } =
+    useMemo(
+      () =>
+        filterZoneMetricsForMode({
+          isDemoMode,
+          analyticsRunId,
+          analyticsRun,
+          rawZoneMetricsByCode,
+        }),
+      [isDemoMode, analyticsRunId, analyticsRun, rawZoneMetricsByCode]
+    );
 
-  const zoneMetricsByCode = useMemo(() => {
-    if (isDemoMode || !isRunCurrentAndVerifiedNonSynthetic) return {};
-    const filtered: Record<string, (typeof rawZoneMetricsByCode)[string]> = {};
-    for (const [code, metric] of Object.entries(rawZoneMetricsByCode)) {
-      if (metric.is_synthetic !== false || metric.data_status === 'synthetic') {
-        continue;
-      }
-      filtered[code] = metric;
-    }
-    return filtered;
-  }, [isDemoMode, isRunCurrentAndVerifiedNonSynthetic, rawZoneMetricsByCode]);
+  const isRunCurrentAndVerifiedNonSynthetic = !isDemoMode && isRunEligibleForActiveMode;
+  const isRunCurrentAndSyntheticDemo = isDemoMode && isRunEligibleForActiveMode;
+
+  const zoneMetricsByCode = useMemo(
+    () => (isDemoMode ? {} : activeModeZoneMetricsByCode),
+    [isDemoMode, activeModeZoneMetricsByCode]
+  );
+
+  const demoPersistedZoneMetricsByCode = useMemo(
+    () => (isDemoMode ? activeModeZoneMetricsByCode : {}),
+    [isDemoMode, activeModeZoneMetricsByCode]
+  );
+
+  const hasPersistedSyntheticDemoMetrics = useMemo(
+    () => isDemoMode && Object.keys(demoPersistedZoneMetricsByCode).length > 0,
+    [isDemoMode, demoPersistedZoneMetricsByCode]
+  );
 
   const hasPersistedGaiScores = useMemo(
     () =>
@@ -849,15 +855,26 @@ export const MapsView: React.FC<MapsViewProps> = ({
     return zoneMetricsByCode[canonicalCode] ?? null;
   }, [isDemoMode, selectedApiZoneMeta, matchedPilotZone, selectedZoneId, zoneMetricsByCode]);
 
+  const selectedDemoPersistedMetric = useMemo(() => {
+    if (!isDemoMode || !matchedPilotZone) return null;
+    return demoPersistedZoneMetricsByCode[matchedPilotZone.code] ?? null;
+  }, [isDemoMode, matchedPilotZone, demoPersistedZoneMetricsByCode]);
+
   const selectedZoneGai = useMemo<number | null>(() => {
     if (isDemoMode) {
       if (!matchedPilotZone) return null;
-      const base = computeGaiScore(matchedPilotZone, weights);
+      const persistedDemoGai =
+        selectedDemoPersistedMetric &&
+        selectedDemoPersistedMetric.calculation_status === 'complete' &&
+        typeof selectedDemoPersistedMetric.gai_score === 'number'
+          ? selectedDemoPersistedMetric.gai_score
+          : null;
+      const base = persistedDemoGai !== null ? persistedDemoGai : computeGaiScore(matchedPilotZone, weights);
       const addedInZone = simulatedHubIds.filter((id) => {
         const site = allProposedHubs.find((s) => s.id === id);
         return site?.zoneId === matchedPilotZone.id;
       }).length;
-      return Math.max(12, base - addedInZone * 11);
+      return Math.max(12, Math.round(base - addedInZone * 11));
     }
     if (
       selectedPersistedMetric &&
@@ -870,6 +887,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
   }, [
     isDemoMode,
     matchedPilotZone,
+    selectedDemoPersistedMetric,
     weights,
     simulatedHubIds,
     allProposedHubs,
@@ -1003,7 +1021,13 @@ export const MapsView: React.FC<MapsViewProps> = ({
       ? {
           type: 'FeatureCollection',
           features: PUNE_ZONES.map((zone) => {
-            const baseGai = computeGaiScore(zone, weights);
+            const persistedDemo = demoPersistedZoneMetricsByCode[zone.code] ?? null;
+            const baseGai =
+              persistedDemo &&
+              persistedDemo.calculation_status === 'complete' &&
+              typeof persistedDemo.gai_score === 'number'
+                ? persistedDemo.gai_score
+                : computeGaiScore(zone, weights);
             const addedInZone = simulatedHubIds.filter(
               (id) => allProposedHubs.find((s) => s.id === id)?.zoneId === zone.id
             ).length;
@@ -1344,9 +1368,16 @@ export const MapsView: React.FC<MapsViewProps> = ({
     if (visibleLayers.gap) {
       if (isDemoMode) {
         PUNE_ZONES.forEach((zone) => {
+          const persistedDemo = demoPersistedZoneMetricsByCode[zone.code] ?? null;
+          const baseDemoGai =
+            persistedDemo &&
+            persistedDemo.calculation_status === 'complete' &&
+            typeof persistedDemo.gai_score === 'number'
+              ? persistedDemo.gai_score
+              : computeGaiScore(zone, weights);
           const gai = Math.max(
             12,
-            computeGaiScore(zone, weights) -
+            Math.round(baseDemoGai) -
               simulatedHubIds.filter(
                 (id) => allProposedHubs.find((s) => s.id === id)?.zoneId === zone.id
               ).length *
@@ -2014,7 +2045,13 @@ export const MapsView: React.FC<MapsViewProps> = ({
             <div className="flex flex-wrap gap-2">
               {isDemoMode ? (
                 PUNE_ZONES.map((z) => {
-                  const gai = computeGaiScore(z, weights);
+                  const persistedDemo = demoPersistedZoneMetricsByCode[z.code] ?? null;
+                  const gai =
+                    persistedDemo &&
+                    persistedDemo.calculation_status === 'complete' &&
+                    typeof persistedDemo.gai_score === 'number'
+                      ? Math.round(persistedDemo.gai_score)
+                      : computeGaiScore(z, weights);
                   const zTier = getGapTier(gai);
                   const active = z.id === (matchedPilotZone?.id ?? selectedZoneId);
                   return (
@@ -2274,6 +2311,30 @@ export const MapsView: React.FC<MapsViewProps> = ({
                     <p className="text-xs leading-relaxed text-slate-600 pt-1">
                       {demoZone.summary}
                     </p>
+                    {selectedDemoPersistedMetric && analyticsRunId && isRunCurrentAndSyntheticDemo && (
+                      <div className="rounded-lg border border-purple-200 bg-purple-50/80 p-2.5 text-[11px] text-purple-950 space-y-1">
+                        <div className="font-semibold">
+                          Persisted Synthetic Demo Run: <span className="font-mono">{analyticsRunId}</span>
+                        </div>
+                        <div>
+                          Status: <b>{selectedDemoPersistedMetric.calculation_status}</b> · Data:{' '}
+                          <b>{selectedDemoPersistedMetric.data_status}</b> · Synthetic:{' '}
+                          <b>{String(selectedDemoPersistedMetric.is_synthetic)}</b> · Model:{' '}
+                          <span className="font-mono">{selectedDemoPersistedMetric.model_version}</span>
+                        </div>
+                        {selectedDemoPersistedMetric.demand_kwh_day !== null && (
+                          <div>
+                            Persisted Synthetic Demand:{' '}
+                            <b>{selectedDemoPersistedMetric.demand_kwh_day.toLocaleString()} kWh/day</b>
+                            {selectedDemoPersistedMetric.supply_kwh_day !== null && (
+                              <>
+                                {' '}· Supply: <b>{selectedDemoPersistedMetric.supply_kwh_day.toLocaleString()} kWh/day</b>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </>
                 ) : (
                   <div className="space-y-2">
