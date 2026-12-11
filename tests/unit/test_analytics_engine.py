@@ -214,6 +214,113 @@ def test_engine_uses_preassigned_station_zones_and_aggregates_supply():
     AnalyticsRunResponse.model_validate(result.response)
 
 
+def test_partial_assigned_station_candidates_cannot_produce_complete_gai():
+    categories = ("E-2W", "E-3W", "E-4W", "E-BUS")
+    zone_inputs = {
+        code: {
+            "ev_count": 100 + index,
+            "charger_count": 5,
+            "source_id": f"zone-source-{index}",
+            "source_name": "Test zone source",
+            "data_status": "provisional",
+            "is_synthetic": False,
+        }
+        for index, code in enumerate(CANONICAL_ZONE_IDS)
+    }
+    traffic_inputs = {
+        code: {
+            "value": 1000 + index,
+            "metric": "vehicles_per_day",
+            "source_name": "Test traffic source",
+            "data_status": "provisional",
+            "is_synthetic": False,
+        }
+        for index, code in enumerate(CANONICAL_ZONE_IDS)
+    }
+    grid_risk_inputs = {
+        code: {
+            "value": index / 10,
+            "metric": "risk_index_0_1",
+            "source_name": "Test grid source",
+            "data_status": "provisional",
+            "is_synthetic": False,
+        }
+        for index, code in enumerate(CANONICAL_ZONE_IDS)
+    }
+    demand_rows = [
+        {
+            "zone_code": zone_code,
+            "vehicle_type": category,
+            "vehicle_count": 100,
+            "source_id": f"demand-{zone_code}-{category}",
+            "source_name": "Test demand source",
+            "data_status": "provisional",
+            "is_synthetic": False,
+        }
+        for zone_code in CANONICAL_ZONE_IDS
+        for category in categories
+    ]
+    demand_scenario = {
+        "public_factor_by_vehicle_type": {
+            category: {
+                "kind": "public_share",
+                "value": 0.5,
+                "source_name": "Test scenario",
+                "data_status": "provisional",
+                "is_synthetic": False,
+            }
+            for category in categories
+        },
+        "vehicle_parameters": {
+            category: {"vmt_km_day": 20, "energy_kwh_km": 0.1}
+            for category in categories
+        },
+    }
+    first_zone = CANONICAL_ZONE_IDS[0]
+    eligible = _supply_station("ST-ELIGIBLE")
+    excluded = _supply_station("ST-EXCLUDED")
+    excluded["total_power_kw"] = None
+    stations = [eligible, excluded] + [
+        _supply_station(f"ST-{index}") for index in range(1, len(CANONICAL_ZONE_IDS))
+    ]
+    stations[2]["zone_code"] = CANONICAL_ZONE_IDS[1]
+    for index, station in enumerate(stations[3:], start=2):
+        station["zone_code"] = CANONICAL_ZONE_IDS[index]
+
+    result = run_analytics(
+        run_id="run-partial-candidate-supply",
+        stations=stations,
+        stations_pre_assigned=True,
+        supply_scenario={
+            "operating_hours_per_day": 10,
+            "utilisation_factor": 0.5,
+        },
+        demand_rows=demand_rows,
+        demand_scenario=demand_scenario,
+        zone_inputs=zone_inputs,
+        traffic_inputs=traffic_inputs,
+        grid_risk_inputs=grid_risk_inputs,
+    )
+
+    zone = result.response["zones"][0]
+    completeness = result.scenario_provenance["supply"]["zone_input_summary"]
+    assert completeness[first_zone]["eligible_station_count"] == 1
+    assert completeness[first_zone]["excluded_station_count"] == 1
+    assert completeness[first_zone]["supply_completeness"] == "partial"
+    assert zone["supply_kwh_day"] == 50.0  # eligible subtotal remains auditable
+    assert zone["deficit_kwh_day"] is None, zone
+    assert zone["gai_components"]["energy_deficit_score"] is None
+    assert zone["gai_score"] is None
+    assert zone["calculation_status"] == "incomplete"
+    assert "energy_deficit" in zone["missing_components"]
+    assert "partial_supply_evidence" in zone["qa_flags"]
+    assert all(
+        item["calculation_status"] == "complete"
+        for item in result.response["zones"][1:]
+    )
+    AnalyticsRunResponse.model_validate(result.response)
+
+
 def test_engine_excludes_synthetic_supply_unless_explicitly_included():
     stations = [
         _supply_station("ST-REAL"),

@@ -146,6 +146,7 @@ def run_analytics(
     supply_by_zone: dict[str, float | None] = {code: None for code in CANONICAL_ZONE_IDS}
     excluded_stations: list[Mapping[str, Any]] = []
     calculated_station_records: list[dict[str, Any]] = []
+    zone_input_summary: dict[str, dict[str, Any]] = {}
     supply_provenance: dict[str, Any]
     hours = scenario.get("operating_hours_per_day")
     utilisation = scenario.get("utilisation_factor")
@@ -176,6 +177,7 @@ def run_analytics(
             list(prepared["excluded_stations"])
             + list(supply_result["excluded_stations"])
         )
+        zone_input_summary = prepared["zone_input_summary"]
         calculated_station_records = list(supply_result["calculated_stations"])
         totals: dict[str, float] = defaultdict(float)
         for station in supply_result["calculated_stations"]:
@@ -191,6 +193,7 @@ def run_analytics(
             "calculated_station_count": len(supply_result["calculated_stations"]),
             "aggregation": "sum of calculated station daily kWh by canonical zone_code",
             "zones_without_calculated_stations_remain_null": True,
+            "zone_input_summary": zone_input_summary,
         }
 
     # Calculate demand by category only when the single public factor is explicit.
@@ -407,6 +410,21 @@ def run_analytics(
             }
         field_records = [base, traffic, grid]
         status = _zone_status(field_records)
+        supply_completeness = zone_input_summary.get(code, {}).get(
+            "supply_completeness", "unknown"
+        )
+        gai_supply_value = (
+            supply_value if supply_completeness == "complete" else None
+        )
+        supply_missing_reason = (
+            "assigned station candidates are excluded or incomplete"
+            if supply_value is not None and supply_completeness != "complete"
+            else supply_provenance.get(
+                "missing_reason", "no eligible station supply calculated"
+            )
+            if supply_value is None
+            else None
+        )
         zone_audit[code] = {
             "demand": (
                 {
@@ -420,16 +438,13 @@ def run_analytics(
                     "are unavailable"
                 )
             ),
-            "supply": (
-                {"value": supply_value, "data_status": "provisional", "missing_reason": None}
-                if supply_value is not None
-                else _missing_record(
-                    supply_provenance.get(
-                        "missing_reason",
-                        "no eligible station supply calculated",
-                    )
-                )
-            ),
+            "supply": {
+                "value": supply_value,
+                "data_status": "provisional" if supply_value is not None else "missing",
+                "missing_reason": supply_missing_reason,
+                "supply_completeness": supply_completeness,
+                "candidate_summary": zone_input_summary.get(code),
+            },
             "traffic": traffic or _missing_record("traffic throughput not supplied"),
             "grid_risk": (
                 grid_audit
@@ -440,7 +455,8 @@ def run_analytics(
         gai_inputs.append({
             "zone_id": code,
             "demand_kwh_day": demand_value,
-            "supply_kwh_day": supply_value,
+            # Keep partial eligible supply out of the deficit/GAI calculation.
+            "supply_kwh_day": gai_supply_value,
             "ev_count": ev_count,
             "charger_count": charger_count,
             "traffic_throughput": traffic_value,
@@ -618,6 +634,15 @@ def run_analytics(
                 for flag in flags:
                     if isinstance(flag, str) and flag and flag not in qa_flags:
                         qa_flags.append(flag)
+        output_supply_value = supply_by_zone[code]
+        output_supply_completeness = zone_input_summary.get(code, {}).get(
+            "supply_completeness", "unknown"
+        )
+        if (
+            output_supply_value is not None
+            and output_supply_completeness != "complete"
+        ):
+            qa_flags.append("partial_supply_evidence")
         used_synthetic = any(_is_synthetic_record(record) for record in zone_records)
 
         zones.append({
@@ -625,11 +650,7 @@ def run_analytics(
             "data_status": _zone_status(zone_records),
             "demand_kwh_day": demand_value,
             "supply_kwh_day": supply_by_zone[code],
-            "deficit_kwh_day": (
-                round(max(0.0, demand_value - supply_by_zone[code]), 2)
-                if demand_value is not None and supply_by_zone[code] is not None
-                else None
-            ),
+            "deficit_kwh_day": gai["raw_indicators"]["deficit_kwh_day"],
             "ev_count": source.get("ev_count"),
             "charger_count": source.get("charger_count"),
             "ev_to_charger_ratio": gai["raw_indicators"]["ev_charger_ratio"],

@@ -145,7 +145,7 @@ same `valhalla_road_network` method as the optimization response.
   `reported_status` separate from `qa_status`, and keep `is_synthetic`,
   `data_status`, source identifiers, and `qa_flags` visible in detail views.
 
-Persisted analytics reads and the POST endpoint foundation are implemented:
+Persisted analytics reads and registered POST execution are implemented:
 
 - `GET /api/v1/analytics/runs/{run_id}` accepts a UUID and returns the stored
   run status/model version, request/scenario/provenance snapshots, timestamps,
@@ -159,19 +159,26 @@ Persisted analytics reads and the POST endpoint foundation are implemented:
 - `POST /api/v1/analytics/runs` accepts `AnalyticsRunRequest`. It returns 201 and
   a `Location` header only after persistence succeeds. Invalid zones return 422;
   unavailable engine/configuration returns 503; internal failures return a
-  sanitized 500. The production engine and scenario/provenance configuration
-  are not wired, so production requests currently return 503. Do not use mocked
+  sanitized 500. The registered production adapter uses the request-scoped
+  canonical provider. Missing/invalid input configuration returns 503; current
+  real-data gaps return persisted null/unavailable metrics. Do not use mocked
   test results as production analytics.
 - `include_synthetic` must be a boolean or null. Omitted/null resolves to false;
   explicit true opts in. A conflict with configured policy returns 422. This is
-  the request policy sent to the engine; adapter filtering details are pending.
-- The future engine provider must return the complete envelope containing
+  the request policy selected by the canonical provider and validated again by
+  the registered engine adapter.
+- The registered engine provider returns the complete envelope containing
   `response`, `excluded_stations`, `scenario_provenance`, and
   `input_provenance`. The API validates the response schema and stores engine
   metadata separately from caller and orchestration provenance.
 - Synthetic planning-boundary provenance is kept separate from metric-input
-  provenance; synthetic boundaries remain canonical zones. Analytical input
-  selection rules are not finalized.
+  provenance; synthetic boundaries remain canonical zones. The adapter passes
+  all ten canonical zones for normalization and uses requested zones only to
+  filter the returned metrics.
+- Assigned station exclusions feed the existing ETL supply completeness policy.
+  Partial eligible supply may be shown as an auditable subtotal but is withheld
+  from deficit/GAI scoring; the score remains null and the result is incomplete.
+  Candidate identity reconciliation is not a claim of complete supply evidence.
 - Analytics zone results expose `is_synthetic` as a strict boolean or `null`.
   Integer and string boolean substitutes are rejected before persistence for
   either list- or tuple-valued engine zone collections. The API preserves
@@ -180,9 +187,10 @@ Persisted analytics reads and the POST endpoint foundation are implemented:
   provenance when their measurements and component scores are unavailable.
 - Synthetic analytical results must consistently report
   `is_synthetic=true`, `data_status="synthetic"`, and a nonblank explanatory
-  `qa_flags` entry. These are implemented API validation safeguards; the
-  production adapter and engine must still supply accurate provenance and
-  analytical input filtering remains pending integration.
+  `qa_flags` entry. The standalone adapter adds an explanatory flag when the
+  engine omits one and preserves provider source and exclusion provenance. The
+  registered path has passed isolated PostGIS acceptance; synthetic metrics
+  remain illustrative and must not be presented as verified real measurements.
 
 See `analytics-integration-contract.md` for the implemented read contract and
 the remaining POST dependencies.

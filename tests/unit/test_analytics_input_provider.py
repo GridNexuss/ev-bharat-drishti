@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import json
+from datetime import date, datetime, timezone
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from app.core.config import REPOSITORY_ROOT, Settings
@@ -12,8 +15,10 @@ from app.services import analytics_input_provider as input_provider
 from app.services.analytics_input_provider import (
     AnalyticsInputProvider,
     AnalyticsInputProviderError,
+    AnalyticsInputSelectionError,
     AnalyticsInputUnavailableError,
 )
+from sqlalchemy import create_engine
 
 from services.analytics.engine import run_analytics
 from services.etl.mapping.zone_adapter import CANONICAL_ZONE_IDS
@@ -279,6 +284,303 @@ def test_provider_loads_both_committed_canonical_datasets(
         assert len(zone_stations) == zone_record["charger_count"]
         assert sum(station["rated_power_kw"] for station in zone_stations) == (
             zone_record["installed_power_kw"]
+        )
+
+
+def test_request_scoped_demo_snapshot_uses_only_demo_station_fixture(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        input_provider,
+        "assign_station_zones_postgis",
+        lambda _engine: pytest.fail("demo mode must not read PostGIS stations"),
+    )
+    engine = create_engine("sqlite://")
+    try:
+        snapshot = AnalyticsInputProvider(
+            Settings(
+                _env_file=None,
+                database_url="postgresql://test-only:test-only@127.0.0.1/test-only",
+            )
+        ).resolve_request_snapshot(
+            include_synthetic_inputs=True,
+            zone_codes=["PNQ-PAZ-01"],
+            engine=engine,
+        )
+    finally:
+        engine.dispose()
+    assert snapshot.dataset.dataset_kind == "synthetic_demo_only"
+    assert snapshot.selected_zone_codes == ("PNQ-PAZ-01",)
+    assert len(snapshot.dataset.zone_inputs) == 10
+    assert len(snapshot.dataset.demand_rows) == 40
+    assert len(snapshot.station_inputs) == 111
+    assert len(snapshot.dataset.traffic_inputs) == 10
+    assert len(snapshot.dataset.grid_risk_inputs) == 10
+
+
+def test_request_scoped_real_snapshot_uses_postgis_zone_adapter(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    provider = AnalyticsInputProvider(
+        Settings(
+            _env_file=None,
+            database_url="postgresql://test-only:test-only@127.0.0.1/test-only",
+        )
+    )
+    real = provider.load("real_data")
+    station_source = real.source_provenance["sources"]["stations"]
+    ids = station_source["source_record_ids"]
+    assigned_rows = [
+        {
+            "source_id": station_source["source_id"],
+            "source_name": station_source["source_name"],
+            "source_record_id": source_record_id,
+            "zone_code": "PNQ-PAZ-01",
+            "zone_assignment_status": "assigned",
+            "candidate_zone_ids": ["PNQ-PAZ-01"],
+            "is_synthetic": None if index == 0 else False,
+            "data_status": "unknown",
+            "qa_status": "passed",
+            "reported_status": "operational",
+            "access_classification": "OPEN",
+            "station_accessibility": "yes",
+            "rated_power_kw": 50,
+        }
+        for index, source_record_id in enumerate(ids)
+    ]
+    adapter_calls: list[object] = []
+
+    def read_stations(engine: object) -> list[dict[str, object]]:
+        adapter_calls.append(engine)
+        return assigned_rows
+
+    monkeypatch.setattr(input_provider, "assign_station_zones_postgis", read_stations)
+    engine = create_engine("sqlite://")
+    try:
+        snapshot = provider.resolve_request_snapshot(
+            include_synthetic_inputs=False,
+            zone_codes=["PNQ-PAZ-01"],
+            engine=engine,
+        )
+    finally:
+        engine.dispose()
+
+    assert adapter_calls == [engine]
+    assert snapshot.dataset.dataset_kind == "real_analytical_inputs"
+    assert snapshot.selected_zone_codes == ("PNQ-PAZ-01",)
+    assert len(snapshot.dataset.zone_inputs) == 10
+    assert len(snapshot.dataset.demand_rows) == 0
+    assert len(snapshot.station_inputs) == 37
+    assert snapshot.station_inputs[0]["is_synthetic"] is False
+    assert len(snapshot.excluded_station_inputs) == 1
+    assert snapshot.excluded_station_inputs[0]["reason"] == "multiple_exclusion_reasons"
+    assert snapshot.excluded_station_inputs[0]["source_record_id"] == ids[0]
+    assert snapshot.excluded_station_inputs[0]["zone_assignment_status"] == "assigned"
+    assert snapshot.excluded_station_inputs[0]["candidate_zone_ids"] == ["PNQ-PAZ-01"]
+    assert "unknown_provenance" in snapshot.excluded_station_inputs[0]["exclusion_reasons"]
+
+
+def test_real_station_audit_distinguishes_assignment_and_source_exclusions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    provider = AnalyticsInputProvider(
+        Settings(
+            _env_file=None,
+            database_url="postgresql://test-only:test-only@127.0.0.1/test-only",
+            analytics_real_input_file=(
+                REPOSITORY_ROOT / "data/model_inputs/pune_real_model_inputs.json"
+            ),
+        )
+    )
+    dataset = provider.load("real_data")
+    station_source = dataset.source_provenance["sources"]["stations"]
+    source_id = station_source["source_id"]
+    source_name = station_source["source_name"]
+    ids = station_source["source_record_ids"]
+    assigned = {
+        "source_id": source_id,
+        "source_name": source_name,
+        "source_record_id": ids[0],
+        "station_id": "station-outside",
+        "zone_code": None,
+        "zone_assignment_status": "outside",
+        "candidate_zone_ids": [],
+        "is_synthetic": False,
+        "data_status": "verified",
+        "qa_status": "passed",
+        "reported_status": "operational",
+        "access_classification": "OPEN",
+        "station_accessibility": "yes",
+        "rated_power_kw": 50,
+    }
+    ambiguous = {
+        **assigned,
+        "source_record_id": ids[1],
+        "station_id": "station-ambiguous",
+        "zone_assignment_status": "ambiguous",
+        "candidate_zone_ids": ["PNQ-PAZ-01", "PNQ-PAZ-02"],
+    }
+    synthetic = {
+        **assigned,
+        "source_record_id": ids[2],
+        "station_id": "station-synthetic",
+        "zone_code": "PNQ-PAZ-01",
+        "zone_assignment_status": "assigned",
+        "candidate_zone_ids": ["PNQ-PAZ-01"],
+        "is_synthetic": True,
+        "data_status": "synthetic",
+    }
+    other_source = {
+        **assigned,
+        "source_id": "SRC-OTHER",
+        "source_record_id": "OTHER-1",
+        "station_id": "station-other-source",
+    }
+    valid = [
+        {
+            **assigned,
+            "source_record_id": source_record_id,
+            "station_id": f"station-{index}",
+            "zone_code": "PNQ-PAZ-02",
+            "zone_assignment_status": "assigned",
+            "candidate_zone_ids": ["PNQ-PAZ-02"],
+        }
+        for index, source_record_id in enumerate(ids[3:], start=3)
+    ]
+    monkeypatch.setattr(
+        input_provider,
+        "assign_station_zones_postgis",
+        lambda _engine: [assigned, ambiguous, synthetic, other_source, *valid],
+    )
+    engine = create_engine("sqlite://")
+    try:
+        snapshot = provider.resolve_request_snapshot(
+            include_synthetic_inputs=False,
+            zone_codes=["PNQ-PAZ-01"],
+            engine=engine,
+        )
+    finally:
+        engine.dispose()
+
+    reasons = {
+        station["station_id"]: station["exclusion_reasons"]
+        for station in snapshot.excluded_station_inputs
+    }
+    assert "outside_zone" in reasons["station-outside"]
+    assert "ambiguous_zone" in reasons["station-ambiguous"]
+    assert "synthetic_station" in reasons["station-synthetic"]
+    assert "nonconfigured_source" in reasons["station-other-source"]
+    assert all(station["zone_code"] == "PNQ-PAZ-02" for station in snapshot.station_inputs)
+    assert len(snapshot.station_inputs) == len(ids) - 3
+
+
+def test_postgis_candidate_provenance_serializes_and_tracks_excluded_assigned_stations(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    provider = AnalyticsInputProvider(
+        Settings(
+            _env_file=None,
+            database_url="postgresql://test-only:test-only@127.0.0.1/test-only",
+            analytics_real_input_file=(
+                REPOSITORY_ROOT / "data/model_inputs/pune_real_model_inputs.json"
+            ),
+        )
+    )
+    dataset = provider.load("real_data")
+    source = dataset.source_provenance["sources"]["stations"]
+    source_ids = source["source_record_ids"]
+
+    def station(index: int) -> dict[str, Any]:
+        assigned_to_test_zone = index in {0, 1, 2}
+        record: dict[str, Any] = {
+            "id": uuid4(),
+            "source_id": source["source_id"],
+            "source_name": source["source_name"],
+            "source_record_id": source_ids[index],
+            "station_name": f"fixture-{index}",
+            "zone_code": "PNQ-PAZ-01" if assigned_to_test_zone else None,
+            "zone_assignment_status": "assigned" if assigned_to_test_zone else "outside",
+            "candidate_zone_ids": ["PNQ-PAZ-01"] if assigned_to_test_zone else [],
+            "is_synthetic": False,
+            "data_status": "verified",
+            "qa_status": "needs_review" if index == 1 else "passed",
+            "reported_status": "operational",
+            "access_classification": "OPEN",
+            "station_accessibility": "yes",
+            "rated_power_kw": 50,
+            "fetched_at": datetime(2026, 11, 27, 10, 30, tzinfo=timezone.utc),
+            "effective_date": date(2026, 3, 15),
+            "raw_payload": {
+                "metadata": {
+                    "source_uuid": uuid4(),
+                    "observed_at": datetime(2026, 11, 27, 10, 30),
+                    "record_date": date(2026, 3, 15),
+                    "power_kw": 50.25,
+                    "decimal_power_kw": Decimal("50.25"),
+                    "is_open": True,
+                    "optional": None,
+                }
+            },
+        }
+        if index == 2:
+            record["is_synthetic"] = False
+            record["data_status"] = "synthetic_demo"
+        return record
+
+    raw_records = [station(index) for index in range(len(source_ids))]
+    monkeypatch.setattr(
+        input_provider,
+        "assign_station_zones_postgis",
+        lambda _engine: raw_records,
+    )
+    engine = create_engine("sqlite://")
+    try:
+        snapshot = provider.resolve_request_snapshot(
+            include_synthetic_inputs=False,
+            zone_codes=["ZONE_01"],
+            engine=engine,
+        )
+    finally:
+        engine.dispose()
+
+    assert snapshot.selected_zone_codes == ("PNQ-PAZ-01",)
+    assert len(snapshot.candidate_station_inputs) == 38
+    assert len(snapshot.station_inputs) == 1
+    assert snapshot.station_inputs[0]["zone_code"] == "PNQ-PAZ-01"
+    assert len(snapshot.excluded_station_inputs) == 37
+    by_record = {
+        station["source_record_id"]: station
+        for station in snapshot.excluded_station_inputs
+    }
+    excluded_same_zone = by_record[source_ids[1]]
+    assert excluded_same_zone["zone_assignment_status"] == "assigned"
+    assert excluded_same_zone["candidate_zone_ids"] == ["PNQ-PAZ-01"]
+    assert "qa_status_ineligible" in excluded_same_zone["exclusion_reasons"]
+    contradictory = by_record[source_ids[2]]
+    assert "contradictory_synthetic_provenance" in contradictory["exclusion_reasons"]
+    assert "synthetic_station" in contradictory["exclusion_reasons"]
+
+    serialized = snapshot.candidate_station_inputs[0]
+    assert isinstance(serialized["id"], str)
+    assert serialized["fetched_at"] == "2026-11-27T10:30:00+00:00"
+    assert serialized["effective_date"] == "2026-03-15"
+    nested = serialized["raw_payload"]["metadata"]
+    assert isinstance(nested["source_uuid"], str)
+    assert nested["observed_at"] == "2026-11-27T10:30:00"
+    assert nested["record_date"] == "2026-03-15"
+    assert nested["power_kw"] == 50.25
+    assert nested["decimal_power_kw"] == 50.25
+    assert isinstance(nested["decimal_power_kw"], float)
+    assert nested["is_open"] is True
+    assert nested["optional"] is None
+    json.dumps(snapshot.candidate_station_inputs, allow_nan=False)
+    json.dumps(snapshot.excluded_station_inputs, allow_nan=False)
+
+
+def test_request_snapshot_rejects_duplicate_canonical_zone_selection() -> None:
+    with pytest.raises(AnalyticsInputSelectionError, match="duplicate canonical"):
+        AnalyticsInputProvider._selected_zone_codes(
+            ["ZONE_01", "PNQ-PAZ-01"]
         )
 
 
