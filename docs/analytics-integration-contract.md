@@ -120,6 +120,59 @@ as settled behavior.
   `services/etl/mapping/zone_adapter.py` provides canonical mapping and supply
   input preparation, but it is not yet the analytics-run adapter contract.
 
+## Analytics input file configuration
+
+`Settings` defaults to the committed
+`data/model_inputs/pune_real_model_inputs.json` and
+`data/model_inputs/pune_synthetic_demo_inputs.json` files. `ANALYTICS_REAL_INPUT_FILE`
+and `ANALYTICS_DEMO_INPUT_FILE` can independently override those paths. Absolute
+paths are used as supplied; relative paths resolve from the repository root,
+independent of the process working directory. A blank override disables that
+input kind. The paths are independent: requesting `real_data` never falls back
+to the illustrative-demo file, or vice versa.
+
+`AnalyticsInputProvider.load("real_data")` and
+`AnalyticsInputProvider.load("illustrative_demo")` explicitly select and
+validate a file using Tanveer PR #57's canonical structure. The supported root
+`dataset_kind` values are `real_analytical_inputs` and `synthetic_demo_only`;
+the provider does not define a competing `schema_version`/scalar-metric format.
+Both datasets preserve canonical `zone_inputs` and `demand_rows`; applicable
+datasets also contain `traffic_inputs`, `grid_risk_inputs`, `stations`, and
+`scenario_assumptions`. Zone-series mappings must cover the canonical zones.
+Null real values remain null, and the real dataset's `unavailable_real_datasets`
+describes unavailable series without substituting zero.
+
+Real analytical input files carry source catalog metadata and synthetic pilot
+boundary provenance separately. They do not carry station records: real
+stations remain sourced from PostGIS. Illustrative demo station records are
+accepted only from the separately configured `synthetic_demo_only` file and
+must retain their `synthetic_demo` labels. Planning-boundary provenance remains
+synthetic in either mode and does not make analytical inputs synthetic by
+itself. Root, row, and station provenance is checked against the selected mode;
+the two files cannot act as fallback for one another.
+
+The provider rejects duplicate JSON keys, conflicting `zone_code`, `zone_id`,
+or `id` values, duplicate canonical `(zone_code, vehicle_type)` demand rows,
+non-finite or out-of-range values, and duplicate station identities. It reuses
+Tanveer's `resolve_canonical_zone_id`, `validate_unique_demand_rows`,
+`quarantine_zone_metric_inputs`, and `prepare_zone_supply_inputs` validation.
+Demand rows retain their inline `vehicle_count`, `vmt_km_day`, `energy_kwh_km`,
+and `public_share` fields. For synthetic demo input, the sum of vehicle counts
+by zone must match the zone's `ev_count`; station count and power must also
+match the zone's `charger_count` and `installed_power_kw`. The provider does
+not transform these rows into an engine-specific shape or apply any demand
+factor. The engine adapter must agree how to map `public_share` and ensure it
+is consumed once.
+
+This provider remains provisional and is not registered as the production
+engine or connected to POST orchestration while PR #53 is pending. It preserves
+canonical demand rows and their inline vehicle parameters without selecting an
+engine-specific row or parameter-override shape. The final adapter must agree
+how `public_share`, scenario assumptions, real PostGIS stations, demo station
+fixtures, traffic and grid-risk inputs map to the integrated engine, and must
+consume each input exactly once. Missing or uncalibrated inputs remain
+unavailable; the provider does not supply defaults or duplicate formulas.
+
 ## Proposed service boundaries
 
 Keep calculations in Dhruv's engine and zone/data mapping in Tanveer's adapter.
