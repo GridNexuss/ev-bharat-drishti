@@ -41,6 +41,14 @@ export const DataInfoTooltip: React.FC<DataInfoTooltipProps> = ({
   const hasLiveStations = Boolean(backendData?.stations);
   const liveZoneCount =
     backendData?.zones?.pagination?.total ?? backendData?.zones?.features.length ?? null;
+  const effectiveDisplayMode = backendData?.displayMode;
+  const isNonRealMode = demoMode || Boolean(effectiveDisplayMode?.isSyntheticOrMock);
+  const modeShortLabel = demoMode
+    ? 'Demo'
+    : effectiveDisplayMode?.shortLabel ?? 'Real Data';
+  const modeFullLabel = demoMode
+    ? 'Illustrative Demo Mode'
+    : effectiveDisplayMode?.label ?? 'Real-Data Mode';
 
   return (
     <div
@@ -64,12 +72,12 @@ export const DataInfoTooltip: React.FC<DataInfoTooltipProps> = ({
         <span>Provenance</span>
         <span
           className={`hidden sm:inline text-[10px] font-mono rounded-md px-1.5 py-0.5 border ${
-            demoMode
+            isNonRealMode
               ? 'text-purple-700 bg-purple-50 border-purple-200'
               : 'text-emerald-700 bg-emerald-50 border-emerald-200'
           }`}
         >
-          {demoMode ? 'Demo' : 'Real Data'}
+          {modeShortLabel}
         </span>
       </button>
 
@@ -88,7 +96,7 @@ export const DataInfoTooltip: React.FC<DataInfoTooltipProps> = ({
               </div>
               <div className="flex items-center gap-1.5 text-[11px] text-emerald-700 mt-1 font-medium">
                 <Clock className="h-3 w-3" />
-                Mode: <b>{demoMode ? 'Illustrative Demo Mode' : 'Real-Data Mode'}</b>
+                Mode: <b>{modeFullLabel}</b>
                 {backendData?.lastSyncedAt ? ` · Synced ${backendData.lastSyncedAt}` : ''}
               </div>
             </div>
@@ -111,12 +119,45 @@ export const DataInfoTooltip: React.FC<DataInfoTooltipProps> = ({
                 total
               </div>
               <div>
-                Canonical Zones: <b>{liveZoneCount !== null ? liveZoneCount : 'Unavailable'}</b>
+                Canonical Zones: <b>{liveZoneCount !== null ? liveZoneCount : 'N/A'}</b>
+              </div>
+            </div>
+          )}
+
+          {!demoMode && backendData?.analytics.activeRun && (
+            <div
+              className={`rounded-xl border px-3 py-2 text-[11px] space-y-0.5 ${
+                backendData.analytics.sourceMode === 'mock'
+                  ? 'bg-purple-50 border-purple-200 text-purple-950'
+                  : 'bg-sky-50 border-sky-200 text-sky-950'
+              }`}
+            >
+              <div className="font-bold">
+                {backendData.analytics.sourceMode === 'mock'
+                  ? 'Isolated Contract Mock Run'
+                  : backendData.analyticsProvenance.isSyntheticRun
+                  ? 'Synthetic Analytics Run (Opt-In)'
+                  : 'Persisted Analytics Run'}
+              </div>
+              <div className="font-mono text-[10px] break-all">
+                run_id: {backendData.analytics.activeRun.run_id}
+              </div>
+              <div>
+                GAI Status: <b>{backendData.analytics.activeRun.calculation_status}</b> · Model:{' '}
+                <span className="font-mono">{backendData.analytics.activeRun.model_version}</span>
+              </div>
+              <div>
+                Zones: <b>{backendData.analytics.statusCounts.complete}</b> complete ·{' '}
+                <b>{backendData.analytics.statusCounts.incomplete}</b> incomplete ·{' '}
+                <b>{backendData.analytics.statusCounts.unavailable}</b> unavailable
               </div>
             </div>
           )}
 
           <div className="space-y-1.5">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              Reference / Roadmap Pipeline Sources (Not All Live)
+            </div>
             {DATASET_METADATA.sources.map((src) => (
               <div
                 key={src.name}
@@ -137,8 +178,8 @@ export const DataInfoTooltip: React.FC<DataInfoTooltipProps> = ({
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0 mt-0.5" />
             <span>
               <b>Policy:</b> In Real-Data Mode, unavailable demand, EV counts, connector counts, and
-              Weighted GAI metrics display as <b>Unavailable</b>. Illustrative pilot analytics are
-              strictly isolated in Demo Mode.
+              Weighted GAI metrics display as <b>N/A</b> (never zero). Illustrative pilot analytics
+              are strictly isolated in Demo Mode.
             </span>
           </div>
         </div>

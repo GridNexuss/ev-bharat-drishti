@@ -82,16 +82,16 @@ export function formatOptionalValue(
   value: string | number | null | undefined,
   suffix = ''
 ): string {
-  if (value === null || value === undefined || value === '') return 'Unavailable';
+  if (value === null || value === undefined || value === '') return 'N/A';
   return suffix ? `${value}${suffix}` : String(value);
 }
 
 /**
- * Format a CSV cell value while preserving explicit 'Unavailable' for missing/null values.
+ * Format a CSV cell value while preserving explicit 'N/A' for missing/null values.
  */
 export function formatUnavailableCsvValue(
   value: string | number | boolean | null | undefined
 ): string {
-  if (value === null || value === undefined || value === '') return 'Unavailable';
+  if (value === null || value === undefined || value === '') return 'N/A';
   return String(value);
 }

@@ -1,5 +1,7 @@
 export type VehicleCategory = 'All' | 'E-2W' | 'E-3W' | 'E-4W' | 'E-Bus';
 
+import { classifyGaiTier } from '../utils/analyticsDisplay';
+
 export type TabId = 'maps' | 'overview' | 'demand' | 'gai' | 'sites' | 'data' | 'reports';
 
 export interface ZoneData {
@@ -1080,23 +1082,5 @@ export function getZoneDailyDemand(zone: ZoneData, vehicle: VehicleCategory): nu
 }
 
 export function getGapTier(gai: number): { label: 'High Gap' | 'Moderate Gap' | 'Low Gap'; color: string; badgeClass: string } {
-  if (gai >= 70) {
-    return {
-      label: 'High Gap',
-      color: '#e11d48',
-      badgeClass: 'bg-rose-50 text-rose-700 border border-rose-200',
-    };
-  }
-  if (gai >= 50) {
-    return {
-      label: 'Moderate Gap',
-      color: '#d97706',
-      badgeClass: 'bg-amber-50 text-amber-800 border border-amber-200',
-    };
-  }
-  return {
-    label: 'Low Gap',
-    color: '#059669',
-    badgeClass: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
-  };
+  return classifyGaiTier(gai);
 }

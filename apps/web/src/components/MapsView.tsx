@@ -39,16 +39,22 @@ import {
 } from '../data/puneData';
 import {
   API_BASE_URL,
-  fetchRecommendedHubsGeoJson,
   fetchStationsGeoJson,
   fetchZonesGeoJson,
-  runOptimisation,
 } from '../services/api';
 import { BackendDataState } from '../hooks/useBackendData';
 import {
   classifyStationProvenance,
   getZoneFeatureCentroid,
 } from '../utils/zoneMapping';
+import {
+  GAI_CLASSIFICATION_THRESHOLDS,
+  formatPersistedGaiScore,
+  getAnalyticsDataStatusMeta,
+  getEffectiveDisplayMode,
+  getPersistedGaiTier,
+  getZoneAnalyticsForMap,
+} from '../utils/analyticsDisplay';
 import {
   GeoJSONFeatureCollection,
   MCLPResult,
@@ -396,17 +402,27 @@ export const MapsView: React.FC<MapsViewProps> = ({
   }, []);
 
   const isDemoMode = Boolean(demoMode);
+  const optGateEligible = backendData ? backendData.optimisationGate.eligible : false;
   const isOptUpdating = !isDemoMode && Boolean(backendData?.optimisationLoading);
+
+  useEffect(() => {
+    if (!isDemoMode) {
+      setSimulatedHubIds([]);
+    }
+  }, [isDemoMode]);
 
   useEffect(() => {
     // Reuse shared App-level backend state when provided to avoid duplicate API requests
     if (backendData) {
-      const sharedOpt = backendData.optimisationLoading
-        ? null
-        : activeOptimisation ?? backendData.activeOptimisation;
+      const sharedOpt =
+        isDemoMode || !backendData.optimisationGate.eligible || backendData.optimisationLoading
+          ? null
+          : activeOptimisation ?? backendData.activeOptimisation;
       setApiZones(backendData.zones);
       setApiStations(backendData.stations);
       setApiOptimisation(sharedOpt);
+      // Never retain stale GeoJSON hubs when shared backendData controls optimisation state
+      setApiHubs(null);
       setApiLoading(backendData.loading);
       if (backendData.loading) {
         setApiStatusMode('loading');
@@ -415,11 +431,16 @@ export const MapsView: React.FC<MapsViewProps> = ({
         const failedEndpoints: string[] = [];
         if (!backendData.zones) failedEndpoints.push('/zones');
         if (!backendData.stations) failedEndpoints.push('/stations');
-        if (!sharedOpt && !backendData.optimisationLoading) {
+        if (
+          backendData.optimisationGate.eligible &&
+          !sharedOpt &&
+          !backendData.optimisationLoading
+        ) {
           failedEndpoints.push('/optimisation/run');
         }
 
-        if (failedEndpoints.length === 3 && !backendData.isApiReachable) {
+        const expectedCount = backendData.optimisationGate.eligible ? 3 : 2;
+        if (failedEndpoints.length === expectedCount && !backendData.isApiReachable) {
           setApiStatusMode('offline_fallback');
           setApiNotice(
             backendData.stationsError?.message ??
@@ -452,37 +473,26 @@ export const MapsView: React.FC<MapsViewProps> = ({
     setApiLoading(true);
     setApiStatusMode('loading');
     setApiNotice(null);
-    const defaultOptPayload = {
-      budget_inr: 25000000,
-      max_travel_minutes: 15.0,
-      avg_speed_kmph: 25.0,
-    };
+    // Standalone mode has no active analytics run: gate MCLP recommendations and exports
+    setApiOptimisation(null);
+    setApiHubs(null);
 
-    Promise.all([
-      fetchZonesGeoJson(),
-      fetchStationsGeoJson(),
-      runOptimisation(defaultOptPayload),
-      fetchRecommendedHubsGeoJson(defaultOptPayload),
-    ])
-      .then(([zonesRes, stationsRes, optRes, hubsRes]) => {
+    Promise.all([fetchZonesGeoJson(), fetchStationsGeoJson()])
+      .then(([zonesRes, stationsRes]) => {
         if (!active) return;
 
         // Preserve live responses even when feature arrays are empty (do not overwrite with pilot fixtures)
         setApiZones(zonesRes);
         setApiStations(stationsRes);
-        setApiOptimisation(optRes);
-        setApiHubs(hubsRes);
 
         const failedEndpoints: string[] = [];
         if (!zonesRes) failedEndpoints.push('/zones');
         if (!stationsRes) failedEndpoints.push('/stations');
-        if (!optRes) failedEndpoints.push('/optimisation/run');
-        if (!hubsRes) failedEndpoints.push('/exports/optimisation/geojson');
 
-        if (failedEndpoints.length === 4) {
+        if (failedEndpoints.length === 2) {
           setApiStatusMode('offline_fallback');
           setApiNotice(
-            `FastAPI unreachable (${API_BASE_URL}) — displaying local Pune pilot fixtures`
+            `FastAPI unreachable (${API_BASE_URL}) — live datasets are Unavailable in Real-Data Mode`
           );
         } else if (failedEndpoints.length > 0) {
           setApiStatusMode('partial_failure');
@@ -508,10 +518,12 @@ export const MapsView: React.FC<MapsViewProps> = ({
     return () => {
       active = false;
     };
-  }, [backendData, activeOptimisation]);
+  }, [backendData, activeOptimisation, isDemoMode]);
 
   const effectiveOptimisation =
-    isDemoMode || isOptUpdating ? null : activeOptimisation ?? apiOptimisation;
+    isDemoMode || isOptUpdating || (backendData && !optGateEligible)
+      ? null
+      : activeOptimisation ?? apiOptimisation;
   const activeTravelMinutes =
     effectiveOptimisation?.max_travel_minutes ??
     backendData?.scenario.maxTravelMinutes ??
@@ -793,35 +805,35 @@ export const MapsView: React.FC<MapsViewProps> = ({
   const analyticsRunId = backendData?.analyticsRunId ?? null;
   const analyticsRun = backendData?.analyticsRun ?? null;
   const rawZoneMetricsByCode = backendData?.zoneMetricsByCode ?? {};
+  const effectiveDisplayMode = useMemo(
+    () =>
+      backendData?.displayMode ??
+      getEffectiveDisplayMode({
+        demoMode: isDemoMode,
+        analyticsSourceMode: 'live',
+        isSyntheticRun: false,
+      }),
+    [backendData?.displayMode, isDemoMode]
+  );
+  const isAnalyticsMock = !isDemoMode && effectiveDisplayMode.id === 'contract_mock';
+  const isSyntheticAnalytics = !isDemoMode && effectiveDisplayMode.id === 'synthetic_analytics';
 
-  // Render-time run_id coupling + fail-closed effective provenance verification:
-  // Require active analyticsRunId, matching analyticsRun.run_id, and
-  // provenance_snapshot.orchestration.effective_include_synthetic_inputs === false (missing/invalid fails closed).
-  const isRunCurrentAndVerifiedNonSynthetic = useMemo(() => {
+  // Render-time run_id coupling guard (PR #54): expose the active run's metrics verbatim so Maps
+  // matches Demand and GAI 1-to-1 while labeling synthetic/mock provenance explicitly (never under "Real Data").
+  const isRunCurrent = useMemo(() => {
     if (!analyticsRunId || !analyticsRun) return false;
-    if (analyticsRun.run_id.trim().toLowerCase() !== analyticsRunId.trim().toLowerCase()) {
-      return false;
-    }
-    const provSnapshot = analyticsRun.provenance_snapshot;
-    if (!provSnapshot || typeof provSnapshot !== 'object') return false;
-    const orchestration = (provSnapshot as Record<string, unknown>).orchestration;
-    if (!orchestration || typeof orchestration !== 'object') return false;
-    const effectiveIncludeSynthetic = (orchestration as Record<string, unknown>)
-      .effective_include_synthetic_inputs;
-    return effectiveIncludeSynthetic === false;
+    return analyticsRun.run_id.trim().toLowerCase() === analyticsRunId.trim().toLowerCase();
   }, [analyticsRunId, analyticsRun]);
 
   const zoneMetricsByCode = useMemo(() => {
-    if (isDemoMode || !isRunCurrentAndVerifiedNonSynthetic) return {};
-    const filtered: Record<string, (typeof rawZoneMetricsByCode)[string]> = {};
-    for (const [code, metric] of Object.entries(rawZoneMetricsByCode)) {
-      if (metric.is_synthetic !== false || metric.data_status === 'synthetic') {
-        continue;
-      }
-      filtered[code] = metric;
-    }
-    return filtered;
-  }, [isDemoMode, isRunCurrentAndVerifiedNonSynthetic, rawZoneMetricsByCode]);
+    if (isDemoMode || !isRunCurrent) return {};
+    return rawZoneMetricsByCode;
+  }, [isDemoMode, isRunCurrent, rawZoneMetricsByCode]);
+
+  const rankedCompleteZones = useMemo(
+    () => (isDemoMode || !isRunCurrent ? [] : backendData?.analytics.rankedCompleteZones ?? []),
+    [isDemoMode, isRunCurrent, backendData?.analytics.rankedCompleteZones]
+  );
 
   const hasPersistedGaiScores = useMemo(
     () =>
@@ -1039,17 +1051,9 @@ export const MapsView: React.FC<MapsViewProps> = ({
           type: 'FeatureCollection',
           features: apiZones.features.map((f) => {
             const zoneCode = f.properties.zone_code;
-            const persisted = zoneMetricsByCode[zoneCode] ?? null;
-            const gai: number | null =
-              persisted &&
-              persisted.calculation_status === 'complete' &&
-              typeof persisted.gai_score === 'number'
-                ? persisted.gai_score
-                : null;
-            const tier =
-              gai !== null
-                ? getGapTier(gai)
-                : { label: 'Unavailable', color: '#64748b' };
+            const zoneVm = getZoneAnalyticsForMap(zoneCode, zoneMetricsByCode, rankedCompleteZones);
+            const gai: number | null = zoneVm.gaiScore;
+            const tier = zoneVm.tier ?? { label: 'Unavailable', color: '#64748b' };
             const isSelected =
               zoneCode.toLowerCase() ===
               (selectedApiZoneMeta?.properties.zone_code ?? selectedZoneId).toLowerCase();
@@ -1188,6 +1192,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
     coveredZoneCodes,
     isDemoMode,
     zoneMetricsByCode,
+    rankedCompleteZones,
     hasPersistedDemandData,
   ]);
 
@@ -1389,15 +1394,9 @@ export const MapsView: React.FC<MapsViewProps> = ({
           const centroid = getZoneFeatureCentroid(feat);
           if (!centroid) return;
           const zoneCode = feat.properties.zone_code;
-          const persisted = zoneMetricsByCode[zoneCode] ?? null;
-          const persistedGai =
-            persisted &&
-            persisted.calculation_status === 'complete' &&
-            typeof persisted.gai_score === 'number' &&
-            Number.isFinite(persisted.gai_score)
-              ? persisted.gai_score
-              : null;
-          const gaiTier = persistedGai !== null ? getGapTier(persistedGai) : null;
+          const zoneVm = getZoneAnalyticsForMap(zoneCode, zoneMetricsByCode, rankedCompleteZones);
+          const persistedGai = zoneVm.gaiScore;
+          const gaiTier = zoneVm.tier;
           const isSelected =
             zoneCode.toLowerCase() ===
             (selectedApiZoneMeta?.properties.zone_code ?? selectedZoneId).toLowerCase();
@@ -1427,7 +1426,9 @@ export const MapsView: React.FC<MapsViewProps> = ({
             el(
               'span',
               `color:${isSelected ? '#d1fae5' : '#cbd5e1'};font-weight:600;`,
-              persistedGai !== null ? `GAI: ${Math.round(persistedGai)}` : 'GAI: N/A'
+              persistedGai !== null
+                ? `GAI: ${formatPersistedGaiScore(persistedGai, zoneVm.calculationStatus)}`
+                : 'GAI: N/A'
             )
           );
           pillBtn.addEventListener('click', (e) => {
@@ -1495,6 +1496,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
     apiZones,
     isDemoMode,
     zoneMetricsByCode,
+    rankedCompleteZones,
   ]);
 
   // Smooth flyTo when Quick Zone Jump or Focus Site changes
@@ -1552,14 +1554,36 @@ export const MapsView: React.FC<MapsViewProps> = ({
     map.flyTo({ center: [73.88, 18.58], zoom: 9.8, duration: 650 });
   };
 
-  const tier =
-    selectedZoneGai !== null
+  const selectedZoneVm = useMemo(() => {
+    if (isDemoMode) return null;
+    const canonicalCode =
+      selectedApiZoneMeta?.properties.zone_code ?? matchedPilotZone?.code ?? selectedZoneId;
+    return getZoneAnalyticsForMap(canonicalCode, zoneMetricsByCode, rankedCompleteZones);
+  }, [
+    isDemoMode,
+    selectedApiZoneMeta,
+    matchedPilotZone,
+    selectedZoneId,
+    zoneMetricsByCode,
+    rankedCompleteZones,
+  ]);
+
+  const tier = isDemoMode
+    ? selectedZoneGai !== null
       ? getGapTier(selectedZoneGai)
       : {
           label: 'Unavailable',
           color: '#64748b',
           badgeClass: 'bg-slate-100 text-slate-700 border border-slate-200',
-        };
+        }
+    : getPersistedGaiTier(
+        selectedPersistedMetric?.gai_score,
+        selectedPersistedMetric?.calculation_status
+      ) ?? {
+        label: selectedPersistedMetric ? 'Unranked' : 'Unavailable',
+        color: '#64748b',
+        badgeClass: 'bg-slate-100 text-slate-700 border border-slate-200',
+      };
   const demoZone = isDemoMode ? matchedPilotZone : null;
   const zoneEvs = demoZone
     ? getZoneTotalEvs(demoZone, selectedVehicle)
@@ -1603,7 +1627,9 @@ export const MapsView: React.FC<MapsViewProps> = ({
   return (
     <div className="space-y-4">
       {/* Compact Navy Blue Command Segment Banner */}
-      <section className="relative rounded-2xl border border-[#163469] bg-gradient-to-r from-[#0a1d42] via-[#102c5e] to-[#0c244f] px-4 py-3.5 sm:px-5 sm:py-4 shadow-md">
+      <section
+        className={`relative rounded-2xl border px-4 py-3.5 sm:px-5 sm:py-4 shadow-md ${effectiveDisplayMode.headerGradientClass}`}
+      >
         <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-emerald-400/10 blur-3xl overflow-hidden" />
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div className="space-y-1">
@@ -1612,8 +1638,17 @@ export const MapsView: React.FC<MapsViewProps> = ({
                 <Radio className="h-3 w-3 animate-pulse text-emerald-400" />
                 {isDemoMode
                   ? 'Illustrative Demo Spatial Planning · Pune District'
+                  : isAnalyticsMock
+                  ? 'Isolated Contract Mock · Spatial Analytics View'
+                  : isSyntheticAnalytics
+                  ? 'Synthetic Analytics (Opt-In) · Pune District'
                   : 'Live Spatial Planning · Pune District'}
               </div>
+              <span
+                className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${effectiveDisplayMode.heroBadgeClass}`}
+              >
+                {effectiveDisplayMode.label}
+              </span>
               <span className="inline-flex items-center rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[10px] font-medium text-slate-200">
                 {isDemoMode
                   ? `Illustrative Demo · ${CHARGING_STATIONS.length} Pilot Stations · ${PUNE_ZONES.length} Pilot Zones`
@@ -1631,7 +1666,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                   ? `API Partial · ${dynamicStationBreakdown.total} Stations · ${
                       apiZones?.features?.length ?? 0
                     } Zones`
-                  : 'API Offline · Real-Data Mode'}
+                  : `API Offline · ${effectiveDisplayMode.label}`}
               </span>
               <span className="inline-flex items-center rounded-full border border-sky-300/30 bg-sky-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-sky-200">
                 Routing: {routingLabel}
@@ -1648,7 +1683,12 @@ export const MapsView: React.FC<MapsViewProps> = ({
               Pune Charging Infrastructure &amp; Gap Map
             </h1>
             <p className="text-xs text-slate-200 max-w-2xl">
-              10 planning zones (PNQ-PAZ-01..10), PostGIS/OSM existing stations, road corridors &amp; MCLP proposed hubs. Zone boundaries &amp; candidates are <strong className="text-amber-200">synthetic_demo</strong>; unknown station attributes are preserved.
+              10 planning zones (PNQ-PAZ-01..10), PostGIS/OSM existing stations, road corridors &amp;{' '}
+              {isDemoMode
+                ? 'illustrative demo candidate hubs.'
+                : optGateEligible
+                ? 'analytics-coupled MCLP proposed hubs.'
+                : 'MCLP hubs (gated until a complete persisted analytics run is active).'}
             </p>
             {apiNotice && <p className="text-[11px] text-amber-200">{apiNotice}</p>}
           </div>
@@ -1936,7 +1976,13 @@ export const MapsView: React.FC<MapsViewProps> = ({
                       </div>
                       <div className="flex items-center gap-1.5">
                         <span className="w-2.5 h-2.5 rotate-45 bg-amber-400 border border-slate-800 inline-block shrink-0" />
-                        <span>MCLP Hub (synthetic_demo)</span>
+                        <span>
+                          {isDemoMode
+                            ? 'Demo Hub (illustrative)'
+                            : effectiveOptimisation
+                            ? `MCLP Hub (${effectiveOptimisation.input_mode ?? 'selected'})`
+                            : 'MCLP Hub (gated on run)'}
+                        </span>
                       </div>
                       <div className="flex items-center gap-1.5">
                         <span className="w-2.5 h-2.5 rounded-full border border-dashed border-amber-600 bg-amber-500/20 shrink-0" />
@@ -1944,9 +1990,14 @@ export const MapsView: React.FC<MapsViewProps> = ({
                       </div>
                       <div className="flex items-center gap-1.5">
                         <span className="w-2.5 h-2.5 rounded-full border-2 border-rose-500 bg-rose-500/20 shrink-0" />
-                        <span>High ≥70</span>
+                        <span>High ≥{GAI_CLASSIFICATION_THRESHOLDS.HIGH_MIN}</span>
+                        <span className="w-2.5 h-2.5 rounded-full border-2 border-amber-500 bg-amber-500/20 shrink-0 ml-1" />
+                        <span>
+                          Mod {GAI_CLASSIFICATION_THRESHOLDS.MODERATE_MIN}–
+                          {GAI_CLASSIFICATION_THRESHOLDS.HIGH_MIN - 1}
+                        </span>
                         <span className="w-2.5 h-2.5 rounded-full border-2 border-emerald-500 bg-emerald-500/20 shrink-0 ml-1" />
-                        <span>Covered/Low</span>
+                        <span>Low &lt;{GAI_CLASSIFICATION_THRESHOLDS.MODERATE_MIN}</span>
                       </div>
                     </div>
                   </div>
@@ -2005,8 +2056,12 @@ export const MapsView: React.FC<MapsViewProps> = ({
                 ) : (
                   <span>
                     {hasPersistedGaiScores
-                      ? 'Weighted GAI: Persisted Run'
-                      : 'Weighted GAI: Unavailable in Real-Data Mode'}
+                      ? isAnalyticsMock
+                        ? 'Weighted GAI: Isolated Contract Mock'
+                        : isSyntheticAnalytics
+                        ? 'Weighted GAI: Synthetic Analytics (Opt-In)'
+                        : 'Weighted GAI: Persisted Run'
+                      : `Weighted GAI: Unavailable (${effectiveDisplayMode.label})`}
                   </span>
                 )}
               </span>
@@ -2045,15 +2100,13 @@ export const MapsView: React.FC<MapsViewProps> = ({
               ) : apiZones?.features?.length ? (
                 apiZones.features.map((f) => {
                   const code = f.properties.zone_code;
-                  const persisted = zoneMetricsByCode[code] ?? null;
-                  const persistedGai =
-                    persisted &&
-                    persisted.calculation_status === 'complete' &&
-                    typeof persisted.gai_score === 'number' &&
-                    Number.isFinite(persisted.gai_score)
-                      ? persisted.gai_score
-                      : null;
-                  const zTier = persistedGai !== null ? getGapTier(persistedGai) : null;
+                  const zoneVm = getZoneAnalyticsForMap(
+                    code,
+                    zoneMetricsByCode,
+                    rankedCompleteZones
+                  );
+                  const persistedGai = zoneVm.gaiScore;
+                  const zTier = zoneVm.tier;
                   const active =
                     code.toLowerCase() ===
                     (selectedApiZoneMeta?.properties.zone_code ?? selectedZoneId).toLowerCase();
@@ -2084,7 +2137,9 @@ export const MapsView: React.FC<MapsViewProps> = ({
                             : 'text-slate-400'
                         }`}
                       >
-                        {persistedGai !== null ? Math.round(persistedGai) : 'N/A'}
+                        {persistedGai !== null
+                          ? formatPersistedGaiScore(persistedGai, zoneVm.calculationStatus)
+                          : 'N/A'}
                       </span>
                     </button>
                   );
@@ -2140,7 +2195,14 @@ export const MapsView: React.FC<MapsViewProps> = ({
                   {selectedZoneGai !== null
                     ? isDemoMode
                       ? `Weighted GAI (Demo) ${selectedZoneGai}/100`
-                      : `Weighted GAI ${Math.round(selectedZoneGai)}/100`
+                      : `Weighted GAI ${formatPersistedGaiScore(
+                          selectedZoneGai,
+                          selectedPersistedMetric?.calculation_status
+                        )}/100${
+                          selectedZoneVm?.rank ? ` · #${selectedZoneVm.rank}` : ''
+                        }`
+                    : selectedPersistedMetric
+                    ? 'Weighted GAI: Unranked (N/A)'
                     : 'Weighted GAI: Unavailable'}
                 </span>
               </div>
@@ -2177,6 +2239,8 @@ export const MapsView: React.FC<MapsViewProps> = ({
                       ? coveredZoneCodes.has(activeZoneCode)
                         ? `Covered (≤${activeTravelMinutes}m)`
                         : 'Uncovered Gap'
+                      : backendData && !optGateEligible
+                      ? 'Gated (Complete Run Required)'
                       : 'Unavailable'}
                   </div>
                 </div>
@@ -2277,10 +2341,34 @@ export const MapsView: React.FC<MapsViewProps> = ({
                   </>
                 ) : (
                   <div className="space-y-2">
-                    {selectedPersistedMetric && analyticsRunId && isRunCurrentAndVerifiedNonSynthetic ? (
-                      <div className="rounded-lg border border-sky-200 bg-sky-50/70 p-2.5 text-[11px] text-slate-700 space-y-1">
-                        <div className="font-semibold text-[#0b1f44]">
-                          Persisted Analytics Run: <span className="font-mono">{analyticsRunId}</span>
+                    {selectedPersistedMetric && analyticsRunId && isRunCurrent ? (
+                      <div
+                        className={`rounded-lg border p-2.5 text-[11px] text-slate-700 space-y-1 ${
+                          isAnalyticsMock ||
+                          isSyntheticAnalytics ||
+                          selectedPersistedMetric.is_synthetic === true ||
+                          selectedPersistedMetric.data_status === 'synthetic'
+                            ? 'border-purple-300 bg-purple-50/70'
+                            : 'border-sky-200 bg-sky-50/70'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 font-semibold text-[#0b1f44]">
+                          <span>
+                            {isAnalyticsMock
+                              ? 'Contract Mock Run: '
+                              : isSyntheticAnalytics
+                              ? 'Synthetic Analytics Run (Opt-In): '
+                              : 'Persisted Analytics Run: '}
+                            <span className="font-mono">{analyticsRunId}</span>
+                          </span>
+                          <span
+                            className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${
+                              getAnalyticsDataStatusMeta(selectedPersistedMetric.data_status)
+                                .badgeClass
+                            }`}
+                          >
+                            {getAnalyticsDataStatusMeta(selectedPersistedMetric.data_status).shortLabel}
+                          </span>
                         </div>
                         <div>
                           Status: <b>{selectedPersistedMetric.calculation_status}</b> · Data:{' '}
@@ -2301,6 +2389,8 @@ export const MapsView: React.FC<MapsViewProps> = ({
                         {(selectedPersistedMetric.supply_kwh_day !== null ||
                           selectedPersistedMetric.deficit_kwh_day !== null ||
                           selectedPersistedMetric.ev_to_charger_ratio !== null ||
+                          (selectedPersistedMetric.charger_count === 0 &&
+                            selectedPersistedMetric.ev_to_charger_ratio === null) ||
                           selectedPersistedMetric.traffic_throughput !== null ||
                           selectedPersistedMetric.grid_risk !== null) && (
                           <div className="text-slate-700 pt-0.5">
@@ -2314,10 +2404,16 @@ export const MapsView: React.FC<MapsViewProps> = ({
                                 Deficit: <b>{selectedPersistedMetric.deficit_kwh_day.toLocaleString()} kWh</b> ·{' '}
                               </span>
                             )}
-                            {selectedPersistedMetric.ev_to_charger_ratio !== null && (
+                            {selectedPersistedMetric.ev_to_charger_ratio !== null ? (
                               <span>
-                                EV/Charger: <b>{selectedPersistedMetric.ev_to_charger_ratio.toFixed(1)}</b> ·{' '}
+                                EV/Charger: <b>{selectedPersistedMetric.ev_to_charger_ratio.toFixed(2)}</b> ·{' '}
                               </span>
+                            ) : (
+                              selectedPersistedMetric.charger_count === 0 && (
+                                <span>
+                                  EV/Charger: <b>N/A (0 chg)</b> ·{' '}
+                                </span>
+                              )
                             )}
                             {selectedPersistedMetric.traffic_throughput !== null && (
                               <span>
@@ -2341,7 +2437,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                     ) : (
                       <p className="text-xs leading-relaxed text-slate-500">
                         EV fleet, daily demand, connector counts, Weighted GAI, and corridor summaries
-                        are <b>Unavailable</b> in Real-Data Mode until a persisted backend analytics{' '}
+                        are <b>Unavailable</b> until a persisted backend analytics{' '}
                         <code className="font-mono text-[11px]">run_id</code> is loaded.
                       </p>
                     )}
