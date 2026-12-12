@@ -2295,7 +2295,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                       {demoZone.summary}
                     </p>
                   </>
-                            )}
+                            
                           </div>
                         )}
                       </div>
