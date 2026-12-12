@@ -4,6 +4,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Response
 
 from services.analytics.service import (
+    OptimisationExportModeError,
     PuneOptimisationRequest,
     export_pune_optimisation_artifacts,
 )
@@ -19,6 +20,8 @@ def _build_artifacts(payload: PuneOptimisationRequest) -> dict[str, Any]:
             status_code=503,
             detail="Optimisation input datasets are unavailable.",
         ) from exc
+    except OptimisationExportModeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @router.post("/geojson")

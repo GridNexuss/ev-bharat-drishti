@@ -10,7 +10,9 @@ from services.analytics.service import (
 
 
 def test_export_pune_optimisation_artifacts_geojson_and_csv() -> None:
-    artifacts = export_pune_optimisation_artifacts({"budget_inr": 25_000_000.0})
+    artifacts = export_pune_optimisation_artifacts(
+        {"budget_inr": 25_000_000.0, "include_synthetic": True}
+    )
     geojson = artifacts["geojson"]
 
     assert geojson["type"] == "FeatureCollection"

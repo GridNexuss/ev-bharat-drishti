@@ -152,9 +152,7 @@ def _make_orchestrator(
         response: AnalyticsRunResponse,
         **snapshots: object,
     ) -> UUID:
-        captured.append(
-            {"engine": db_engine, "response": response, "snapshots": snapshots}
-        )
+        captured.append({"engine": db_engine, "response": response, "snapshots": snapshots})
         return UUID(response.run_id)
 
     return AnalyticsOrchestrator(
@@ -242,9 +240,7 @@ def test_explicit_zone_selection_is_validated_and_canonicalized(
     orchestrator = _make_orchestrator(rows, database_engine, engine)
     scenario, provenance = _snapshots()
     response = orchestrator.run(
-        AnalyticsRunRequest(
-            zone_codes=["PNQ-PAZ-02", "PNQ-PAZ-01"], include_synthetic=True
-        ),
+        AnalyticsRunRequest(zone_codes=["PNQ-PAZ-02", "PNQ-PAZ-01"], include_synthetic=True),
         scenario_snapshot=scenario,
         provenance_snapshot=provenance,
     )
@@ -387,9 +383,7 @@ def test_engine_snapshot_mutations_do_not_change_persisted_inputs(
         context.zones[0].boundary_provenance.properties["fixture"] = "engine-mutated"
         return _engine_response(context, zone_codes=["PNQ-PAZ-01"])
 
-    response = _make_orchestrator(
-        rows, database_engine, mutating_engine, persisted=persisted
-    ).run(
+    response = _make_orchestrator(rows, database_engine, mutating_engine, persisted=persisted).run(
         request,
         scenario_snapshot=scenario,
         provenance_snapshot=provenance,
@@ -401,9 +395,12 @@ def test_engine_snapshot_mutations_do_not_change_persisted_inputs(
     assert snapshots["request_snapshot"].zone_codes == ["PNQ-PAZ-01"]
     assert snapshots["scenario_snapshot"] == scenario
     assert snapshots["provenance_snapshot"]["source_provenance"] == provenance
-    assert snapshots["provenance_snapshot"]["orchestration"][
-        "planning_boundary_provenance"
-    ][0]["properties"] == {}
+    assert (
+        snapshots["provenance_snapshot"]["orchestration"]["planning_boundary_provenance"][0][
+            "properties"
+        ]
+        == {}
+    )
 
 
 def test_complete_engine_envelope_is_validated_and_persisted_without_metadata_collision(
@@ -421,9 +418,7 @@ def test_complete_engine_envelope_is_validated_and_persisted_without_metadata_co
                 "orchestration": {"selected_zone_codes": ["ATTACK"]},
             },
             input_provenance={"caller_provenance": "engine cannot replace caller"},
-            excluded_stations=(
-                {"station_id": "TEST-EXCLUDED-01", "reason": "test_only"},
-            ),
+            excluded_stations=({"station_id": "TEST-EXCLUDED-01", "reason": "test_only"},),
         )
 
     scenario, provenance = _snapshots()
@@ -452,16 +447,10 @@ def test_complete_engine_envelope_is_validated_and_persisted_without_metadata_co
     stored_provenance = snapshots["provenance_snapshot"]
     assert stored_provenance["source_provenance"] == provenance
     assert stored_provenance["engine_provenance"] == {
-        "input_provenance": {
-            "caller_provenance": "engine cannot replace caller"
-        },
-        "excluded_stations": [
-            {"station_id": "TEST-EXCLUDED-01", "reason": "test_only"}
-        ],
+        "input_provenance": {"caller_provenance": "engine cannot replace caller"},
+        "excluded_stations": [{"station_id": "TEST-EXCLUDED-01", "reason": "test_only"}],
     }
-    assert stored_provenance["orchestration"]["selected_zone_codes"] == [
-        "PNQ-PAZ-01"
-    ]
+    assert stored_provenance["orchestration"]["selected_zone_codes"] == ["PNQ-PAZ-01"]
 
 
 @pytest.mark.parametrize(
@@ -518,9 +507,7 @@ def test_non_json_engine_provenance_is_rejected_before_persistence(
     orchestrator = _make_orchestrator(
         rows,
         database_engine,
-        lambda context: _engine_envelope(
-            context, input_provenance={"bad": bad_value}
-        ),
+        lambda context: _engine_envelope(context, input_provenance={"bad": bad_value}),
         persisted=persisted,
         require_engine_envelope=True,
     )
@@ -575,7 +562,7 @@ def test_envelope_metadata_mutations_cannot_change_persisted_snapshots(
     snapshots = persisted[0]["snapshots"]
     assert snapshots["scenario_snapshot"]["effective_provenance"] == {
         "include_synthetic_inputs": False,
-        "effective": {"setting": None}
+        "effective": {"setting": None},
     }
     assert snapshots["provenance_snapshot"]["source_provenance"] == provenance
     assert snapshots["provenance_snapshot"]["engine_provenance"] == {
@@ -603,9 +590,7 @@ def test_missing_duplicate_and_unexpected_engine_zones_are_rejected(
     def engine(context: AnalyticsEngineContext) -> Mapping[str, object]:
         return _engine_response(context, zone_codes=zone_codes)
 
-    orchestrator = _make_orchestrator(
-        rows, database_engine, engine, persisted=persisted
-    )
+    orchestrator = _make_orchestrator(rows, database_engine, engine, persisted=persisted)
     scenario, provenance = _snapshots()
     with pytest.raises(InvalidAnalyticsEngineOutputError):
         orchestrator.run(
@@ -616,7 +601,7 @@ def test_missing_duplicate_and_unexpected_engine_zones_are_rejected(
     assert persisted == []
 
 
-def test_model_version_and_aggregate_status_must_be_consistent(
+def test_zone_model_versions_and_aggregate_status_must_match_engine_contract(
     rows: list[tuple[str, str | None, str, bool, dict[str, object]]], database_engine: Engine
 ) -> None:
     scenario, provenance = _snapshots()
@@ -624,12 +609,29 @@ def test_model_version_and_aggregate_status_must_be_consistent(
     def model_mismatch(context: AnalyticsEngineContext) -> Mapping[str, object]:
         return _engine_response(
             context,
-            per_zone_model_version={"PNQ-PAZ-01": "other-test-version"},
+            per_zone_model_version={
+                "PNQ-PAZ-01": "test-model-version",
+                "PNQ-PAZ-02": "other-test-version",
+            },
         )
 
     with pytest.raises(InvalidAnalyticsEngineOutputError):
         _make_orchestrator(rows, database_engine, model_mismatch).run(
-            AnalyticsRunRequest(zone_codes=["PNQ-PAZ-01"], include_synthetic=False),
+            AnalyticsRunRequest(zone_codes=["PNQ-PAZ-01", "PNQ-PAZ-02"], include_synthetic=False),
+            scenario_snapshot=scenario,
+            provenance_snapshot=provenance,
+        )
+
+    def engine_zone_version_mismatch(context: AnalyticsEngineContext) -> Mapping[str, object]:
+        response = dict(_engine_response(context))
+        zones = [dict(zone) for zone in response["zones"]]
+        zones[0]["model_version"] = "gai-component-v-test"
+        response["zones"] = zones
+        return response
+
+    with pytest.raises(InvalidAnalyticsEngineOutputError):
+        _make_orchestrator(rows, database_engine, engine_zone_version_mismatch).run(
+            AnalyticsRunRequest(zone_codes=["PNQ-PAZ-01", "PNQ-PAZ-02"], include_synthetic=False),
             scenario_snapshot=scenario,
             provenance_snapshot=provenance,
         )
@@ -709,17 +711,15 @@ def test_synthetic_analytical_output_obeys_effective_policy(
         return output
 
     scenario, provenance = _snapshots()
-    orchestrator = _make_orchestrator(
-        rows, database_engine, engine, persisted=persisted
-    )
+    orchestrator = _make_orchestrator(rows, database_engine, engine, persisted=persisted)
+
     def run() -> AnalyticsRunResponse:
         return orchestrator.run(
-            AnalyticsRunRequest(
-                zone_codes=["PNQ-PAZ-01"], include_synthetic=include_synthetic
-            ),
+            AnalyticsRunRequest(zone_codes=["PNQ-PAZ-01"], include_synthetic=include_synthetic),
             scenario_snapshot=scenario,
             provenance_snapshot=provenance,
         )
+
     if not valid:
         with pytest.raises(InvalidAnalyticsEngineOutputError):
             run()
@@ -728,9 +728,12 @@ def test_synthetic_analytical_output_obeys_effective_policy(
         result = run()
         assert contexts[0].include_synthetic_inputs is True
         assert result.zones[0].is_synthetic is True
-        assert persisted[0]["snapshots"]["provenance_snapshot"]["orchestration"][
-            "effective_include_synthetic_inputs"
-        ] is True
+        assert (
+            persisted[0]["snapshots"]["provenance_snapshot"]["orchestration"][
+                "effective_include_synthetic_inputs"
+            ]
+            is True
+        )
 
 
 def test_unavailable_real_zone_may_preserve_null_synthetic_provenance(
@@ -785,9 +788,7 @@ def test_contradictory_or_unexplained_synthetic_metadata_is_rejected(
     def engine(context: AnalyticsEngineContext) -> Mapping[str, object]:
         response = _engine_response(context)
         metric = response["zones"][0]
-        metric.update(
-            {"is_synthetic": synthetic, "data_status": data_status, "qa_flags": qa_flags}
-        )
+        metric.update({"is_synthetic": synthetic, "data_status": data_status, "qa_flags": qa_flags})
         return _engine_envelope(context, response=response)
 
     scenario, provenance = _snapshots()
@@ -823,9 +824,7 @@ def test_production_envelope_requires_matching_boolean_scenario_policy(
         _make_orchestrator(
             rows,
             database_engine,
-            lambda context: _engine_envelope(
-                context, scenario_provenance=scenario_provenance
-            ),
+            lambda context: _engine_envelope(context, scenario_provenance=scenario_provenance),
             persisted=persisted,
             require_engine_envelope=True,
         ).run(
@@ -872,9 +871,12 @@ def test_explicit_synthetic_opt_in_requires_and_accepts_synthetic_provenance(
 
     assert result.zones[0].is_synthetic is True
     assert result.zones[0].data_status == "synthetic"
-    assert persisted[0]["snapshots"]["provenance_snapshot"]["orchestration"][
-        "effective_include_synthetic_inputs"
-    ] is True
+    assert (
+        persisted[0]["snapshots"]["provenance_snapshot"]["orchestration"][
+            "effective_include_synthetic_inputs"
+        ]
+        is True
+    )
 
 
 def test_unknown_synthetic_provenance_cannot_support_metrics_in_strict_mode(
@@ -968,9 +970,7 @@ def test_engine_failure_prevents_persistence(
 
     scenario, provenance = _snapshots()
     with pytest.raises(AnalyticsEngineExecutionError):
-        _make_orchestrator(
-            rows, database_engine, engine, persisted=persisted
-        ).run(
+        _make_orchestrator(rows, database_engine, engine, persisted=persisted).run(
             AnalyticsRunRequest(zone_codes=["PNQ-PAZ-01"], include_synthetic=False),
             scenario_snapshot=scenario,
             provenance_snapshot=provenance,
