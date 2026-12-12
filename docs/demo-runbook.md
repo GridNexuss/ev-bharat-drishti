@@ -180,6 +180,49 @@ Test-Path data/sample/pune_pilot_zones.geojson
 Use the repository's validated provider and API—not an ad hoc data edit—to
 inspect inputs. Do not fill missing real fields with fixture values.
 
+### Explicitly provision synthetic Pune pilot zones
+
+Provisioning is an explicit database write. It is not performed by FastAPI
+startup. Confirm the database identity, migration head, and PostGIS extension
+using the read-only checks above before running the command. The fixture is an
+internally maintained synthetic source registered as `UNVERIFIED`; it is not
+an official or verified administrative boundary dataset and is valid only for
+illustrative-demo use.
+
+Run from the repository root after the schema migration is current:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.provision_pune_pilot_zones
+```
+
+```bash
+.venv/bin/python -m scripts.provision_pune_pilot_zones
+```
+
+The command validates or inserts `SRC-PILOT-BOUNDARY-01` without overwriting
+conflicting source metadata, then provisions the ten canonical zones with that
+source ID. Repeated runs do not create duplicate zones. Existing matching
+fixture zones with NULL source IDs receive the source provenance while their
+PostGIS geometries are preserved. Conflicting zone identity, provenance, or
+geometry causes the command to stop for review. Unrelated zone rows are not
+deleted or updated.
+
+Verify the registered source and exactly ten canonical-zone provenance rows:
+
+```powershell
+docker exec evbharat-postgis psql -U evbharat -d evbharat -v ON_ERROR_STOP=1 -c "BEGIN TRANSACTION READ ONLY; SELECT source_id, source_name, access_classification, official_url, retrieval_date FROM data_sources WHERE source_id = 'SRC-PILOT-BOUNDARY-01'; SELECT COUNT(*) AS canonical_zone_count FROM zones WHERE zone_code IN ('PNQ-PAZ-01','PNQ-PAZ-02','PNQ-PAZ-03','PNQ-PAZ-04','PNQ-PAZ-05','PNQ-PAZ-06','PNQ-PAZ-07','PNQ-PAZ-08','PNQ-PAZ-09','PNQ-PAZ-10'); SELECT zone_code, source_id, source_name, is_synthetic, properties->>'data_status' AS data_status, properties->>'is_synthetic' AS property_is_synthetic FROM zones WHERE zone_code IN ('PNQ-PAZ-01','PNQ-PAZ-02','PNQ-PAZ-03','PNQ-PAZ-04','PNQ-PAZ-05','PNQ-PAZ-06','PNQ-PAZ-07','PNQ-PAZ-08','PNQ-PAZ-09','PNQ-PAZ-10') ORDER BY zone_code; ROLLBACK;"
+```
+
+```bash
+docker exec evbharat-postgis psql -U evbharat -d evbharat -v ON_ERROR_STOP=1 -c "BEGIN TRANSACTION READ ONLY; SELECT source_id, source_name, access_classification, official_url, retrieval_date FROM data_sources WHERE source_id = 'SRC-PILOT-BOUNDARY-01'; SELECT COUNT(*) AS canonical_zone_count FROM zones WHERE zone_code IN ('PNQ-PAZ-01','PNQ-PAZ-02','PNQ-PAZ-03','PNQ-PAZ-04','PNQ-PAZ-05','PNQ-PAZ-06','PNQ-PAZ-07','PNQ-PAZ-08','PNQ-PAZ-09','PNQ-PAZ-10'); SELECT zone_code, source_id, source_name, is_synthetic, properties->>'data_status' AS data_status, properties->>'is_synthetic' AS property_is_synthetic FROM zones WHERE zone_code IN ('PNQ-PAZ-01','PNQ-PAZ-02','PNQ-PAZ-03','PNQ-PAZ-04','PNQ-PAZ-05','PNQ-PAZ-06','PNQ-PAZ-07','PNQ-PAZ-08','PNQ-PAZ-09','PNQ-PAZ-10') ORDER BY zone_code; ROLLBACK;"
+```
+
+Confirm there are ten rows, every `source_id` is
+`SRC-PILOT-BOUNDARY-01`, every row and its properties say `is_synthetic=true`,
+and `data_status` is `synthetic_pilot_boundary`. Confirm the source is
+`UNVERIFIED` and has no external URL. Do not use these zones for `real_data`
+optimization.
+
 ## 4. Start backend and optional Valhalla
 
 Start Valhalla only if the image and prepared graph are already available. Its

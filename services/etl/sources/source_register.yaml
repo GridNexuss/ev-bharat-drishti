@@ -5,6 +5,17 @@ notes:
   - "Keep conditional, restricted, and unverified sources explicitly labelled."
 
 sources:
+  - source_id: "SRC-PILOT-BOUNDARY-01"
+    source_name: "GridNexus Pilot Zone Fixture (WGS84)"
+    official_url: null
+    access_classification: "UNVERIFIED"
+    licence_or_access_basis: "Internally maintained synthetic fixture; no external source or licence is claimed."
+    geographic_coverage: "Illustrative Pune District, Maharashtra, India (10 pilot analysis zones)"
+    update_frequency: "Only when the internally maintained fixture is explicitly revised"
+    retrieval_date: null
+    data_used_for: "Synthetic Pune pilot analysis-zone boundaries for illustrative-demo planning only"
+    limitations: "Synthetic, unverified, and non-authoritative; not an official administrative boundary dataset and not valid for real_data mode."
+
   - source_id: "SRC-OSM-01"
     source_name: "OpenStreetMap (Overpass / Geofabrik)"
     official_url: "https://www.openstreetmap.org"
