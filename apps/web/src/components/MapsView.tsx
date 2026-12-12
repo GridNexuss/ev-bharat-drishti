@@ -645,7 +645,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
     apiHubs,
     activeTravelMinutes,
     canonicalZoneNameByCode,
-  ]);
+  , useStaticDemoFixtures]);
 
   const filteredProposedSites = useMemo(
     () =>
@@ -2020,6 +2020,8 @@ export const MapsView: React.FC<MapsViewProps> = ({
                       ? hasPersistedSyntheticDemoMetrics
                         ? 'Weighted GAI: Persisted Synthetic Run'
                         : 'Weighted GAI: Persisted Run'
+                      : hasPersistedSyntheticDemoMetrics
+                      ? 'Weighted GAI: Unavailable in Synthetic Run'
                       : 'Weighted GAI: Unavailable in Real-Data Mode'}
                   </span>
                 )}
@@ -2292,25 +2294,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                     <p className="text-xs leading-relaxed text-slate-600 pt-1">
                       {demoZone.summary}
                     </p>
-                    {selectedPersistedMetric && analyticsRunId && isRunEligibleForActiveMode && (
-                      <div className="rounded-lg border border-purple-200 bg-purple-50/80 p-2.5 text-[11px] text-purple-950 space-y-1">
-                        <div className="font-semibold">
-                          Persisted Synthetic Demo Run: <span className="font-mono">{analyticsRunId}</span>
-                        </div>
-                        <div>
-                          Status: <b>{selectedPersistedMetric.calculation_status}</b> · Data:{' '}
-                          <b>{selectedPersistedMetric.data_status}</b> · Synthetic:{' '}
-                          <b>{String(selectedPersistedMetric.is_synthetic)}</b> · Model:{' '}
-                          <span className="font-mono">{selectedPersistedMetric.model_version}</span>
-                        </div>
-                        {selectedPersistedMetric.demand_kwh_day !== null && (
-                          <div>
-                            Persisted Synthetic Demand:{' '}
-                            <b>{selectedPersistedMetric.demand_kwh_day.toLocaleString()} kWh/day</b>
-                            {selectedPersistedMetric.supply_kwh_day !== null && (
-                              <>
-                                {' '}· Supply: <b>{selectedPersistedMetric.supply_kwh_day.toLocaleString()} kWh/day</b>
-                              </>
+                  </>
                             )}
                           </div>
                         )}
