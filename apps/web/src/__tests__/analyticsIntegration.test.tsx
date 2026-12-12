@@ -261,6 +261,41 @@ describe('Centralized useAnalyticsRun hook integration', () => {
     expect(result.current.activeRun).toBeNull();
     expect(result.current.zoneMetrics).toHaveLength(0);
   });
+
+  it('clears stale activeRunId and surfaces PR #56 HTTP 503 error when live POST /api/v1/analytics/runs fails', async () => {
+    const fetchSpy = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ detail: 'Analytics engine or required configuration is unavailable.' }),
+        { status: 503, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+    vi.stubGlobal('fetch', fetchSpy);
+
+    try {
+      const { result } = renderHook(() =>
+        useAnalyticsRun({ initialSourceMode: 'live', initialRunId: null })
+      );
+
+      let createdId: string | null = 'sentinel';
+      await act(async () => {
+        createdId = await result.current.createAndLoadRun({ include_synthetic: false });
+      });
+
+      expect(createdId).toBeNull();
+      expect(result.current.status).toBe('error');
+      expect(result.current.sourceMode).toBe('live');
+      expect(result.current.activeRunId).toBeNull();
+      expect(result.current.activeRun).toBeNull();
+      expect(result.current.zoneMetrics).toHaveLength(0);
+      expect(result.current.error).toEqual({
+        status: 503,
+        kind: 'unavailable',
+        message: 'Analytics engine or required configuration is unavailable.',
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('Frontend Views — Persisted Analytics Integration', () => {

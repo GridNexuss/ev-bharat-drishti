@@ -84,6 +84,65 @@ describe('Analytics API Service (live HTTP contract)', () => {
     expect(res.error.message).toContain('POST /api/v1/analytics/runs');
   });
 
+  it('POST /api/v1/analytics/runs handles PR #56 HTTP 503, 422 policy conflict, and sanitized 500 without falling back to mocks', async () => {
+    fetchSpy.mockResolvedValueOnce(
+      makeJsonResponse({ detail: 'Analytics engine or required configuration is unavailable.' }, 503)
+    );
+    const engineUnavail = await createAnalyticsRunResult({ include_synthetic: false });
+    expect(engineUnavail.ok).toBe(false);
+    if (!engineUnavail.ok) {
+      expect(engineUnavail.error.status).toBe(503);
+      expect(engineUnavail.error.kind).toBe('unavailable');
+      expect(engineUnavail.error.message).toBe(
+        'Analytics engine or required configuration is unavailable.'
+      );
+    }
+
+    fetchSpy.mockResolvedValueOnce(
+      makeJsonResponse({ detail: 'Configured analytics inputs are unavailable or invalid.' }, 503)
+    );
+    const inputsUnavail = await createAnalyticsRunResult({ include_synthetic: false });
+    expect(inputsUnavail.ok).toBe(false);
+    if (!inputsUnavail.ok) {
+      expect(inputsUnavail.error.status).toBe(503);
+      expect(inputsUnavail.error.kind).toBe('unavailable');
+      expect(inputsUnavail.error.message).toBe(
+        'Configured analytics inputs are unavailable or invalid.'
+      );
+    }
+
+    fetchSpy.mockResolvedValueOnce(new Response('', { status: 503 }));
+    const emptyUnavail = await createAnalyticsRunResult({ include_synthetic: false });
+    expect(emptyUnavail.ok).toBe(false);
+    if (!emptyUnavail.ok) {
+      expect(emptyUnavail.error.status).toBe(503);
+      expect(emptyUnavail.error.kind).toBe('unavailable');
+      expect(emptyUnavail.error.message).toContain('Analytics engine');
+    }
+
+    fetchSpy.mockResolvedValueOnce(
+      makeJsonResponse({ detail: 'Request conflicts with the resolved analytics policy.' }, 422)
+    );
+    const policyConflict = await createAnalyticsRunResult({ include_synthetic: true });
+    expect(policyConflict.ok).toBe(false);
+    if (!policyConflict.ok) {
+      expect(policyConflict.error.status).toBe(422);
+      expect(policyConflict.error.kind).toBe('validation');
+      expect(policyConflict.error.message).toContain(
+        'Request conflicts with the resolved analytics policy.'
+      );
+    }
+
+    fetchSpy.mockResolvedValueOnce(new Response('internal-stacktrace-secret', { status: 500 }));
+    const serverErr = await createAnalyticsRunResult({ include_synthetic: false });
+    expect(serverErr.ok).toBe(false);
+    if (!serverErr.ok) {
+      expect(serverErr.error.status).toBe(500);
+      expect(serverErr.error.kind).toBe('error');
+      expect(serverErr.error.message).not.toContain('internal-stacktrace-secret');
+    }
+  });
+
   it('GET /api/v1/analytics/runs/{run_id} preserves stored nulls and provenance verbatim', async () => {
     const stored: StoredAnalyticsRunResponse = {
       run_id: SAMPLE_RUN_ID,
@@ -163,6 +222,17 @@ describe('Analytics API Service (live HTTP contract)', () => {
       expect(invalid.error.status).toBe(422);
       expect(invalid.error.kind).toBe('validation');
       expect(invalid.error.message).toContain('run_id');
+    }
+
+    fetchSpy.mockResolvedValueOnce(
+      makeJsonResponse({ detail: 'Database temporarily unavailable' }, 503)
+    );
+    const unavail = await fetchAnalyticsRunResult(SAMPLE_RUN_ID);
+    expect(unavail.ok).toBe(false);
+    if (!unavail.ok) {
+      expect(unavail.error.status).toBe(503);
+      expect(unavail.error.kind).toBe('unavailable');
+      expect(unavail.error.message).toBe('Database temporarily unavailable');
     }
 
     fetchSpy.mockResolvedValueOnce(new Response('secret-db-dsn-text', { status: 500 }));

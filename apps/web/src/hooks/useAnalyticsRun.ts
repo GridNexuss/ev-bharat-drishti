@@ -217,6 +217,7 @@ export function useAnalyticsRun(options?: UseAnalyticsRunOptions): AnalyticsRunS
       setError(null);
       setSuccessNotice(null);
       setStatus('loading');
+      setActiveRunId(null);
       setActiveRun(null);
       setZoneMetrics([]);
       setZoneMetricsPagination(null);

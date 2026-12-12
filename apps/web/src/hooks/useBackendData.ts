@@ -366,6 +366,19 @@ export function useBackendData(): BackendDataState {
     };
   }, [stations]);
 
+  // Render-time guard (PR #54): never expose analytics metadata or metrics unless they match activeRunId
+  const isAnalyticsCurrentForRunId =
+    analytics.activeRunId !== null &&
+    analytics.activeRun !== null &&
+    analytics.activeRun.run_id.trim().toLowerCase() ===
+      analytics.activeRunId.trim().toLowerCase();
+
+  const currentAnalyticsRun = isAnalyticsCurrentForRunId ? analytics.activeRun : null;
+  const currentZoneMetricsByCode = useMemo(
+    () => (isAnalyticsCurrentForRunId ? analytics.zoneMetricsByCode : {}),
+    [isAnalyticsCurrentForRunId, analytics.zoneMetricsByCode]
+  );
+
   return {
     loading,
     lastSyncedAt,
@@ -392,8 +405,8 @@ export function useBackendData(): BackendDataState {
     analytics,
     analyticsRunId: analytics.activeRunId,
     setAnalyticsRunId,
-    analyticsRun: analytics.activeRun,
-    zoneMetricsByCode: analytics.zoneMetricsByCode,
+    analyticsRun: currentAnalyticsRun,
+    zoneMetricsByCode: currentZoneMetricsByCode,
     analyticsLoading: analytics.loading,
     analyticsError: analytics.error,
     refresh,

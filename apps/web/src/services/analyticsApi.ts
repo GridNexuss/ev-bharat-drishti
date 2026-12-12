@@ -109,7 +109,9 @@ async function classifyAnalyticsHttpError(
       kind: 'unavailable',
       message:
         detailText ||
-        `${resourceLabel} is temporarily unavailable (analytics persistence or database offline).`,
+        (options?.isPostRun
+          ? 'Analytics engine, required configuration, or database is temporarily unavailable.'
+          : `${resourceLabel} is temporarily unavailable (analytics persistence or database offline).`),
     };
   }
   return {
