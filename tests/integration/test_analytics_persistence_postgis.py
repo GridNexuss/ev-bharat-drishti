@@ -21,6 +21,7 @@ from app.database.analytics_runs import (
     get_analytics_zone_metrics,
     save_analytics_run,
 )
+from app.database.models import DataSource
 from app.database.session import get_database_engine, get_db
 from app.main import app
 from app.services.analytics_input_provider import AnalyticsInputUnavailableError
@@ -38,6 +39,8 @@ BASE_REVISION = "1a1f8a5fd382"
 ROOT = Path(__file__).resolve().parents[2]
 OSM_GEOJSON = ROOT / "data" / "processed" / "pune_osm_stations_raw.geojson"
 ZONES_GEOJSON = ROOT / "data" / "sample" / "pune_pilot_zones.geojson"
+PILOT_BOUNDARY_SOURCE_ID = "SRC-PILOT-BOUNDARY-01"
+PILOT_BOUNDARY_SOURCE_NAME = "GridNexus Pilot Zone Fixture (WGS84)"
 DEMO_GAI_BASELINE = {
     "PNQ-PAZ-01": 74.91,
     "PNQ-PAZ-02": 42.50,
@@ -214,8 +217,53 @@ def test_run_snapshot_is_atomic_retrievable_and_paginated() -> None:
         assert first.pagination.total == 2
         assert get_analytics_zone_metrics(target_engine, uuid4()) is None
 
-        zone_load = load_zones_to_postgis(target_engine, ZONES_GEOJSON)
+        # Register the internally maintained synthetic boundary fixture only in
+        # this disposable database; it is not an externally verified source.
+        with sessionmaker(bind=target_engine)() as source_session:
+            source_session.add(
+                DataSource(
+                    source_id=PILOT_BOUNDARY_SOURCE_ID,
+                    source_name=PILOT_BOUNDARY_SOURCE_NAME,
+                    access_classification="UNVERIFIED",
+                    data_used_for=(
+                        "Synthetic Pune pilot analysis-zone boundaries in the "
+                        "isolated PostGIS integration test."
+                    ),
+                    limitations=(
+                        "Internally maintained synthetic fixture; not an "
+                        "authoritative administrative boundary dataset."
+                    ),
+                )
+            )
+            source_session.commit()
+
+        zone_load = load_zones_to_postgis(
+            target_engine,
+            ZONES_GEOJSON,
+            source_id=PILOT_BOUNDARY_SOURCE_ID,
+        )
         assert zone_load["loaded_count"] == 10
+        with target_engine.connect() as connection:
+            persisted_boundaries = connection.execute(
+                text(
+                    "SELECT source_id, source_name, is_synthetic, "
+                    "properties->>'data_status' AS data_status "
+                    "FROM zones WHERE zone_code = ANY(:zone_codes)"
+                ),
+                {"zone_codes": list(DEMO_GAI_BASELINE)},
+            ).mappings().all()
+        assert len(persisted_boundaries) == 10
+        assert {row["source_id"] for row in persisted_boundaries} == {
+            PILOT_BOUNDARY_SOURCE_ID
+        }
+        assert {row["source_name"] for row in persisted_boundaries} == {
+            PILOT_BOUNDARY_SOURCE_NAME
+        }
+        assert all(
+            row["is_synthetic"] is True
+            and row["data_status"] == "synthetic_pilot_boundary"
+            for row in persisted_boundaries
+        )
         ingestion = ingest_pune_osm_stations(target_engine, OSM_GEOJSON)
         assert ingestion["load_summary"]["loaded_count"] == 38
 
@@ -432,6 +480,52 @@ def test_run_snapshot_is_atomic_retrievable_and_paginated() -> None:
                         "engine_provenance"
                     ]["excluded_stations"]
                 )
+
+                # The persisted orchestration provenance must identify the same
+                # synthetic boundary source that is stored in PostGIS.
+                demo_boundaries = demo_stored["provenance_snapshot"]["orchestration"][
+                    "planning_boundary_provenance"
+                ]
+                assert len(demo_boundaries) == 10
+                assert all(
+                    boundary["source_id"] == PILOT_BOUNDARY_SOURCE_ID
+                    and boundary["source_name"] == PILOT_BOUNDARY_SOURCE_NAME
+                    and boundary["is_synthetic"] is True
+                    and boundary["properties"]["data_status"] == "synthetic_pilot_boundary"
+                    for boundary in demo_boundaries
+                )
+
+                # Exercise the real persisted analytics -> MCLP endpoint path.
+                optimisation_post = client.post(
+                    "/api/v1/optimisation/run",
+                    json={
+                        "budget_inr": 25_000_000,
+                        "analytics_run_id": demo_body["run_id"],
+                        "include_synthetic": True,
+                    },
+                )
+                assert optimisation_post.status_code == 200, optimisation_post.text
+                optimisation_body = optimisation_post.json()
+                assert optimisation_body["analytics_run_id"] == demo_body["run_id"]
+                assert optimisation_body["input_mode"] == "illustrative_demo"
+                assert optimisation_body["analytics_engine_model_version"] == (
+                    demo_body["model_version"]
+                )
+                assert optimisation_body["gai_model_version"] == (
+                    demo_effective_provenance["gai"]["model_version"]
+                )
+                assert optimisation_body["candidate_dataset_data_status"] == "synthetic_demo"
+                assert optimisation_body["candidate_dataset_is_synthetic"] is True
+                assert optimisation_body["geography_source_ids"] == [
+                    PILOT_BOUNDARY_SOURCE_ID
+                ]
+                assert optimisation_body["geography_source_names"] == [
+                    PILOT_BOUNDARY_SOURCE_NAME
+                ]
+                assert optimisation_body["geography_data_status"] == (
+                    "synthetic_pilot_boundary"
+                )
+                assert optimisation_body["geography_is_synthetic"] is True
 
                 # Filtering output to one zone preserves the full-pilot GAI score.
                 one_zone_post = client.post(
