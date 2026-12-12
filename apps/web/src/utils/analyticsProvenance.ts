@@ -32,11 +32,12 @@ export function isAnalyticsRunCurrent(
  * Filters persisted zone metrics according to strict mode isolation:
  * - Real-Data Mode (`isDemoMode === false`): requires effective_include_synthetic_inputs === false
  *   and row-level `is_synthetic === false && data_status !== 'synthetic'`. Fails closed otherwise.
- * - Illustrative Demo Mode (`isDemoMode === true`): allows persisted synthetic runs where
- *   `effective_include_synthetic_inputs === true` and row-level `is_synthetic === true || data_status === 'synthetic'`.
+ * - Illustrative Demo Mode and Synthetic Analytics Opt-In: allow persisted synthetic runs only
+ *   where `effective_include_synthetic_inputs === true` and row-level synthetic provenance agrees.
  */
 export function filterZoneMetricsForMode(params: {
   isDemoMode: boolean;
+  isSyntheticAnalyticsMode?: boolean;
   analyticsRunId: string | null;
   analyticsRun: StoredAnalyticsRunResponse | null;
   rawZoneMetricsByCode: Record<string, ZoneAnalyticsMetrics>;
@@ -44,7 +45,13 @@ export function filterZoneMetricsForMode(params: {
   isRunEligible: boolean;
   zoneMetricsByCode: Record<string, ZoneAnalyticsMetrics>;
 } {
-  const { isDemoMode, analyticsRunId, analyticsRun, rawZoneMetricsByCode } = params;
+  const {
+    isDemoMode,
+    isSyntheticAnalyticsMode = false,
+    analyticsRunId,
+    analyticsRun,
+    rawZoneMetricsByCode,
+  } = params;
 
   if (!isAnalyticsRunCurrent(analyticsRunId, analyticsRun)) {
     return { isRunEligible: false, zoneMetricsByCode: {} };
@@ -55,7 +62,7 @@ export function filterZoneMetricsForMode(params: {
     return { isRunEligible: false, zoneMetricsByCode: {} };
   }
 
-  if (!isDemoMode) {
+  if (!isDemoMode && !isSyntheticAnalyticsMode) {
     // Strict Real-Data Mode: block synthetic or unverified-provenance metrics
     if (effectiveIncludeSynthetic !== false) {
       return { isRunEligible: false, zoneMetricsByCode: {} };

@@ -146,6 +146,8 @@ export interface PuneOptimisationRequest {
   budget_inr: number;
   max_travel_minutes: number;
   avg_speed_kmph: number;
+  analytics_run_id?: string | null;
+  include_synthetic?: boolean;
 }
 
 export interface SelectedCandidate {
@@ -179,6 +181,20 @@ export interface MCLPResult {
   max_travel_minutes?: number;
   avg_speed_kmph?: number;
   model_note?: string;
+  /** PR #65 integrated analytics & provenance fields */
+  analytics_run_id?: string | null;
+  analytics_engine_model_version?: string | null;
+  gai_model_version?: string | null;
+  input_mode?: 'real_data' | 'illustrative_demo' | string;
+  candidate_dataset_version?: string;
+  candidate_dataset_data_status?: 'observed' | 'estimated' | 'synthetic_demo' | string;
+  candidate_dataset_is_synthetic?: boolean;
+  candidate_pilot_geography?: string;
+  candidate_crs?: string;
+  geography_source_ids?: string[];
+  geography_source_names?: string[];
+  geography_data_status?: string;
+  geography_is_synthetic?: boolean;
 }
 
 export interface RecommendedHubFeature {
@@ -209,81 +225,4 @@ export interface RecommendedHubsCollection
   };
 }
 
-export type AnalyticsCalculationStatus = 'complete' | 'incomplete' | 'unavailable';
-
-export type AnalyticsDataStatus =
-  | 'verified'
-  | 'provisional'
-  | 'curated_seed'
-  | 'synthetic'
-  | 'unknown';
-
-export type GAIComponentName =
-  | 'energy_deficit'
-  | 'ev_to_charger_ratio'
-  | 'traffic_throughput'
-  | 'grid_risk';
-
-export interface GAIComponentScores {
-  energy_deficit_score: number | null;
-  ev_to_charger_ratio_score: number | null;
-  traffic_throughput_score: number | null;
-  grid_risk_score: number | null;
-  weights: {
-    energy_deficit: number;
-    ev_to_charger_ratio: number;
-    traffic_throughput: number;
-    grid_risk: number;
-  };
-}
-
-export interface ZoneAnalyticsMetrics {
-  zone_code: string;
-  data_status: AnalyticsDataStatus;
-  demand_kwh_day: number | null;
-  supply_kwh_day: number | null;
-  deficit_kwh_day: number | null;
-  ev_count: number | null;
-  charger_count: number | null;
-  ev_to_charger_ratio: number | null;
-  traffic_throughput: number | null;
-  traffic_metric: string | null;
-  traffic_source: string | null;
-  grid_risk: number | null;
-  grid_risk_metric: string | null;
-  grid_risk_source: string | null;
-  gai_components: GAIComponentScores;
-  gai_score: number | null;
-  missing_components: GAIComponentName[];
-  calculation_status: AnalyticsCalculationStatus;
-  model_version: string;
-  source_ids: string[] | null;
-  source_names: string[] | null;
-  is_synthetic: boolean | null;
-  qa_flags: string[] | null;
-}
-
-export interface StoredAnalyticsRunResponse {
-  run_id: string;
-  calculation_status: AnalyticsCalculationStatus;
-  model_version: string;
-  zones: ZoneAnalyticsMetrics[];
-  request_snapshot: {
-    zone_codes: string[] | null;
-    include_synthetic: boolean | null;
-  };
-  scenario_snapshot: Record<string, unknown> | null;
-  provenance_snapshot: Record<string, unknown> | null;
-  created_at: string;
-  completed_at: string;
-}
-
-export interface PaginatedZoneAnalyticsMetricsResponse {
-  zones: ZoneAnalyticsMetrics[];
-  pagination: {
-    limit: number;
-    offset: number;
-    returned: number;
-    total: number;
-  };
-}
+export * from './analytics';

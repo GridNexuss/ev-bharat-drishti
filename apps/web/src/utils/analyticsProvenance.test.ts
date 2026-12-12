@@ -1,3 +1,4 @@
+import { test } from 'vitest';
 import { StoredAnalyticsRunResponse, ZoneAnalyticsMetrics } from '../types/api';
 import {
   filterZoneMetricsForMode,
@@ -190,6 +191,27 @@ export function runAnalyticsProvenanceTests(): void {
   assert(Object.keys(demoSynthRes.zoneMetricsByCode).length === 1, 'only synthetic row retained in Demo Mode');
   assert(Boolean(demoSynthRes.zoneMetricsByCode['PNQ-PAZ-02']), 'PNQ-PAZ-02 must be retained in Demo Mode');
 
+  // 7. Synthetic Analytics Opt-In is distinct from both Real-Data and Illustrative Demo modes.
+  const syntheticAnalyticsRes = filterZoneMetricsForMode({
+    isDemoMode: false,
+    isSyntheticAnalyticsMode: true,
+    analyticsRunId: runA,
+    analyticsRun: makeRun(runA, true),
+    rawZoneMetricsByCode: {
+      'PNQ-PAZ-01': realMetric,
+      'PNQ-PAZ-02': syntheticMetric,
+    },
+  });
+  assert(
+    syntheticAnalyticsRes.isRunEligible === true,
+    'explicit Synthetic Analytics Opt-In must allow a synthetic run'
+  );
+  assert(
+    Object.keys(syntheticAnalyticsRes.zoneMetricsByCode).length === 1 &&
+      Boolean(syntheticAnalyticsRes.zoneMetricsByCode['PNQ-PAZ-02']),
+    'Synthetic Analytics Opt-In must retain only synthetic rows'
+  );
+
   // 7. Illustrative Demo Mode rejects non-synthetic runs
   const demoNonSynthRes = filterZoneMetricsForMode({
     isDemoMode: true,
@@ -210,6 +232,4 @@ export function runAnalyticsProvenanceTests(): void {
   assert(formatExactGaiScore(undefined) === 'N/A', 'Undefined score should format as N/A');
 }
 
-runAnalyticsProvenanceTests();
-
-console.log('analyticsProvenance unit tests passed (all assertions verified)!');
+test('enforces analytics provenance isolation and exact GAI formatting', runAnalyticsProvenanceTests);
