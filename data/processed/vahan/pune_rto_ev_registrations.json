@@ -1,0 +1,574 @@
+{
+  "dataset_name": "pune_district_vahan_rto_ev_registrations",
+  "pilot_geography": "Pune District, Maharashtra, India",
+  "granularity": "rto_jurisdiction",
+  "zone_mapping_allowed": false,
+  "zone_mapping_note": "Strictly RTO-level registrations; must NOT be represented as PNQ-PAZ-01..10 zone-level EV populations.",
+  "is_synthetic": false,
+  "source_id": "SRC-VAHAN-01",
+  "source_name": "VAHAN 4 Dashboard",
+  "source_url": "https://vahan.parivahan.gov.in/vahan4dashboard/vahan/view/reportview.xhtml",
+  "extracted_at_utc": "2026-12-12T13:27:09Z",
+  "mh61_present_in_live_dropdown": false,
+  "rto_count": 3,
+  "combined_counts": {
+    "E-2W": 260307,
+    "E-3W": 4925,
+    "E-4W": 33904,
+    "E-BUS": 1086,
+    "OTHER": 2205,
+    "core_categories_total": 300222,
+    "all_ev_classes_total": 302427
+  },
+  "rto_records": [
+    {
+      "rto_code": "MH-12",
+      "rto_label": "PUNE - MH12",
+      "source_title": "Vehicle Class Wise Fuel Data of PUNE - MH12 , Maharashtra ( Till Today )",
+      "district": "Pune",
+      "state": "Maharashtra",
+      "registration_period": "Till Today",
+      "extracted_at_utc": "2026-12-12T13:27:09Z",
+      "source_id": "SRC-VAHAN-01",
+      "source_name": "VAHAN 4 Dashboard (Ministry of Road Transport and Highways)",
+      "source_url": "https://vahan.parivahan.gov.in/vahan4dashboard/vahan/view/reportview.xhtml",
+      "source_file": "reportTable.xlsx",
+      "is_synthetic": false,
+      "zone_mapping_scope": "rto_level_only_not_zone_mapped",
+      "fuel_columns_used": [
+        "ELECTRIC(BOV)",
+        "PURE EV"
+      ],
+      "counts": {
+        "E-2W": 162034,
+        "E-3W": 3161,
+        "E-4W": 21708,
+        "E-BUS": 1035,
+        "OTHER": 910,
+        "core_categories_total": 187938,
+        "all_ev_classes_total": 188848
+      },
+      "non_zero_vehicle_classes": [
+        {
+          "vehicle_class": "ADAPTED VEHICLE",
+          "ev_category": "E-4W",
+          "ev_count": 7,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 2,
+            "PURE EV": 5
+          }
+        },
+        {
+          "vehicle_class": "AGRICULTURAL TRACTOR",
+          "ev_category": "OTHER",
+          "ev_count": 3,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 1,
+            "PURE EV": 2
+          }
+        },
+        {
+          "vehicle_class": "BUS",
+          "ev_category": "E-BUS",
+          "ev_count": 1034,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 945,
+            "PURE EV": 89
+          }
+        },
+        {
+          "vehicle_class": "E-RICKSHAW(P)",
+          "ev_category": "E-3W",
+          "ev_count": 137,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 137,
+            "PURE EV": 0
+          }
+        },
+        {
+          "vehicle_class": "E-RICKSHAW WITH CART (G)",
+          "ev_category": "E-3W",
+          "ev_count": 822,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 645,
+            "PURE EV": 177
+          }
+        },
+        {
+          "vehicle_class": "FIRE FIGHTING VEHICLE",
+          "ev_category": "OTHER",
+          "ev_count": 1,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 1,
+            "PURE EV": 0
+          }
+        },
+        {
+          "vehicle_class": "FORK LIFT",
+          "ev_category": "OTHER",
+          "ev_count": 1,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 0,
+            "PURE EV": 1
+          }
+        },
+        {
+          "vehicle_class": "GOODS CARRIER",
+          "ev_category": "OTHER",
+          "ev_count": 902,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 287,
+            "PURE EV": 615
+          }
+        },
+        {
+          "vehicle_class": "MAXI CAB",
+          "ev_category": "E-4W",
+          "ev_count": 1,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 1,
+            "PURE EV": 0
+          }
+        },
+        {
+          "vehicle_class": "M-CYCLE/SCOOTER",
+          "ev_category": "E-2W",
+          "ev_count": 161542,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 89497,
+            "PURE EV": 72045
+          }
+        },
+        {
+          "vehicle_class": "M-CYCLE/SCOOTER-WITH SIDE CAR",
+          "ev_category": "E-2W",
+          "ev_count": 2,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 1,
+            "PURE EV": 1
+          }
+        },
+        {
+          "vehicle_class": "MOPED",
+          "ev_category": "E-2W",
+          "ev_count": 186,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 67,
+            "PURE EV": 119
+          }
+        },
+        {
+          "vehicle_class": "MOTOR CAB",
+          "ev_category": "E-4W",
+          "ev_count": 1589,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 918,
+            "PURE EV": 671
+          }
+        },
+        {
+          "vehicle_class": "MOTOR CAR",
+          "ev_category": "E-4W",
+          "ev_count": 20111,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 7439,
+            "PURE EV": 12672
+          }
+        },
+        {
+          "vehicle_class": "MOTOR CYCLE/SCOOTER-USED FOR HIRE",
+          "ev_category": "E-2W",
+          "ev_count": 304,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 0,
+            "PURE EV": 304
+          }
+        },
+        {
+          "vehicle_class": "MOTORISED CYCLE (CC > 25CC)",
+          "ev_category": "OTHER",
+          "ev_count": 1,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 1,
+            "PURE EV": 0
+          }
+        },
+        {
+          "vehicle_class": "SCHOOL BUS",
+          "ev_category": "E-BUS",
+          "ev_count": 1,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 0,
+            "PURE EV": 1
+          }
+        },
+        {
+          "vehicle_class": "THREE WHEELER (GOODS)",
+          "ev_category": "E-3W",
+          "ev_count": 1313,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 1142,
+            "PURE EV": 171
+          }
+        },
+        {
+          "vehicle_class": "THREE WHEELER (PASSENGER)",
+          "ev_category": "E-3W",
+          "ev_count": 873,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 317,
+            "PURE EV": 556
+          }
+        },
+        {
+          "vehicle_class": "THREE WHEELER (PERSONAL)",
+          "ev_category": "E-3W",
+          "ev_count": 16,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 13,
+            "PURE EV": 3
+          }
+        },
+        {
+          "vehicle_class": "VEHICLE FITTED WITH GENERATOR",
+          "ev_category": "OTHER",
+          "ev_count": 2,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 0,
+            "PURE EV": 2
+          }
+        }
+      ]
+    },
+    {
+      "rto_code": "MH-14",
+      "rto_label": "RTO PIMPRI CHINCHWAD - MH14",
+      "source_title": "Vehicle Class Wise Fuel Data of RTO PIMPRI CHINCHWAD - MH14 , Maharashtra ( Till Today )",
+      "district": "Pune",
+      "state": "Maharashtra",
+      "registration_period": "Till Today",
+      "extracted_at_utc": "2026-12-12T13:27:09Z",
+      "source_id": "SRC-VAHAN-01",
+      "source_name": "VAHAN 4 Dashboard (Ministry of Road Transport and Highways)",
+      "source_url": "https://vahan.parivahan.gov.in/vahan4dashboard/vahan/view/reportview.xhtml",
+      "source_file": "reportTable (1).xlsx",
+      "is_synthetic": false,
+      "zone_mapping_scope": "rto_level_only_not_zone_mapped",
+      "fuel_columns_used": [
+        "ELECTRIC(BOV)",
+        "PURE EV"
+      ],
+      "counts": {
+        "E-2W": 81417,
+        "E-3W": 1676,
+        "E-4W": 11260,
+        "E-BUS": 51,
+        "OTHER": 856,
+        "core_categories_total": 94404,
+        "all_ev_classes_total": 95260
+      },
+      "non_zero_vehicle_classes": [
+        {
+          "vehicle_class": "ADAPTED VEHICLE",
+          "ev_category": "E-4W",
+          "ev_count": 4,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 2,
+            "PURE EV": 2
+          }
+        },
+        {
+          "vehicle_class": "AGRICULTURAL TRACTOR",
+          "ev_category": "OTHER",
+          "ev_count": 4,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 3,
+            "PURE EV": 1
+          }
+        },
+        {
+          "vehicle_class": "ARTICULATED VEHICLE",
+          "ev_category": "OTHER",
+          "ev_count": 10,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 0,
+            "PURE EV": 10
+          }
+        },
+        {
+          "vehicle_class": "BUS",
+          "ev_category": "E-BUS",
+          "ev_count": 51,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 17,
+            "PURE EV": 34
+          }
+        },
+        {
+          "vehicle_class": "CONSTRUCTION EQUIPMENT VEHICLE",
+          "ev_category": "OTHER",
+          "ev_count": 1,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 0,
+            "PURE EV": 1
+          }
+        },
+        {
+          "vehicle_class": "E-RICKSHAW(P)",
+          "ev_category": "E-3W",
+          "ev_count": 87,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 87,
+            "PURE EV": 0
+          }
+        },
+        {
+          "vehicle_class": "E-RICKSHAW WITH CART (G)",
+          "ev_category": "E-3W",
+          "ev_count": 481,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 279,
+            "PURE EV": 202
+          }
+        },
+        {
+          "vehicle_class": "FORK LIFT",
+          "ev_category": "OTHER",
+          "ev_count": 7,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 6,
+            "PURE EV": 1
+          }
+        },
+        {
+          "vehicle_class": "GOODS CARRIER",
+          "ev_category": "OTHER",
+          "ev_count": 833,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 362,
+            "PURE EV": 471
+          }
+        },
+        {
+          "vehicle_class": "MAXI CAB",
+          "ev_category": "E-4W",
+          "ev_count": 1,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 1,
+            "PURE EV": 0
+          }
+        },
+        {
+          "vehicle_class": "M-CYCLE/SCOOTER",
+          "ev_category": "E-2W",
+          "ev_count": 81176,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 48176,
+            "PURE EV": 33000
+          }
+        },
+        {
+          "vehicle_class": "M-CYCLE/SCOOTER-WITH SIDE CAR",
+          "ev_category": "E-2W",
+          "ev_count": 4,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 4,
+            "PURE EV": 0
+          }
+        },
+        {
+          "vehicle_class": "MOPED",
+          "ev_category": "E-2W",
+          "ev_count": 237,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 43,
+            "PURE EV": 194
+          }
+        },
+        {
+          "vehicle_class": "MOTOR CAB",
+          "ev_category": "E-4W",
+          "ev_count": 531,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 188,
+            "PURE EV": 343
+          }
+        },
+        {
+          "vehicle_class": "MOTOR CAR",
+          "ev_category": "E-4W",
+          "ev_count": 10724,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 3854,
+            "PURE EV": 6870
+          }
+        },
+        {
+          "vehicle_class": "MOTORISED CYCLE (CC > 25CC)",
+          "ev_category": "OTHER",
+          "ev_count": 1,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 0,
+            "PURE EV": 1
+          }
+        },
+        {
+          "vehicle_class": "THREE WHEELER (GOODS)",
+          "ev_category": "E-3W",
+          "ev_count": 787,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 721,
+            "PURE EV": 66
+          }
+        },
+        {
+          "vehicle_class": "THREE WHEELER (PASSENGER)",
+          "ev_category": "E-3W",
+          "ev_count": 308,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 91,
+            "PURE EV": 217
+          }
+        },
+        {
+          "vehicle_class": "THREE WHEELER (PERSONAL)",
+          "ev_category": "E-3W",
+          "ev_count": 13,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 7,
+            "PURE EV": 6
+          }
+        }
+      ]
+    },
+    {
+      "rto_code": "MH-42",
+      "rto_label": "BARAMATI - MH42",
+      "source_title": "Vehicle Class Wise Fuel Data of BARAMATI - MH42 , Maharashtra ( Till Today )",
+      "district": "Pune",
+      "state": "Maharashtra",
+      "registration_period": "Till Today",
+      "extracted_at_utc": "2026-12-12T13:27:09Z",
+      "source_id": "SRC-VAHAN-01",
+      "source_name": "VAHAN 4 Dashboard (Ministry of Road Transport and Highways)",
+      "source_url": "https://vahan.parivahan.gov.in/vahan4dashboard/vahan/view/reportview.xhtml",
+      "source_file": "reportTable (2).xlsx",
+      "is_synthetic": false,
+      "zone_mapping_scope": "rto_level_only_not_zone_mapped",
+      "fuel_columns_used": [
+        "ELECTRIC(BOV)",
+        "PURE EV"
+      ],
+      "counts": {
+        "E-2W": 16856,
+        "E-3W": 88,
+        "E-4W": 936,
+        "E-BUS": 0,
+        "OTHER": 439,
+        "core_categories_total": 17880,
+        "all_ev_classes_total": 18319
+      },
+      "non_zero_vehicle_classes": [
+        {
+          "vehicle_class": "AGRICULTURAL TRACTOR",
+          "ev_category": "OTHER",
+          "ev_count": 2,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 1,
+            "PURE EV": 1
+          }
+        },
+        {
+          "vehicle_class": "E-RICKSHAW(P)",
+          "ev_category": "E-3W",
+          "ev_count": 15,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 15,
+            "PURE EV": 0
+          }
+        },
+        {
+          "vehicle_class": "E-RICKSHAW WITH CART (G)",
+          "ev_category": "E-3W",
+          "ev_count": 14,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 14,
+            "PURE EV": 0
+          }
+        },
+        {
+          "vehicle_class": "GOODS CARRIER",
+          "ev_category": "OTHER",
+          "ev_count": 437,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 136,
+            "PURE EV": 301
+          }
+        },
+        {
+          "vehicle_class": "M-CYCLE/SCOOTER",
+          "ev_category": "E-2W",
+          "ev_count": 16681,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 6156,
+            "PURE EV": 10525
+          }
+        },
+        {
+          "vehicle_class": "MOPED",
+          "ev_category": "E-2W",
+          "ev_count": 175,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 82,
+            "PURE EV": 93
+          }
+        },
+        {
+          "vehicle_class": "MOTOR CAB",
+          "ev_category": "E-4W",
+          "ev_count": 2,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 0,
+            "PURE EV": 2
+          }
+        },
+        {
+          "vehicle_class": "MOTOR CAR",
+          "ev_category": "E-4W",
+          "ev_count": 934,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 213,
+            "PURE EV": 721
+          }
+        },
+        {
+          "vehicle_class": "THREE WHEELER (GOODS)",
+          "ev_category": "E-3W",
+          "ev_count": 40,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 33,
+            "PURE EV": 7
+          }
+        },
+        {
+          "vehicle_class": "THREE WHEELER (PASSENGER)",
+          "ev_category": "E-3W",
+          "ev_count": 16,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 4,
+            "PURE EV": 12
+          }
+        },
+        {
+          "vehicle_class": "THREE WHEELER (PERSONAL)",
+          "ev_category": "E-3W",
+          "ev_count": 3,
+          "fuel_breakdown": {
+            "ELECTRIC(BOV)": 3,
+            "PURE EV": 0
+          }
+        }
+      ]
+    }
+  ]
+}

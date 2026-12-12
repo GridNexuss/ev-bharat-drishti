@@ -1,0 +1,4287 @@
+{
+  "type": "FeatureCollection",
+  "name": "pune_osm_stations_enriched",
+  "crs": {
+    "type": "name",
+    "properties": {
+      "name": "urn:ogc:def:crs:OGC:1.3:CRS84"
+    }
+  },
+  "metadata": {
+    "generated_at_utc": "2026-12-12T13:27:09Z",
+    "is_synthetic": false,
+    "base_station_count": 38,
+    "enriched_station_count": 10
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8088593,
+          18.496101
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-763446417",
+        "dataset_sequence": 1,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-NODE-763446417",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/763446417",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "provisional",
+        "enrichment_status": "unmatched_osm_only",
+        "station_name": "OSM Charging 763446417",
+        "operator": null,
+        "brand_raw": null,
+        "access_classification": "OPEN",
+        "station_accessibility": "unknown",
+        "osm_access_raw": "unknown",
+        "osm_access_classification_raw": "unknown",
+        "total_power_kw": null,
+        "power_unit": null,
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": null,
+        "osm_capacity_raw": null,
+        "installed_charger_count": null,
+        "connector_count": null,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "missing_connectors",
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": null,
+            "reason": "missing_in_osm"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "unknown"
+          },
+          "total_power_kw": {
+            "source_id": null,
+            "reason": "no_verified_power_source"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "no_verified_operational_status_source"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          },
+          "installed_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_bee_match"
+          },
+          "connector_count": {
+            "source_id": null,
+            "reason": "no_verified_connector_count_source"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 0,
+        "rejected_nearby_candidates": [],
+        "raw_tags": {
+          "amenity": "charging_station",
+          "check_date": "2026-03-15"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7719864,
+          18.567214
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-6116153836",
+        "dataset_sequence": 2,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-NODE-6116153836",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/6116153836",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "provisional",
+        "enrichment_status": "unmatched_osm_only",
+        "station_name": "OSM Charging 6116153836",
+        "operator": "PowerUP",
+        "brand_raw": "PowerUP",
+        "access_classification": "OPEN",
+        "station_accessibility": "unknown",
+        "osm_access_raw": "unknown",
+        "osm_access_classification_raw": "unknown",
+        "total_power_kw": null,
+        "power_unit": null,
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": null,
+        "osm_capacity_raw": null,
+        "installed_charger_count": null,
+        "connector_count": null,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "missing_connectors",
+          "nearby_external_mismatch_rejected",
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": null,
+            "reason": "missing_in_osm"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "unknown"
+          },
+          "total_power_kw": {
+            "source_id": null,
+            "reason": "no_verified_power_source"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "no_verified_operational_status_source"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          },
+          "installed_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_bee_match"
+          },
+          "connector_count": {
+            "source_id": null,
+            "reason": "no_verified_connector_count_source"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 1,
+        "rejected_nearby_candidates": [
+          {
+            "external_id": "BEE-SITE-MSEDCL-18.56697-73.77142",
+            "external_operator": "MSEDCL",
+            "distance_m": 65.78,
+            "reason": "operator_mismatch"
+          }
+        ],
+        "raw_tags": {
+          "amenity": "charging_station",
+          "brand": "PowerUP"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8037729,
+          18.5071941
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-9411828530",
+        "dataset_sequence": 3,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-NODE-9411828530",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/9411828530",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "provisional",
+        "enrichment_status": "unmatched_osm_only",
+        "station_name": "Ather Energy",
+        "operator": "Ather Energy",
+        "brand_raw": "Ather Energy",
+        "access_classification": "OPEN",
+        "station_accessibility": "yes",
+        "osm_access_raw": "yes",
+        "osm_access_classification_raw": "public",
+        "total_power_kw": null,
+        "power_unit": null,
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": null,
+        "osm_capacity_raw": null,
+        "installed_charger_count": null,
+        "connector_count": null,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "missing_connectors",
+          "nearby_external_mismatch_rejected",
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": null,
+            "reason": "missing_in_osm"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "yes"
+          },
+          "total_power_kw": {
+            "source_id": null,
+            "reason": "no_verified_power_source"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "no_verified_operational_status_source"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          },
+          "installed_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_bee_match"
+          },
+          "connector_count": {
+            "source_id": null,
+            "reason": "no_verified_connector_count_source"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 2,
+        "rejected_nearby_candidates": [
+          {
+            "external_id": "BEE-SITE-UJOY-18.50741-73.80314",
+            "external_operator": "UJOY",
+            "distance_m": 70.51,
+            "reason": "operator_mismatch"
+          },
+          {
+            "external_id": "BEE-SITE-UJOY-18.50794-73.80366",
+            "external_operator": "UJOY",
+            "distance_m": 84.42,
+            "reason": "operator_mismatch"
+          }
+        ],
+        "raw_tags": {
+          "access": "yes",
+          "amenity": "charging_station",
+          "brand": "Ather Energy",
+          "fee": "yes",
+          "operator": "Ather Energy"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7831554,
+          18.6111535
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-10013758817",
+        "dataset_sequence": 4,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-NODE-10013758817",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/10013758817",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "verified",
+        "enrichment_status": "enriched_bee_only",
+        "station_name": "Tata power",
+        "operator": "Tata power",
+        "brand_raw": "Tata power",
+        "access_classification": "OPEN",
+        "station_accessibility": "unknown",
+        "osm_access_raw": "unknown",
+        "osm_access_classification_raw": "unknown",
+        "total_power_kw": 40.0,
+        "power_unit": "kW",
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": 2,
+        "osm_capacity_raw": "2",
+        "installed_charger_count": 2,
+        "connector_count": 3,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [
+          "BHARAT_DC001",
+          "COMBO_CCS_II_CHADEMO"
+        ],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [
+          {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_name": "Bureau of Energy Efficiency (BEE) - EV Public Charging Stations Data till 26th October 2025",
+            "source_url": "https://beeindia.gov.in/WriteReadData/RTF1984/EV_PCS_Data_29277.pdf",
+            "source_record_id": "BEE-SITE-TATA_POWER-18.61114-73.78310",
+            "source_row_ids": [
+              "BEE-PCS-20251026-S0776-Y0175",
+              "BEE-PCS-20251026-S0776-Y0204"
+            ],
+            "extracted_at_utc": "2026-12-12T10:07:20.005353+00:00",
+            "effective_date": "2025-10-26",
+            "license": "Public Indian Government Publication (Bureau of Energy Efficiency, Ministry of Power)",
+            "attribution": "Bureau of Energy Efficiency (BEE), Ministry of Power, Government of India",
+            "match_distance_m": 5.64,
+            "match_rule": "exact_canonical_operator_within_100m_1to1",
+            "units": {
+              "total_power_kw": "kW",
+              "installed_charger_count": "chargers",
+              "connector_count": "connectors"
+            },
+            "observed_values": {
+              "cpo_name": "Tata Power",
+              "location": "Sai Baba, Theregaon, 5/4, Nakhate Nagar,Kalewadi Main Road,Theregaon,Pune-411033",
+              "ownership_types": [
+                "Private"
+              ],
+              "installed_charger_count": 2,
+              "connector_count": 3,
+              "total_power_kw": 40.0,
+              "charger_ratings_kw": [
+                15.0,
+                25.0
+              ],
+              "connectors": [
+                "BHARAT_DC001",
+                "COMBO_CCS_II_CHADEMO"
+              ],
+              "status_note": "Point-in-time installed catalogue (2025-10-26); NOT live operational status."
+            }
+          }
+        ],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "raw_tags.capacity",
+            "units": "charging_bays_or_capacity_tag"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "unknown"
+          },
+          "total_power_kw": {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_record_id": "BEE-SITE-TATA_POWER-18.61114-73.78310",
+            "effective_date": "2025-10-26",
+            "units": "kW",
+            "rule": "bee_official_installed_registry_primary"
+          },
+          "connector_count": {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_record_id": "BEE-SITE-TATA_POWER-18.61114-73.78310",
+            "effective_date": "2025-10-26",
+            "units": "connectors"
+          },
+          "installed_charger_count": {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_record_id": "BEE-SITE-TATA_POWER-18.61114-73.78310",
+            "effective_date": "2025-10-26",
+            "units": "installed_chargers"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "bee_catalogue_is_not_live_operational_status"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 0,
+        "rejected_nearby_candidates": [],
+        "raw_tags": {
+          "addr:street": "Kalewadi Phata-Auto Cluster BRTS Road",
+          "amenity": "charging_station",
+          "brand": "Tata power",
+          "capacity": "2",
+          "covered": "no",
+          "fee": "yes",
+          "operator": "Tata power"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8147009,
+          18.5095633
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-10097434142",
+        "dataset_sequence": 5,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-NODE-10097434142",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/10097434142",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "provisional",
+        "enrichment_status": "unmatched_osm_only",
+        "station_name": "Bolt",
+        "operator": "Bolt",
+        "brand_raw": "Bolt",
+        "access_classification": "OPEN",
+        "station_accessibility": "unknown",
+        "osm_access_raw": "unknown",
+        "osm_access_classification_raw": "unknown",
+        "total_power_kw": null,
+        "power_unit": null,
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": 8,
+        "osm_capacity_raw": "8",
+        "installed_charger_count": null,
+        "connector_count": null,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "missing_connectors",
+          "nearby_external_mismatch_rejected",
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "raw_tags.capacity",
+            "units": "charging_bays_or_capacity_tag"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "unknown"
+          },
+          "total_power_kw": {
+            "source_id": null,
+            "reason": "no_verified_power_source"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "no_verified_operational_status_source"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          },
+          "installed_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_bee_match"
+          },
+          "connector_count": {
+            "source_id": null,
+            "reason": "no_verified_connector_count_source"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 8,
+        "rejected_nearby_candidates": [
+          {
+            "external_id": "BEE-SITE-UJOY-18.50941-73.81445",
+            "external_operator": "UJOY",
+            "distance_m": 31.15,
+            "reason": "operator_mismatch"
+          },
+          {
+            "external_id": "BEE-SITE-UJOY-18.50944-73.81458",
+            "external_operator": "UJOY",
+            "distance_m": 18.94,
+            "reason": "operator_mismatch"
+          },
+          {
+            "external_id": "BEE-SITE-UJOY-18.50949-73.81450",
+            "external_operator": "UJOY",
+            "distance_m": 22.6,
+            "reason": "operator_mismatch"
+          },
+          {
+            "external_id": "BEE-SITE-UJOY-18.50949-73.81458",
+            "external_operator": "UJOY",
+            "distance_m": 15.64,
+            "reason": "operator_mismatch"
+          },
+          {
+            "external_id": "BEE-SITE-UJOY-18.50950-73.81440",
+            "external_operator": "UJOY",
+            "distance_m": 32.96,
+            "reason": "operator_mismatch"
+          },
+          {
+            "external_id": "BEE-SITE-UJOY-18.50960-73.81458",
+            "external_operator": "UJOY",
+            "distance_m": 13.59,
+            "reason": "operator_mismatch"
+          },
+          {
+            "external_id": "BEE-SITE-UJOY-18.50963-73.81448",
+            "external_operator": "UJOY",
+            "distance_m": 24.58,
+            "reason": "operator_mismatch"
+          },
+          {
+            "external_id": "BEE-SITE-UJOY-18.50969-73.81453",
+            "external_operator": "UJOY",
+            "distance_m": 22.35,
+            "reason": "operator_mismatch"
+          }
+        ],
+        "raw_tags": {
+          "amenity": "charging_station",
+          "brand": "Bolt",
+          "capacity": "8",
+          "operator": "Bolt",
+          "scooter": "yes"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.781902,
+          18.5105681
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-10097434143",
+        "dataset_sequence": 6,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-NODE-10097434143",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/10097434143",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "verified",
+        "enrichment_status": "enriched_bee_only",
+        "station_name": "Ather Energy",
+        "operator": "Ather Energy",
+        "brand_raw": "Ather Energy",
+        "access_classification": "OPEN",
+        "station_accessibility": "unknown",
+        "osm_access_raw": "unknown",
+        "osm_access_classification_raw": "unknown",
+        "total_power_kw": 3.3,
+        "power_unit": "kW",
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": 1,
+        "osm_capacity_raw": "1",
+        "installed_charger_count": 1,
+        "connector_count": 1,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [
+          "LEV_DC_CHARGE_POINT_IS_17017_2_7"
+        ],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [
+          {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_name": "Bureau of Energy Efficiency (BEE) - EV Public Charging Stations Data till 26th October 2025",
+            "source_url": "https://beeindia.gov.in/WriteReadData/RTF1984/EV_PCS_Data_29277.pdf",
+            "source_record_id": "BEE-SITE-ATHER-18.51048-73.78177",
+            "source_row_ids": [
+              "BEE-PCS-20251026-S0697-Y0058"
+            ],
+            "extracted_at_utc": "2026-12-12T10:07:20.005353+00:00",
+            "effective_date": "2025-10-26",
+            "license": "Public Indian Government Publication (Bureau of Energy Efficiency, Ministry of Power)",
+            "attribution": "Bureau of Energy Efficiency (BEE), Ministry of Power, Government of India",
+            "match_distance_m": 16.92,
+            "match_rule": "exact_canonical_operator_within_100m_1to1",
+            "units": {
+              "total_power_kw": "kW",
+              "installed_charger_count": "chargers",
+              "connector_count": "connectors"
+            },
+            "observed_values": {
+              "cpo_name": "Ather",
+              "location": "Waman Ganesh Heights, Pashan Rd, Bavdhan, Pune, Maharashtra",
+              "ownership_types": [
+                "Private"
+              ],
+              "installed_charger_count": 1,
+              "connector_count": 1,
+              "total_power_kw": 3.3,
+              "charger_ratings_kw": [
+                3.3
+              ],
+              "connectors": [
+                "LEV_DC_CHARGE_POINT_IS_17017_2_7"
+              ],
+              "status_note": "Point-in-time installed catalogue (2025-10-26); NOT live operational status."
+            }
+          }
+        ],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "raw_tags.capacity",
+            "units": "charging_bays_or_capacity_tag"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "unknown"
+          },
+          "total_power_kw": {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_record_id": "BEE-SITE-ATHER-18.51048-73.78177",
+            "effective_date": "2025-10-26",
+            "units": "kW",
+            "rule": "bee_official_installed_registry_primary"
+          },
+          "connector_count": {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_record_id": "BEE-SITE-ATHER-18.51048-73.78177",
+            "effective_date": "2025-10-26",
+            "units": "connectors"
+          },
+          "installed_charger_count": {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_record_id": "BEE-SITE-ATHER-18.51048-73.78177",
+            "effective_date": "2025-10-26",
+            "units": "installed_chargers"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "bee_catalogue_is_not_live_operational_status"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 0,
+        "rejected_nearby_candidates": [],
+        "raw_tags": {
+          "amenity": "charging_station",
+          "brand": "Ather Energy",
+          "capacity": "1",
+          "operator": "Ather Energy",
+          "scooter": "yes"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8496753,
+          18.4844962
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-10097434144",
+        "dataset_sequence": 7,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-NODE-10097434144",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/10097434144",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "verified",
+        "enrichment_status": "enriched_bee_only",
+        "station_name": "Ather Energy",
+        "operator": "Ather Energy",
+        "brand_raw": "Ather Energy",
+        "access_classification": "OPEN",
+        "station_accessibility": "unknown",
+        "osm_access_raw": "unknown",
+        "osm_access_classification_raw": "unknown",
+        "total_power_kw": 3.3,
+        "power_unit": "kW",
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": 1,
+        "osm_capacity_raw": "1",
+        "installed_charger_count": 1,
+        "connector_count": 1,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [
+          "LEV_DC_CHARGE_POINT_IS_17017_2_7"
+        ],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [
+          {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_name": "Bureau of Energy Efficiency (BEE) - EV Public Charging Stations Data till 26th October 2025",
+            "source_url": "https://beeindia.gov.in/WriteReadData/RTF1984/EV_PCS_Data_29277.pdf",
+            "source_record_id": "BEE-SITE-ATHER-18.48460-73.84968",
+            "source_row_ids": [
+              "BEE-PCS-20251026-S0696-Y0626"
+            ],
+            "extracted_at_utc": "2026-12-12T10:07:20.005353+00:00",
+            "effective_date": "2025-10-26",
+            "license": "Public Indian Government Publication (Bureau of Energy Efficiency, Ministry of Power)",
+            "attribution": "Bureau of Energy Efficiency (BEE), Ministry of Power, Government of India",
+            "match_distance_m": 11.12,
+            "match_rule": "exact_canonical_operator_within_100m_1to1",
+            "units": {
+              "total_power_kw": "kW",
+              "installed_charger_count": "chargers",
+              "connector_count": "connectors"
+            },
+            "observed_values": {
+              "cpo_name": "Ather",
+              "location": "Shop 1-6,82/2/2A, Sahkarnagar, Parvati, Pune, Maharashtra",
+              "ownership_types": [
+                "Private"
+              ],
+              "installed_charger_count": 1,
+              "connector_count": 1,
+              "total_power_kw": 3.3,
+              "charger_ratings_kw": [
+                3.3
+              ],
+              "connectors": [
+                "LEV_DC_CHARGE_POINT_IS_17017_2_7"
+              ],
+              "status_note": "Point-in-time installed catalogue (2025-10-26); NOT live operational status."
+            }
+          }
+        ],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "raw_tags.capacity",
+            "units": "charging_bays_or_capacity_tag"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "unknown"
+          },
+          "total_power_kw": {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_record_id": "BEE-SITE-ATHER-18.48460-73.84968",
+            "effective_date": "2025-10-26",
+            "units": "kW",
+            "rule": "bee_official_installed_registry_primary"
+          },
+          "connector_count": {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_record_id": "BEE-SITE-ATHER-18.48460-73.84968",
+            "effective_date": "2025-10-26",
+            "units": "connectors"
+          },
+          "installed_charger_count": {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_record_id": "BEE-SITE-ATHER-18.48460-73.84968",
+            "effective_date": "2025-10-26",
+            "units": "installed_chargers"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "bee_catalogue_is_not_live_operational_status"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 0,
+        "rejected_nearby_candidates": [],
+        "raw_tags": {
+          "amenity": "charging_station",
+          "brand": "Ather Energy",
+          "capacity": "1",
+          "fee": "yes",
+          "operator": "Ather Energy"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8304638,
+          18.5189771
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-10097460085",
+        "dataset_sequence": 8,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-NODE-10097460085",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/10097460085",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "verified",
+        "enrichment_status": "enriched_bee_only",
+        "station_name": "Ather Energy",
+        "operator": "Ather Energy",
+        "brand_raw": "Ather Energy",
+        "access_classification": "OPEN",
+        "station_accessibility": "unknown",
+        "osm_access_raw": "unknown",
+        "osm_access_classification_raw": "unknown",
+        "total_power_kw": 6.6,
+        "power_unit": "kW",
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": null,
+        "osm_capacity_raw": null,
+        "installed_charger_count": 2,
+        "connector_count": 2,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [
+          "LEV_DC_CHARGE_POINT_IS_17017_2_7"
+        ],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [
+          {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_name": "Bureau of Energy Efficiency (BEE) - EV Public Charging Stations Data till 26th October 2025",
+            "source_url": "https://beeindia.gov.in/WriteReadData/RTF1984/EV_PCS_Data_29277.pdf",
+            "source_record_id": "BEE-SITE-ATHER-18.51867-73.83030",
+            "source_row_ids": [
+              "BEE-PCS-20251026-S0697-Y0160",
+              "BEE-PCS-20251026-S0697-Y0189"
+            ],
+            "extracted_at_utc": "2026-12-12T10:07:20.005353+00:00",
+            "effective_date": "2025-10-26",
+            "license": "Public Indian Government Publication (Bureau of Energy Efficiency, Ministry of Power)",
+            "attribution": "Bureau of Energy Efficiency (BEE), Ministry of Power, Government of India",
+            "match_distance_m": 38.11,
+            "match_rule": "exact_canonical_operator_within_100m_1to1",
+            "units": {
+              "total_power_kw": "kW",
+              "installed_charger_count": "chargers",
+              "connector_count": "connectors"
+            },
+            "observed_values": {
+              "cpo_name": "Ather",
+              "location": "805, Bhandarkar Rd, Below Kung Apartments, Deccan Gymkhana, Pune, Maharashtra",
+              "ownership_types": [
+                "Private"
+              ],
+              "installed_charger_count": 2,
+              "connector_count": 2,
+              "total_power_kw": 6.6,
+              "charger_ratings_kw": [
+                3.3,
+                3.3
+              ],
+              "connectors": [
+                "LEV_DC_CHARGE_POINT_IS_17017_2_7"
+              ],
+              "status_note": "Point-in-time installed catalogue (2025-10-26); NOT live operational status."
+            }
+          }
+        ],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": null,
+            "reason": "missing_in_osm"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "unknown"
+          },
+          "total_power_kw": {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_record_id": "BEE-SITE-ATHER-18.51867-73.83030",
+            "effective_date": "2025-10-26",
+            "units": "kW",
+            "rule": "bee_official_installed_registry_primary"
+          },
+          "connector_count": {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_record_id": "BEE-SITE-ATHER-18.51867-73.83030",
+            "effective_date": "2025-10-26",
+            "units": "connectors"
+          },
+          "installed_charger_count": {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_record_id": "BEE-SITE-ATHER-18.51867-73.83030",
+            "effective_date": "2025-10-26",
+            "units": "installed_chargers"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "bee_catalogue_is_not_live_operational_status"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 0,
+        "rejected_nearby_candidates": [],
+        "raw_tags": {
+          "amenity": "charging_station",
+          "brand": "Ather Energy",
+          "operator": "Ather Energy",
+          "scooter": "yes"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.806562,
+          18.5536336
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-10250046452",
+        "dataset_sequence": 9,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-NODE-10250046452",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/10250046452",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "verified",
+        "enrichment_status": "enriched_bee_only",
+        "station_name": "Tata",
+        "operator": "Tata",
+        "brand_raw": null,
+        "access_classification": "OPEN",
+        "station_accessibility": "yes",
+        "osm_access_raw": "yes",
+        "osm_access_classification_raw": "public",
+        "total_power_kw": 25.0,
+        "power_unit": "kW",
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": 2,
+        "osm_capacity_raw": "2",
+        "installed_charger_count": 1,
+        "connector_count": 2,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [
+          "COMBO_CCS_II_CHADEMO"
+        ],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "nearby_external_mismatch_rejected",
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [
+          {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_name": "Bureau of Energy Efficiency (BEE) - EV Public Charging Stations Data till 26th October 2025",
+            "source_url": "https://beeindia.gov.in/WriteReadData/RTF1984/EV_PCS_Data_29277.pdf",
+            "source_record_id": "BEE-SITE-TATA_POWER-18.55368-73.80696",
+            "source_row_ids": [
+              "BEE-PCS-20251026-S0747-Y0655"
+            ],
+            "extracted_at_utc": "2026-12-12T10:07:20.005353+00:00",
+            "effective_date": "2025-10-26",
+            "license": "Public Indian Government Publication (Bureau of Energy Efficiency, Ministry of Power)",
+            "attribution": "Bureau of Energy Efficiency (BEE), Ministry of Power, Government of India",
+            "match_distance_m": 42.27,
+            "match_rule": "exact_canonical_operator_within_100m_1to1",
+            "units": {
+              "total_power_kw": "kW",
+              "installed_charger_count": "chargers",
+              "connector_count": "connectors"
+            },
+            "observed_values": {
+              "cpo_name": "Tata Power",
+              "location": "Croma Pune, Aundh, Survey No.127/2B/1A Nanasaheb Gaikwad Information Technology Park Iti Road, Near, Sarjaa Rd, Aundh, Pune,411007",
+              "ownership_types": [
+                "Private"
+              ],
+              "installed_charger_count": 1,
+              "connector_count": 2,
+              "total_power_kw": 25.0,
+              "charger_ratings_kw": [
+                25.0
+              ],
+              "connectors": [
+                "COMBO_CCS_II_CHADEMO"
+              ],
+              "status_note": "Point-in-time installed catalogue (2025-10-26); NOT live operational status."
+            }
+          }
+        ],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "raw_tags.capacity",
+            "units": "charging_bays_or_capacity_tag"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "yes"
+          },
+          "total_power_kw": {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_record_id": "BEE-SITE-TATA_POWER-18.55368-73.80696",
+            "effective_date": "2025-10-26",
+            "units": "kW",
+            "rule": "bee_official_installed_registry_primary"
+          },
+          "connector_count": {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_record_id": "BEE-SITE-TATA_POWER-18.55368-73.80696",
+            "effective_date": "2025-10-26",
+            "units": "connectors"
+          },
+          "installed_charger_count": {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_record_id": "BEE-SITE-TATA_POWER-18.55368-73.80696",
+            "effective_date": "2025-10-26",
+            "units": "installed_chargers"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "bee_catalogue_is_not_live_operational_status"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 1,
+        "rejected_nearby_candidates": [
+          {
+            "external_id": "BEE-SITE-KAZAM-18.55356-73.80673",
+            "external_operator": "KAZAM",
+            "distance_m": 19.66,
+            "reason": "operator_mismatch"
+          }
+        ],
+        "raw_tags": {
+          "access": "yes",
+          "amenity": "charging_station",
+          "capacity": "2",
+          "operator": "Tata"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7624887,
+          18.5788787
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-10290789663",
+        "dataset_sequence": 10,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-NODE-10290789663",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/10290789663",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "provisional",
+        "enrichment_status": "unmatched_osm_only",
+        "station_name": "OSM Charging 10290789663",
+        "operator": "Go Ego",
+        "brand_raw": "Go Ego",
+        "access_classification": "OPEN",
+        "station_accessibility": "unknown",
+        "osm_access_raw": "unknown",
+        "osm_access_classification_raw": "unknown",
+        "total_power_kw": null,
+        "power_unit": null,
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": null,
+        "osm_capacity_raw": null,
+        "installed_charger_count": null,
+        "connector_count": null,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "missing_connectors",
+          "nearby_external_mismatch_rejected",
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": null,
+            "reason": "missing_in_osm"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "unknown"
+          },
+          "total_power_kw": {
+            "source_id": null,
+            "reason": "no_verified_power_source"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "no_verified_operational_status_source"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          },
+          "installed_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_bee_match"
+          },
+          "connector_count": {
+            "source_id": null,
+            "reason": "no_verified_connector_count_source"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 1,
+        "rejected_nearby_candidates": [
+          {
+            "external_id": "OCM-481493",
+            "external_operator": "GO EC (IN)",
+            "distance_m": 6.5,
+            "reason": "operator_mismatch"
+          }
+        ],
+        "raw_tags": {
+          "amenity": "charging_station",
+          "brand": "Go Ego"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7770341,
+          18.5114349
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-10615755147",
+        "dataset_sequence": 11,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-NODE-10615755147",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/10615755147",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "provisional",
+        "enrichment_status": "unmatched_osm_only",
+        "station_name": "Trimurti Motors",
+        "operator": "Trimurti Motors",
+        "brand_raw": "Bolt",
+        "access_classification": "OPEN",
+        "station_accessibility": "yes",
+        "osm_access_raw": "yes",
+        "osm_access_classification_raw": "public",
+        "total_power_kw": null,
+        "power_unit": null,
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": 1,
+        "osm_capacity_raw": "1",
+        "installed_charger_count": null,
+        "connector_count": null,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "missing_connectors",
+          "nearby_external_mismatch_rejected",
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "raw_tags.capacity",
+            "units": "charging_bays_or_capacity_tag"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "yes"
+          },
+          "total_power_kw": {
+            "source_id": null,
+            "reason": "no_verified_power_source"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "no_verified_operational_status_source"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          },
+          "installed_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_bee_match"
+          },
+          "connector_count": {
+            "source_id": null,
+            "reason": "no_verified_connector_count_source"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 1,
+        "rejected_nearby_candidates": [
+          {
+            "external_id": "BEE-SITE-UJOY-18.51119-73.77751",
+            "external_operator": "UJOY",
+            "distance_m": 56.58,
+            "reason": "operator_mismatch"
+          }
+        ],
+        "raw_tags": {
+          "access": "yes",
+          "amenity": "charging_station",
+          "brand": "Bolt",
+          "capacity": "1",
+          "operator": "Trimurti Motors",
+          "scooter": "yes"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7817517,
+          18.5857278
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-10671202586",
+        "dataset_sequence": 12,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-NODE-10671202586",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/10671202586",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "provisional",
+        "enrichment_status": "unmatched_osm_only",
+        "station_name": "Shell",
+        "operator": "Shell",
+        "brand_raw": "Shell",
+        "access_classification": "OPEN",
+        "station_accessibility": "yes",
+        "osm_access_raw": "yes",
+        "osm_access_classification_raw": "public",
+        "total_power_kw": null,
+        "power_unit": null,
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": 3,
+        "osm_capacity_raw": "3",
+        "installed_charger_count": null,
+        "connector_count": null,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "missing_connectors",
+          "nearby_external_mismatch_rejected",
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "raw_tags.capacity",
+            "units": "charging_bays_or_capacity_tag"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "yes"
+          },
+          "total_power_kw": {
+            "source_id": null,
+            "reason": "no_verified_power_source"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "no_verified_operational_status_source"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          },
+          "installed_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_bee_match"
+          },
+          "connector_count": {
+            "source_id": null,
+            "reason": "no_verified_connector_count_source"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 2,
+        "rejected_nearby_candidates": [
+          {
+            "external_id": "BEE-SITE-UJOY-18.58495-73.78209",
+            "external_operator": "UJOY",
+            "distance_m": 93.77,
+            "reason": "operator_mismatch"
+          },
+          {
+            "external_id": "BEE-SITE-UJOY-18.58495-73.78210",
+            "external_operator": "UJOY",
+            "distance_m": 94.3,
+            "reason": "operator_mismatch"
+          }
+        ],
+        "raw_tags": {
+          "access": "yes",
+          "amenity": "charging_station",
+          "brand": "Shell",
+          "brand:en": "Shell",
+          "brand:mr": "शेल",
+          "brand:wikidata": "Q110716465",
+          "capacity": "3",
+          "fee": "yes",
+          "operator": "Shell",
+          "operator:wikidata": "Q110716465"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7673099,
+          18.6170757
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-10719100420",
+        "dataset_sequence": 13,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-NODE-10719100420",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/10719100420",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "provisional",
+        "enrichment_status": "unmatched_osm_only",
+        "station_name": "OSM Charging 10719100420",
+        "operator": "goEgo Charging Station",
+        "brand_raw": "goEgo Charging Station",
+        "access_classification": "OPEN",
+        "station_accessibility": "unknown",
+        "osm_access_raw": "unknown",
+        "osm_access_classification_raw": "unknown",
+        "total_power_kw": null,
+        "power_unit": null,
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": 1,
+        "osm_capacity_raw": "1",
+        "installed_charger_count": null,
+        "connector_count": null,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "missing_connectors",
+          "nearby_external_mismatch_rejected",
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "raw_tags.capacity",
+            "units": "charging_bays_or_capacity_tag"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "unknown"
+          },
+          "total_power_kw": {
+            "source_id": null,
+            "reason": "no_verified_power_source"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "no_verified_operational_status_source"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          },
+          "installed_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_bee_match"
+          },
+          "connector_count": {
+            "source_id": null,
+            "reason": "no_verified_connector_count_source"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 1,
+        "rejected_nearby_candidates": [
+          {
+            "external_id": "BEE-SITE-UJOY-18.61711-73.76740",
+            "external_operator": "UJOY",
+            "distance_m": 10.11,
+            "reason": "operator_mismatch"
+          }
+        ],
+        "raw_tags": {
+          "amenity": "charging_station",
+          "brand": "goEgo Charging Station",
+          "capacity": "1"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7548665,
+          18.5998693
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-10797010207",
+        "dataset_sequence": 14,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-NODE-10797010207",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/10797010207",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "provisional",
+        "enrichment_status": "unmatched_osm_only",
+        "station_name": "Tata power",
+        "operator": "Tata power",
+        "brand_raw": "Tata power",
+        "access_classification": "OPEN",
+        "station_accessibility": "unknown",
+        "osm_access_raw": "unknown",
+        "osm_access_classification_raw": "unknown",
+        "total_power_kw": null,
+        "power_unit": null,
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": null,
+        "osm_capacity_raw": null,
+        "installed_charger_count": null,
+        "connector_count": null,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "missing_connectors",
+          "shared_external_site_collision",
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": null,
+            "reason": "missing_in_osm"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "unknown"
+          },
+          "total_power_kw": {
+            "source_id": null,
+            "reason": "no_verified_power_source"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "no_verified_operational_status_source"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          },
+          "installed_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_bee_match"
+          },
+          "connector_count": {
+            "source_id": null,
+            "reason": "no_verified_connector_count_source"
+          }
+        },
+        "collision_events": [
+          {
+            "external_id": "BEE-SITE-TATA_POWER-18.59908-73.75516",
+            "distance_m": 93.06,
+            "already_assigned_to": "OSM-NODE-10797010208",
+            "winner_distance_m": 64.97,
+            "rule": "1_to_1_collision_guard_blocked_double_count"
+          }
+        ],
+        "rejected_nearby_candidates_count": 0,
+        "rejected_nearby_candidates": [],
+        "raw_tags": {
+          "amenity": "charging_station",
+          "brand": "Tata power",
+          "operator": "Tata power",
+          "socket:type2": "1"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7548745,
+          18.5995979
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-10797010208",
+        "dataset_sequence": 15,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-NODE-10797010208",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/10797010208",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "verified",
+        "enrichment_status": "enriched_bee_only",
+        "station_name": "Tata power",
+        "operator": "Tata power",
+        "brand_raw": "Tata power",
+        "access_classification": "OPEN",
+        "station_accessibility": "unknown",
+        "osm_access_raw": "unknown",
+        "osm_access_classification_raw": "unknown",
+        "total_power_kw": 52.2,
+        "power_unit": "kW",
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": null,
+        "osm_capacity_raw": null,
+        "installed_charger_count": 4,
+        "connector_count": 4,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [
+          "CCS2",
+          "TYPE_II_AC"
+        ],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "nearby_external_mismatch_rejected",
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [
+          {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_name": "Bureau of Energy Efficiency (BEE) - EV Public Charging Stations Data till 26th October 2025",
+            "source_url": "https://beeindia.gov.in/WriteReadData/RTF1984/EV_PCS_Data_29277.pdf",
+            "source_record_id": "BEE-SITE-TATA_POWER-18.59908-73.75516",
+            "source_row_ids": [
+              "BEE-PCS-20251026-S0776-Y0858",
+              "BEE-PCS-20251026-S0777-Y0000",
+              "BEE-PCS-20251026-S0777-Y0029",
+              "BEE-PCS-20251026-S0777-Y0058"
+            ],
+            "extracted_at_utc": "2026-12-12T10:07:20.005353+00:00",
+            "effective_date": "2025-10-26",
+            "license": "Public Indian Government Publication (Bureau of Energy Efficiency, Ministry of Power)",
+            "attribution": "Bureau of Energy Efficiency (BEE), Ministry of Power, Government of India",
+            "match_distance_m": 64.97,
+            "match_rule": "exact_canonical_operator_within_100m_1to1",
+            "units": {
+              "total_power_kw": "kW",
+              "installed_charger_count": "chargers",
+              "connector_count": "connectors"
+            },
+            "observed_values": {
+              "cpo_name": "Tata Power",
+              "location": "Sayaji Pune, Wakad, 135/136, Mumbai-Banglore Bypass Highway, Wakad, Pune, Maharashtra 411057",
+              "ownership_types": [
+                "Private"
+              ],
+              "installed_charger_count": 4,
+              "connector_count": 4,
+              "total_power_kw": 52.2,
+              "charger_ratings_kw": [
+                30.0,
+                7.4,
+                7.4,
+                7.4
+              ],
+              "connectors": [
+                "CCS2",
+                "TYPE_II_AC"
+              ],
+              "status_note": "Point-in-time installed catalogue (2025-10-26); NOT live operational status."
+            }
+          }
+        ],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": null,
+            "reason": "missing_in_osm"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "unknown"
+          },
+          "total_power_kw": {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_record_id": "BEE-SITE-TATA_POWER-18.59908-73.75516",
+            "effective_date": "2025-10-26",
+            "units": "kW",
+            "rule": "bee_official_installed_registry_primary"
+          },
+          "connector_count": {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_record_id": "BEE-SITE-TATA_POWER-18.59908-73.75516",
+            "effective_date": "2025-10-26",
+            "units": "connectors"
+          },
+          "installed_charger_count": {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_record_id": "BEE-SITE-TATA_POWER-18.59908-73.75516",
+            "effective_date": "2025-10-26",
+            "units": "installed_chargers"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "bee_catalogue_is_not_live_operational_status"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 1,
+        "rejected_nearby_candidates": [
+          {
+            "external_id": "OCM-481491",
+            "external_operator": "Statiq (IN)",
+            "distance_m": 99.79,
+            "reason": "operator_mismatch"
+          }
+        ],
+        "raw_tags": {
+          "amenity": "charging_station",
+          "brand": "Tata power",
+          "operator": "Tata power",
+          "socket:type2_combo": "1"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7827295,
+          18.5887644
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-10841782157",
+        "dataset_sequence": 16,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-NODE-10841782157",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/10841782157",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "provisional",
+        "enrichment_status": "unmatched_osm_only",
+        "station_name": "Ather Energy",
+        "operator": "Ather Energy",
+        "brand_raw": "Ather Energy",
+        "access_classification": "OPEN",
+        "station_accessibility": "yes",
+        "osm_access_raw": "yes",
+        "osm_access_classification_raw": "public",
+        "total_power_kw": null,
+        "power_unit": null,
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": 1,
+        "osm_capacity_raw": "1",
+        "installed_charger_count": null,
+        "connector_count": null,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "missing_connectors",
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "raw_tags.capacity",
+            "units": "charging_bays_or_capacity_tag"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "yes"
+          },
+          "total_power_kw": {
+            "source_id": null,
+            "reason": "no_verified_power_source"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "no_verified_operational_status_source"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          },
+          "installed_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_bee_match"
+          },
+          "connector_count": {
+            "source_id": null,
+            "reason": "no_verified_connector_count_source"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 0,
+        "rejected_nearby_candidates": [],
+        "raw_tags": {
+          "access": "yes",
+          "addr:floor": "G",
+          "amenity": "charging_station",
+          "branch": "Copacabana",
+          "brand": "Ather Energy",
+          "brand:en": "Ather Energy",
+          "brand:mr": "एथर एनर्जी",
+          "capacity": "1",
+          "covered": "no",
+          "fee": "yes",
+          "level": "0",
+          "operator": "Ather Energy",
+          "source": "survey;local knowledge"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.9073489,
+          18.5778315
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-10844985580",
+        "dataset_sequence": 17,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-NODE-10844985580",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/10844985580",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "provisional",
+        "enrichment_status": "unmatched_osm_only",
+        "station_name": "OSM Charging 10844985580",
+        "operator": null,
+        "brand_raw": null,
+        "access_classification": "OPEN",
+        "station_accessibility": "yes",
+        "osm_access_raw": "yes",
+        "osm_access_classification_raw": "public",
+        "total_power_kw": null,
+        "power_unit": null,
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": 2,
+        "osm_capacity_raw": "2",
+        "installed_charger_count": null,
+        "connector_count": null,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "missing_connectors",
+          "nearby_external_mismatch_rejected",
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "raw_tags.capacity",
+            "units": "charging_bays_or_capacity_tag"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "yes"
+          },
+          "total_power_kw": {
+            "source_id": null,
+            "reason": "no_verified_power_source"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "no_verified_operational_status_source"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          },
+          "installed_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_bee_match"
+          },
+          "connector_count": {
+            "source_id": null,
+            "reason": "no_verified_connector_count_source"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 1,
+        "rejected_nearby_candidates": [
+          {
+            "external_id": "BEE-SITE-RELIANCE_BP-18.57799-73.90738",
+            "external_operator": "Reliance BP",
+            "distance_m": 17.93,
+            "reason": "osm_unbranded_no_operator_corroboration"
+          }
+        ],
+        "raw_tags": {
+          "access": "yes",
+          "addr:floor": "1",
+          "amenity": "charging_station",
+          "capacity": "2",
+          "check_date": "2026-03-11",
+          "description": "60kW charger. Space for 2 cars.",
+          "fee": "yes",
+          "level": "1",
+          "source": "local knowledge"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7457888,
+          18.5906635
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-10870849607",
+        "dataset_sequence": 18,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-NODE-10870849607",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/10870849607",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "provisional",
+        "enrichment_status": "unmatched_osm_only",
+        "station_name": "OSM Charging 10870849607",
+        "operator": "GoEgo",
+        "brand_raw": "GoEgo",
+        "access_classification": "OPEN",
+        "station_accessibility": "unknown",
+        "osm_access_raw": "unknown",
+        "osm_access_classification_raw": "unknown",
+        "total_power_kw": null,
+        "power_unit": null,
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": null,
+        "osm_capacity_raw": null,
+        "installed_charger_count": null,
+        "connector_count": null,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "missing_connectors",
+          "nearby_external_mismatch_rejected",
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": null,
+            "reason": "missing_in_osm"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "unknown"
+          },
+          "total_power_kw": {
+            "source_id": null,
+            "reason": "no_verified_power_source"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "no_verified_operational_status_source"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          },
+          "installed_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_bee_match"
+          },
+          "connector_count": {
+            "source_id": null,
+            "reason": "no_verified_connector_count_source"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 1,
+        "rejected_nearby_candidates": [
+          {
+            "external_id": "BEE-SITE-TATA_POWER-18.59141-73.74533",
+            "external_operator": "Tata Power",
+            "distance_m": 95.74,
+            "reason": "operator_mismatch"
+          }
+        ],
+        "raw_tags": {
+          "amenity": "charging_station",
+          "brand": "GoEgo",
+          "fee": "yes"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8068573,
+          18.5638072
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-11005778506",
+        "dataset_sequence": 19,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-NODE-11005778506",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/11005778506",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "verified",
+        "enrichment_status": "enriched_bee_only",
+        "station_name": "OSM Charging 11005778506",
+        "operator": "Jio pulse",
+        "brand_raw": "Jio pulse",
+        "access_classification": "OPEN",
+        "station_accessibility": "yes",
+        "osm_access_raw": "yes",
+        "osm_access_classification_raw": "public",
+        "total_power_kw": 127.5,
+        "power_unit": "kW",
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": null,
+        "osm_capacity_raw": null,
+        "installed_charger_count": 3,
+        "connector_count": 3,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [
+          "CCS2",
+          "TYPE_II_AC"
+        ],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [
+          {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_name": "Bureau of Energy Efficiency (BEE) - EV Public Charging Stations Data till 26th October 2025",
+            "source_url": "https://beeindia.gov.in/WriteReadData/RTF1984/EV_PCS_Data_29277.pdf",
+            "source_record_id": "BEE-SITE-RELIANCE_BP-18.56348-73.80718",
+            "source_row_ids": [
+              "BEE-PCS-20251026-S0736-Y0349",
+              "BEE-PCS-20251026-S0736-Y0378",
+              "BEE-PCS-20251026-S0736-Y0407"
+            ],
+            "extracted_at_utc": "2026-12-12T10:07:20.005353+00:00",
+            "effective_date": "2025-10-26",
+            "license": "Public Indian Government Publication (Bureau of Energy Efficiency, Ministry of Power)",
+            "attribution": "Bureau of Energy Efficiency (BEE), Ministry of Power, Government of India",
+            "match_distance_m": 49.67,
+            "match_rule": "exact_canonical_operator_within_100m_1to1",
+            "units": {
+              "total_power_kw": "kW",
+              "installed_charger_count": "chargers",
+              "connector_count": "connectors"
+            },
+            "observed_values": {
+              "cpo_name": "Reliance BP",
+              "location": "Reliance Mall, Mahadji Shhinde Rd, Next To Westend Mall, Harmony Society, Ward No. 8, Wireless Colony, Aundh",
+              "ownership_types": [
+                "Private"
+              ],
+              "installed_charger_count": 3,
+              "connector_count": 3,
+              "total_power_kw": 127.5,
+              "charger_ratings_kw": [
+                60.0,
+                60.0,
+                7.5
+              ],
+              "connectors": [
+                "CCS2",
+                "TYPE_II_AC"
+              ],
+              "status_note": "Point-in-time installed catalogue (2025-10-26); NOT live operational status."
+            }
+          }
+        ],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": null,
+            "reason": "missing_in_osm"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "yes"
+          },
+          "total_power_kw": {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_record_id": "BEE-SITE-RELIANCE_BP-18.56348-73.80718",
+            "effective_date": "2025-10-26",
+            "units": "kW",
+            "rule": "bee_official_installed_registry_primary"
+          },
+          "connector_count": {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_record_id": "BEE-SITE-RELIANCE_BP-18.56348-73.80718",
+            "effective_date": "2025-10-26",
+            "units": "connectors"
+          },
+          "installed_charger_count": {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_record_id": "BEE-SITE-RELIANCE_BP-18.56348-73.80718",
+            "effective_date": "2025-10-26",
+            "units": "installed_chargers"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "bee_catalogue_is_not_live_operational_status"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 0,
+        "rejected_nearby_candidates": [],
+        "raw_tags": {
+          "access": "yes",
+          "addr:floor": "UB",
+          "amenity": "charging_station",
+          "brand": "Jio pulse",
+          "fee": "yes",
+          "level": "-1",
+          "source": "survey"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7381716,
+          18.5897559
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-11033745938",
+        "dataset_sequence": 20,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-NODE-11033745938",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/11033745938",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "verified",
+        "enrichment_status": "enriched_bee_only",
+        "station_name": "OSM Charging 11033745938",
+        "operator": "Tata Power",
+        "brand_raw": "Tata Power",
+        "access_classification": "OPEN",
+        "station_accessibility": "unknown",
+        "osm_access_raw": "unknown",
+        "osm_access_classification_raw": "unknown",
+        "total_power_kw": 40.0,
+        "power_unit": "kW",
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": 2,
+        "osm_capacity_raw": "2",
+        "installed_charger_count": 2,
+        "connector_count": 3,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [
+          "BHARAT_DC001",
+          "COMBO_CCS_II_CHADEMO"
+        ],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [
+          {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_name": "Bureau of Energy Efficiency (BEE) - EV Public Charging Stations Data till 26th October 2025",
+            "source_url": "https://beeindia.gov.in/WriteReadData/RTF1984/EV_PCS_Data_29277.pdf",
+            "source_record_id": "BEE-SITE-TATA_POWER-18.58988-73.73837",
+            "source_row_ids": [
+              "BEE-PCS-20251026-S0741-Y0669",
+              "BEE-PCS-20251026-S0741-Y0698"
+            ],
+            "extracted_at_utc": "2026-12-12T10:07:20.005353+00:00",
+            "effective_date": "2025-10-26",
+            "license": "Public Indian Government Publication (Bureau of Energy Efficiency, Ministry of Power)",
+            "attribution": "Bureau of Energy Efficiency (BEE), Ministry of Power, Government of India",
+            "match_distance_m": 24.52,
+            "match_rule": "exact_canonical_operator_within_100m_1to1",
+            "units": {
+              "total_power_kw": "kW",
+              "installed_charger_count": "chargers",
+              "connector_count": "connectors"
+            },
+            "observed_values": {
+              "cpo_name": "Tata Power",
+              "location": "Ah Group, Hinjewadi Phase I, Aditya Infotech Park ,Sbi Bank ,Phase I , Hinjewadi Pune 411057",
+              "ownership_types": [
+                "Private"
+              ],
+              "installed_charger_count": 2,
+              "connector_count": 3,
+              "total_power_kw": 40.0,
+              "charger_ratings_kw": [
+                15.0,
+                25.0
+              ],
+              "connectors": [
+                "BHARAT_DC001",
+                "COMBO_CCS_II_CHADEMO"
+              ],
+              "status_note": "Point-in-time installed catalogue (2025-10-26); NOT live operational status."
+            }
+          }
+        ],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "raw_tags.capacity",
+            "units": "charging_bays_or_capacity_tag"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "unknown"
+          },
+          "total_power_kw": {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_record_id": "BEE-SITE-TATA_POWER-18.58988-73.73837",
+            "effective_date": "2025-10-26",
+            "units": "kW",
+            "rule": "bee_official_installed_registry_primary"
+          },
+          "connector_count": {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_record_id": "BEE-SITE-TATA_POWER-18.58988-73.73837",
+            "effective_date": "2025-10-26",
+            "units": "connectors"
+          },
+          "installed_charger_count": {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_record_id": "BEE-SITE-TATA_POWER-18.58988-73.73837",
+            "effective_date": "2025-10-26",
+            "units": "installed_chargers"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "bee_catalogue_is_not_live_operational_status"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 0,
+        "rejected_nearby_candidates": [],
+        "raw_tags": {
+          "amenity": "charging_station",
+          "brand": "Tata Power",
+          "brand:mr": "टाटा पावर",
+          "capacity": "2",
+          "covered": "no",
+          "fee": "yes",
+          "source": "survey"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8069355,
+          18.5623306
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-11217502924",
+        "dataset_sequence": 21,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-NODE-11217502924",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/11217502924",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "provisional",
+        "enrichment_status": "unmatched_osm_only",
+        "station_name": "Westend Mall",
+        "operator": "Westend Mall",
+        "brand_raw": "goEgo Charging Station",
+        "access_classification": "OPEN",
+        "station_accessibility": "yes",
+        "osm_access_raw": "yes",
+        "osm_access_classification_raw": "public",
+        "total_power_kw": null,
+        "power_unit": null,
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": 5,
+        "osm_capacity_raw": "5",
+        "installed_charger_count": null,
+        "connector_count": null,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "missing_connectors",
+          "nearby_external_mismatch_rejected",
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "raw_tags.capacity",
+            "units": "charging_bays_or_capacity_tag"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "yes"
+          },
+          "total_power_kw": {
+            "source_id": null,
+            "reason": "no_verified_power_source"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "no_verified_operational_status_source"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          },
+          "installed_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_bee_match"
+          },
+          "connector_count": {
+            "source_id": null,
+            "reason": "no_verified_connector_count_source"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 1,
+        "rejected_nearby_candidates": [
+          {
+            "external_id": "BEE-SITE-RELIANCE_BP-18.56162-73.80692",
+            "external_operator": "Reliance BP",
+            "distance_m": 79.26,
+            "reason": "operator_mismatch"
+          }
+        ],
+        "raw_tags": {
+          "access": "yes",
+          "amenity": "charging_station",
+          "brand": "goEgo Charging Station",
+          "capacity": "5",
+          "operator": "Westend Mall"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7990514,
+          18.6347952
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-11452082417",
+        "dataset_sequence": 22,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-NODE-11452082417",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/11452082417",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "provisional",
+        "enrichment_status": "unmatched_osm_only",
+        "station_name": "OSM Charging 11452082417",
+        "operator": null,
+        "brand_raw": null,
+        "access_classification": "OPEN",
+        "station_accessibility": "unknown",
+        "osm_access_raw": "unknown",
+        "osm_access_classification_raw": "unknown",
+        "total_power_kw": null,
+        "power_unit": null,
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": null,
+        "osm_capacity_raw": null,
+        "installed_charger_count": null,
+        "connector_count": null,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "missing_connectors",
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": null,
+            "reason": "missing_in_osm"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "unknown"
+          },
+          "total_power_kw": {
+            "source_id": null,
+            "reason": "no_verified_power_source"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "no_verified_operational_status_source"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          },
+          "installed_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_bee_match"
+          },
+          "connector_count": {
+            "source_id": null,
+            "reason": "no_verified_connector_count_source"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 0,
+        "rejected_nearby_candidates": [],
+        "raw_tags": {
+          "amenity": "charging_station"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.786174,
+          18.4600725
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-11578223404",
+        "dataset_sequence": 23,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-NODE-11578223404",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/11578223404",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "provisional",
+        "enrichment_status": "unmatched_osm_only",
+        "station_name": "Zeal Energy Services",
+        "operator": "Zeal Energy Services",
+        "brand_raw": null,
+        "access_classification": "OPEN",
+        "station_accessibility": "unknown",
+        "osm_access_raw": "unknown",
+        "osm_access_classification_raw": "unknown",
+        "total_power_kw": null,
+        "power_unit": null,
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": null,
+        "osm_capacity_raw": null,
+        "installed_charger_count": null,
+        "connector_count": null,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "missing_connectors",
+          "nearby_external_mismatch_rejected",
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": null,
+            "reason": "missing_in_osm"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "unknown"
+          },
+          "total_power_kw": {
+            "source_id": null,
+            "reason": "no_verified_power_source"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "no_verified_operational_status_source"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          },
+          "installed_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_bee_match"
+          },
+          "connector_count": {
+            "source_id": null,
+            "reason": "no_verified_connector_count_source"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 1,
+        "rejected_nearby_candidates": [
+          {
+            "external_id": "OCM-485112",
+            "external_operator": "Chargezone (India)",
+            "distance_m": 86.13,
+            "reason": "operator_mismatch"
+          }
+        ],
+        "raw_tags": {
+          "amenity": "charging_station",
+          "operator": "Zeal Energy Services"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7941778,
+          18.4979616
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-12334310661",
+        "dataset_sequence": 24,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-NODE-12334310661",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/12334310661",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "provisional",
+        "enrichment_status": "unmatched_osm_only",
+        "station_name": "OSM Charging 12334310661",
+        "operator": "Kazam",
+        "brand_raw": "kazam",
+        "access_classification": "OPEN",
+        "station_accessibility": "unknown",
+        "osm_access_raw": "unknown",
+        "osm_access_classification_raw": "unknown",
+        "total_power_kw": null,
+        "power_unit": null,
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": null,
+        "osm_capacity_raw": null,
+        "installed_charger_count": null,
+        "connector_count": null,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "missing_connectors",
+          "nearby_external_mismatch_rejected",
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": null,
+            "reason": "missing_in_osm"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "unknown"
+          },
+          "total_power_kw": {
+            "source_id": null,
+            "reason": "no_verified_power_source"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "no_verified_operational_status_source"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          },
+          "installed_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_bee_match"
+          },
+          "connector_count": {
+            "source_id": null,
+            "reason": "no_verified_connector_count_source"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 1,
+        "rejected_nearby_candidates": [
+          {
+            "external_id": "BEE-SITE-UJOY-18.49780-73.79421",
+            "external_operator": "UJOY",
+            "distance_m": 17.88,
+            "reason": "operator_mismatch"
+          }
+        ],
+        "raw_tags": {
+          "amenity": "charging_station",
+          "brand": "kazam"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.734433,
+          18.5857921
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-12350373268",
+        "dataset_sequence": 25,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-NODE-12350373268",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/12350373268",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "provisional",
+        "enrichment_status": "unmatched_osm_only",
+        "station_name": "EV Dock",
+        "operator": "EV Dock",
+        "brand_raw": "EV Dock charging station",
+        "access_classification": "OPEN",
+        "station_accessibility": "customers",
+        "osm_access_raw": "customers",
+        "osm_access_classification_raw": "customers_only",
+        "total_power_kw": null,
+        "power_unit": null,
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": null,
+        "osm_capacity_raw": null,
+        "installed_charger_count": null,
+        "connector_count": null,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "missing_connectors",
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": null,
+            "reason": "missing_in_osm"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "customers"
+          },
+          "total_power_kw": {
+            "source_id": null,
+            "reason": "no_verified_power_source"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "no_verified_operational_status_source"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          },
+          "installed_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_bee_match"
+          },
+          "connector_count": {
+            "source_id": null,
+            "reason": "no_verified_connector_count_source"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 0,
+        "rejected_nearby_candidates": [],
+        "raw_tags": {
+          "access": "customers",
+          "amenity": "charging_station",
+          "brand": "EV Dock charging station",
+          "fee": "yes",
+          "operator": "EV Dock"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7410354,
+          18.5907601
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-12350440058",
+        "dataset_sequence": 26,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-NODE-12350440058",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/12350440058",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "provisional",
+        "enrichment_status": "unmatched_osm_only",
+        "station_name": "Shell",
+        "operator": "Shell",
+        "brand_raw": "shell",
+        "access_classification": "OPEN",
+        "station_accessibility": "customers",
+        "osm_access_raw": "customers",
+        "osm_access_classification_raw": "customers_only",
+        "total_power_kw": null,
+        "power_unit": null,
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": null,
+        "osm_capacity_raw": "30 kw",
+        "installed_charger_count": null,
+        "connector_count": null,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "missing_connectors",
+          "non_numeric_osm_capacity_tag",
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": null,
+            "reason": "osm_capacity_tag_non_numeric_not_inferred"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "customers"
+          },
+          "total_power_kw": {
+            "source_id": null,
+            "reason": "no_verified_power_source"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "no_verified_operational_status_source"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          },
+          "installed_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_bee_match"
+          },
+          "connector_count": {
+            "source_id": null,
+            "reason": "no_verified_connector_count_source"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 0,
+        "rejected_nearby_candidates": [],
+        "raw_tags": {
+          "access": "customers",
+          "amenity": "charging_station",
+          "brand": "shell",
+          "capacity": "30 kw",
+          "fee": "yes",
+          "operator": "Shell",
+          "operator:wikidata": "Q110716465"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7368921,
+          18.5781719
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-12350467611",
+        "dataset_sequence": 27,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-NODE-12350467611",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/12350467611",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "provisional",
+        "enrichment_status": "unmatched_osm_only",
+        "station_name": "Bijlify",
+        "operator": "Bijlify",
+        "brand_raw": "Bijlify",
+        "access_classification": "OPEN",
+        "station_accessibility": "customers",
+        "osm_access_raw": "customers",
+        "osm_access_classification_raw": "customers_only",
+        "total_power_kw": null,
+        "power_unit": null,
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": null,
+        "osm_capacity_raw": "20 kw",
+        "installed_charger_count": null,
+        "connector_count": null,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "missing_connectors",
+          "non_numeric_osm_capacity_tag",
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": null,
+            "reason": "osm_capacity_tag_non_numeric_not_inferred"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "customers"
+          },
+          "total_power_kw": {
+            "source_id": null,
+            "reason": "no_verified_power_source"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "no_verified_operational_status_source"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          },
+          "installed_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_bee_match"
+          },
+          "connector_count": {
+            "source_id": null,
+            "reason": "no_verified_connector_count_source"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 0,
+        "rejected_nearby_candidates": [],
+        "raw_tags": {
+          "access": "customers",
+          "amenity": "charging_station",
+          "brand": "Bijlify",
+          "capacity": "20 kw",
+          "fee": "yes",
+          "operator": "Bijlify"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8070465,
+          18.5638929
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-12458871181",
+        "dataset_sequence": 28,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-NODE-12458871181",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/12458871181",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "provisional",
+        "enrichment_status": "unmatched_osm_only",
+        "station_name": "Statiq",
+        "operator": "Statiq",
+        "brand_raw": "Statiq",
+        "access_classification": "OPEN",
+        "station_accessibility": "yes",
+        "osm_access_raw": "yes",
+        "osm_access_classification_raw": "public",
+        "total_power_kw": null,
+        "power_unit": null,
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": 60,
+        "osm_capacity_raw": "60",
+        "installed_charger_count": null,
+        "connector_count": null,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "missing_connectors",
+          "nearby_external_mismatch_rejected",
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "raw_tags.capacity",
+            "units": "charging_bays_or_capacity_tag"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "yes"
+          },
+          "total_power_kw": {
+            "source_id": null,
+            "reason": "no_verified_power_source"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "no_verified_operational_status_source"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          },
+          "installed_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_bee_match"
+          },
+          "connector_count": {
+            "source_id": null,
+            "reason": "no_verified_connector_count_source"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 1,
+        "rejected_nearby_candidates": [
+          {
+            "external_id": "BEE-SITE-RELIANCE_BP-18.56348-73.80718",
+            "external_operator": "Reliance BP",
+            "distance_m": 48.04,
+            "reason": "operator_mismatch"
+          }
+        ],
+        "raw_tags": {
+          "access": "yes",
+          "addr:floor": "G",
+          "amenity": "charging_station",
+          "brand": "Statiq",
+          "capacity": "60",
+          "covered": "yes",
+          "fee": "yes",
+          "level": "0",
+          "network": "Statiq",
+          "operator": "Statiq",
+          "source": "local knowledge"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8410529,
+          18.5228186
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-NODE-12473454969",
+        "dataset_sequence": 29,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-NODE-12473454969",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/node/12473454969",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "provisional",
+        "enrichment_status": "unmatched_osm_only",
+        "station_name": "OSM Charging 12473454969",
+        "operator": "Bijlify",
+        "brand_raw": "Bijlify",
+        "access_classification": "OPEN",
+        "station_accessibility": "yes",
+        "osm_access_raw": "yes",
+        "osm_access_classification_raw": "public",
+        "total_power_kw": null,
+        "power_unit": null,
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": null,
+        "osm_capacity_raw": null,
+        "installed_charger_count": null,
+        "connector_count": null,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "missing_connectors",
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": null,
+            "reason": "missing_in_osm"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "yes"
+          },
+          "total_power_kw": {
+            "source_id": null,
+            "reason": "no_verified_power_source"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "no_verified_operational_status_source"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          },
+          "installed_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_bee_match"
+          },
+          "connector_count": {
+            "source_id": null,
+            "reason": "no_verified_connector_count_source"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 0,
+        "rejected_nearby_candidates": [],
+        "raw_tags": {
+          "access": "yes",
+          "amenity": "charging_station",
+          "brand": "Bijlify",
+          "covered": "no",
+          "fee": "yes",
+          "source": "survey"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7488124,
+          18.5912547
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-WAY-359699641",
+        "dataset_sequence": 30,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-WAY-359699641",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/way/359699641",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "provisional",
+        "enrichment_status": "unmatched_osm_only",
+        "station_name": "OSM Charging 359699641",
+        "operator": null,
+        "brand_raw": null,
+        "access_classification": "OPEN",
+        "station_accessibility": "yes",
+        "osm_access_raw": "yes",
+        "osm_access_classification_raw": "public",
+        "total_power_kw": null,
+        "power_unit": null,
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": null,
+        "osm_capacity_raw": null,
+        "installed_charger_count": null,
+        "connector_count": null,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "missing_connectors",
+          "nearby_external_mismatch_rejected",
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": null,
+            "reason": "missing_in_osm"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "yes"
+          },
+          "total_power_kw": {
+            "source_id": null,
+            "reason": "no_verified_power_source"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "no_verified_operational_status_source"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          },
+          "installed_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_bee_match"
+          },
+          "connector_count": {
+            "source_id": null,
+            "reason": "no_verified_connector_count_source"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 1,
+        "rejected_nearby_candidates": [
+          {
+            "external_id": "BEE-SITE-UJOY-18.59080-73.74947",
+            "external_operator": "UJOY",
+            "distance_m": 85.8,
+            "reason": "osm_unbranded_no_operator_corroboration"
+          }
+        ],
+        "raw_tags": {
+          "access": "yes",
+          "amenity": "charging_station"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.784882,
+          18.5882782
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-WAY-360242628",
+        "dataset_sequence": 31,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-WAY-360242628",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/way/360242628",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "provisional",
+        "enrichment_status": "unmatched_osm_only",
+        "station_name": "OSM Charging 360242628",
+        "operator": null,
+        "brand_raw": null,
+        "access_classification": "OPEN",
+        "station_accessibility": "yes",
+        "osm_access_raw": "yes",
+        "osm_access_classification_raw": "public",
+        "total_power_kw": null,
+        "power_unit": null,
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": 1,
+        "osm_capacity_raw": "1",
+        "installed_charger_count": null,
+        "connector_count": null,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "missing_connectors",
+          "nearby_external_mismatch_rejected",
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "raw_tags.capacity",
+            "units": "charging_bays_or_capacity_tag"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "yes"
+          },
+          "total_power_kw": {
+            "source_id": null,
+            "reason": "no_verified_power_source"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "no_verified_operational_status_source"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          },
+          "installed_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_bee_match"
+          },
+          "connector_count": {
+            "source_id": null,
+            "reason": "no_verified_connector_count_source"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 1,
+        "rejected_nearby_candidates": [
+          {
+            "external_id": "BEE-SITE-UJOY-18.58826-73.78473",
+            "external_operator": "UJOY",
+            "distance_m": 15.69,
+            "reason": "osm_unbranded_no_operator_corroboration"
+          }
+        ],
+        "raw_tags": {
+          "access": "yes",
+          "amenity": "charging_station",
+          "capacity": "1"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7476226,
+          18.6165794
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-WAY-1152420782",
+        "dataset_sequence": 32,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-WAY-1152420782",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/way/1152420782",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "verified",
+        "enrichment_status": "enriched_bee_and_ocm",
+        "station_name": "Tata Power",
+        "operator": "Tata Power",
+        "brand_raw": "Tata Power",
+        "access_classification": "OPEN",
+        "station_accessibility": "yes",
+        "osm_access_raw": "yes",
+        "osm_access_classification_raw": "public",
+        "total_power_kw": 100.0,
+        "power_unit": "kW",
+        "reported_status": "operational",
+        "is_operational_public_charger": true,
+        "station_capacity": 2,
+        "osm_capacity_raw": "2",
+        "installed_charger_count": 2,
+        "connector_count": 2,
+        "operational_charger_count": 1,
+        "charger_count": 1,
+        "connectors": [
+          "CCS2"
+        ],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "source_power_discrepancy_bee_vs_ocm"
+        ],
+        "enrichment_sources": [
+          {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_name": "Bureau of Energy Efficiency (BEE) - EV Public Charging Stations Data till 26th October 2025",
+            "source_url": "https://beeindia.gov.in/WriteReadData/RTF1984/EV_PCS_Data_29277.pdf",
+            "source_record_id": "BEE-SITE-TATA_POWER-18.61672-73.74751",
+            "source_row_ids": [
+              "BEE-PCS-20251026-S0745-Y0582",
+              "BEE-PCS-20251026-S0745-Y0611"
+            ],
+            "extracted_at_utc": "2026-12-12T10:07:20.005353+00:00",
+            "effective_date": "2025-10-26",
+            "license": "Public Indian Government Publication (Bureau of Energy Efficiency, Ministry of Power)",
+            "attribution": "Bureau of Energy Efficiency (BEE), Ministry of Power, Government of India",
+            "match_distance_m": 19.62,
+            "match_rule": "exact_canonical_operator_within_100m_1to1",
+            "units": {
+              "total_power_kw": "kW",
+              "installed_charger_count": "chargers",
+              "connector_count": "connectors"
+            },
+            "observed_values": {
+              "cpo_name": "Tata Power",
+              "location": "Burger King, Tathawade, Unit No 1, Survey No 81/7, 81/8, Tathawade Rd, Maharashtra 411033",
+              "ownership_types": [
+                "Private"
+              ],
+              "installed_charger_count": 2,
+              "connector_count": 2,
+              "total_power_kw": 100.0,
+              "charger_ratings_kw": [
+                50.0,
+                50.0
+              ],
+              "connectors": [
+                "CCS2"
+              ],
+              "status_note": "Point-in-time installed catalogue (2025-10-26); NOT live operational status."
+            }
+          },
+          {
+            "source_id": "SRC-OCM-01",
+            "source_name": "Open Charge Map (OCM v3 POI API)",
+            "source_url": "https://openchargemap.org/site/poi/details/480934",
+            "api_query_url": "https://api.openchargemap.io/v3/poi?output=json&countrycode=IN&boundingbox=(19.45,73.3),(17.9,75.2)&maxresults=5000&opendata=true&compact=false&verbose=true",
+            "source_record_id": "OCM-480934",
+            "source_uuid": "66B6455D-47C5-44D3-99C6-28CFF99FB5C1",
+            "extracted_at_utc": "2026-12-12T10:35:46Z",
+            "effective_date": "2026-04-07",
+            "license": "Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0)",
+            "attribution": "Open Charge Map Contributors",
+            "is_open_data_licensed": true,
+            "match_distance_m": 13.39,
+            "match_rule": "exact_canonical_operator_within_100m_1to1",
+            "units": {
+              "total_power_kw": "kW",
+              "operational_charger_count": "charging_points",
+              "connector_count": "connectors"
+            },
+            "observed_values": {
+              "title": "Burger King, Tathawade",
+              "operator_title": "Tata Power",
+              "status_title": "Operational",
+              "is_operational": true,
+              "usage_type": "Public",
+              "number_of_points": 1,
+              "connector_count": 2,
+              "total_power_kw": 50.0,
+              "connectors": [
+                "CCS2"
+              ],
+              "date_last_verified": "2026-04-07T17:15:00Z"
+            }
+          }
+        ],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "raw_tags.capacity",
+            "units": "charging_bays_or_capacity_tag"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "yes"
+          },
+          "total_power_kw": {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_record_id": "BEE-SITE-TATA_POWER-18.61672-73.74751",
+            "effective_date": "2025-10-26",
+            "units": "kW",
+            "rule": "bee_official_installed_registry_primary"
+          },
+          "connector_count": {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_record_id": "BEE-SITE-TATA_POWER-18.61672-73.74751",
+            "effective_date": "2025-10-26",
+            "units": "connectors"
+          },
+          "installed_charger_count": {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_record_id": "BEE-SITE-TATA_POWER-18.61672-73.74751",
+            "effective_date": "2025-10-26",
+            "units": "installed_chargers"
+          },
+          "reported_status": {
+            "source_id": "SRC-OCM-01",
+            "source_record_id": "OCM-480934",
+            "effective_date": "2026-04-07",
+            "status_title_raw": "Operational",
+            "date_last_verified": "2026-04-07T17:15:00Z"
+          },
+          "operational_charger_count": {
+            "source_id": "SRC-OCM-01",
+            "source_record_id": "OCM-480934",
+            "source_field": "NumberOfPoints (with StatusType.IsOperational=true)",
+            "units": "operational_charging_points"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 0,
+        "rejected_nearby_candidates": [],
+        "raw_tags": {
+          "access": "yes",
+          "amenity": "charging_station",
+          "brand": "Tata Power",
+          "capacity": "2",
+          "operator": "Tata Power"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7454767,
+          18.6234031
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-WAY-1152421163",
+        "dataset_sequence": 33,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-WAY-1152421163",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/way/1152421163",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "verified",
+        "enrichment_status": "enriched_bee_and_ocm",
+        "station_name": "OSM Charging 1152421163",
+        "operator": "Tata Power",
+        "brand_raw": "Tata Power",
+        "access_classification": "OPEN",
+        "station_accessibility": "yes",
+        "osm_access_raw": "yes",
+        "osm_access_classification_raw": "public",
+        "total_power_kw": 40.0,
+        "power_unit": "kW",
+        "reported_status": "operational",
+        "is_operational_public_charger": true,
+        "station_capacity": 2,
+        "osm_capacity_raw": "2",
+        "installed_charger_count": 2,
+        "connector_count": 3,
+        "operational_charger_count": 1,
+        "charger_count": 1,
+        "connectors": [
+          "BHARAT_DC001",
+          "CCS2",
+          "COMBO_CCS_II_CHADEMO"
+        ],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "source_connector_count_discrepancy_bee_vs_ocm",
+          "source_power_discrepancy_bee_vs_ocm"
+        ],
+        "enrichment_sources": [
+          {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_name": "Bureau of Energy Efficiency (BEE) - EV Public Charging Stations Data till 26th October 2025",
+            "source_url": "https://beeindia.gov.in/WriteReadData/RTF1984/EV_PCS_Data_29277.pdf",
+            "source_record_id": "BEE-SITE-TATA_POWER-18.62343-73.74568",
+            "source_row_ids": [
+              "BEE-PCS-20251026-S0743-Y0829",
+              "BEE-PCS-20251026-S0743-Y0858"
+            ],
+            "extracted_at_utc": "2026-12-12T10:07:20.005353+00:00",
+            "effective_date": "2025-10-26",
+            "license": "Public Indian Government Publication (Bureau of Energy Efficiency, Ministry of Power)",
+            "attribution": "Bureau of Energy Efficiency (BEE), Ministry of Power, Government of India",
+            "match_distance_m": 21.63,
+            "match_rule": "exact_canonical_operator_within_100m_1to1",
+            "units": {
+              "total_power_kw": "kW",
+              "installed_charger_count": "chargers",
+              "connector_count": "connectors"
+            },
+            "observed_values": {
+              "cpo_name": "Tata Power",
+              "location": "Bafna, Tathawade, Gate No. 129/2B/1, Mumbai Bangalore Express Highway,Ashok Nagar, Tathawade, Pune-411033",
+              "ownership_types": [
+                "Private"
+              ],
+              "installed_charger_count": 2,
+              "connector_count": 3,
+              "total_power_kw": 40.0,
+              "charger_ratings_kw": [
+                15.0,
+                25.0
+              ],
+              "connectors": [
+                "BHARAT_DC001",
+                "COMBO_CCS_II_CHADEMO"
+              ],
+              "status_note": "Point-in-time installed catalogue (2025-10-26); NOT live operational status."
+            }
+          },
+          {
+            "source_id": "SRC-OCM-01",
+            "source_name": "Open Charge Map (OCM v3 POI API)",
+            "source_url": "https://openchargemap.org/site/poi/details/480933",
+            "api_query_url": "https://api.openchargemap.io/v3/poi?output=json&countrycode=IN&boundingbox=(19.45,73.3),(17.9,75.2)&maxresults=5000&opendata=true&compact=false&verbose=true",
+            "source_record_id": "OCM-480933",
+            "source_uuid": "29E64FD7-4231-4903-9DEB-5D1733C81ACE",
+            "extracted_at_utc": "2026-12-12T10:35:46Z",
+            "effective_date": "2026-04-07",
+            "license": "Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0)",
+            "attribution": "Open Charge Map Contributors",
+            "is_open_data_licensed": true,
+            "match_distance_m": 9.47,
+            "match_rule": "exact_canonical_operator_within_100m_1to1",
+            "units": {
+              "total_power_kw": "kW",
+              "operational_charger_count": "charging_points",
+              "connector_count": "connectors"
+            },
+            "observed_values": {
+              "title": "Tata Motors Tathawade",
+              "operator_title": "Tata Power",
+              "status_title": "Operational",
+              "is_operational": true,
+              "usage_type": "Public",
+              "number_of_points": 1,
+              "connector_count": 1,
+              "total_power_kw": 25.0,
+              "connectors": [
+                "CCS2"
+              ],
+              "date_last_verified": "2026-04-07T17:12:00Z"
+            }
+          }
+        ],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "raw_tags.capacity",
+            "units": "charging_bays_or_capacity_tag"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "yes"
+          },
+          "total_power_kw": {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_record_id": "BEE-SITE-TATA_POWER-18.62343-73.74568",
+            "effective_date": "2025-10-26",
+            "units": "kW",
+            "rule": "bee_official_installed_registry_primary"
+          },
+          "connector_count": {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_record_id": "BEE-SITE-TATA_POWER-18.62343-73.74568",
+            "effective_date": "2025-10-26",
+            "units": "connectors"
+          },
+          "installed_charger_count": {
+            "source_id": "SRC-BEE-PCS-01",
+            "source_record_id": "BEE-SITE-TATA_POWER-18.62343-73.74568",
+            "effective_date": "2025-10-26",
+            "units": "installed_chargers"
+          },
+          "reported_status": {
+            "source_id": "SRC-OCM-01",
+            "source_record_id": "OCM-480933",
+            "effective_date": "2026-04-07",
+            "status_title_raw": "Operational",
+            "date_last_verified": "2026-04-07T17:12:00Z"
+          },
+          "operational_charger_count": {
+            "source_id": "SRC-OCM-01",
+            "source_record_id": "OCM-480933",
+            "source_field": "NumberOfPoints (with StatusType.IsOperational=true)",
+            "units": "operational_charging_points"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 0,
+        "rejected_nearby_candidates": [],
+        "raw_tags": {
+          "access": "yes",
+          "amenity": "charging_station",
+          "brand": "Tata Power",
+          "capacity": "2"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.7807696,
+          18.5994671
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-WAY-1152424877",
+        "dataset_sequence": 34,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-WAY-1152424877",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/way/1152424877",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "provisional",
+        "enrichment_status": "unmatched_osm_only",
+        "station_name": "OSM Charging 1152424877",
+        "operator": null,
+        "brand_raw": null,
+        "access_classification": "OPEN",
+        "station_accessibility": "yes",
+        "osm_access_raw": "yes",
+        "osm_access_classification_raw": "public",
+        "total_power_kw": null,
+        "power_unit": null,
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": 1,
+        "osm_capacity_raw": "1",
+        "installed_charger_count": null,
+        "connector_count": null,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "missing_connectors",
+          "nearby_external_mismatch_rejected",
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "raw_tags.capacity",
+            "units": "charging_bays_or_capacity_tag"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "yes"
+          },
+          "total_power_kw": {
+            "source_id": null,
+            "reason": "no_verified_power_source"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "no_verified_operational_status_source"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          },
+          "installed_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_bee_match"
+          },
+          "connector_count": {
+            "source_id": null,
+            "reason": "no_verified_connector_count_source"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 2,
+        "rejected_nearby_candidates": [
+          {
+            "external_id": "BEE-SITE-SHARIFY-18.59960-73.78090",
+            "external_operator": "Sharify",
+            "distance_m": 20.11,
+            "reason": "osm_unbranded_no_operator_corroboration"
+          },
+          {
+            "external_id": "BEE-SITE-UJOY-18.59948-73.78081",
+            "external_operator": "UJOY",
+            "distance_m": 3.99,
+            "reason": "osm_unbranded_no_operator_corroboration"
+          }
+        ],
+        "raw_tags": {
+          "access": "yes",
+          "amenity": "charging_station",
+          "capacity": "1"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8158088,
+          18.5807735
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-WAY-1152427340",
+        "dataset_sequence": 35,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-WAY-1152427340",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/way/1152427340",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "provisional",
+        "enrichment_status": "unmatched_osm_only",
+        "station_name": "OSM Charging 1152427340",
+        "operator": null,
+        "brand_raw": null,
+        "access_classification": "OPEN",
+        "station_accessibility": "yes",
+        "osm_access_raw": "yes",
+        "osm_access_classification_raw": "public",
+        "total_power_kw": null,
+        "power_unit": null,
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": 1,
+        "osm_capacity_raw": "1",
+        "installed_charger_count": null,
+        "connector_count": null,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "missing_connectors",
+          "nearby_external_mismatch_rejected",
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "raw_tags.capacity",
+            "units": "charging_bays_or_capacity_tag"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "yes"
+          },
+          "total_power_kw": {
+            "source_id": null,
+            "reason": "no_verified_power_source"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "no_verified_operational_status_source"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          },
+          "installed_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_bee_match"
+          },
+          "connector_count": {
+            "source_id": null,
+            "reason": "no_verified_connector_count_source"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 2,
+        "rejected_nearby_candidates": [
+          {
+            "external_id": "BEE-SITE-UJOY-18.58021-73.81580",
+            "external_operator": "UJOY",
+            "distance_m": 62.78,
+            "reason": "osm_unbranded_no_operator_corroboration"
+          },
+          {
+            "external_id": "BEE-SITE-UJOY-18.58072-73.81569",
+            "external_operator": "UJOY",
+            "distance_m": 14.15,
+            "reason": "osm_unbranded_no_operator_corroboration"
+          }
+        ],
+        "raw_tags": {
+          "access": "yes",
+          "amenity": "charging_station",
+          "capacity": "1"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8053923,
+          18.4571766
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-WAY-1221529119",
+        "dataset_sequence": 36,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-WAY-1221529119",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/way/1221529119",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "provisional",
+        "enrichment_status": "unmatched_osm_only",
+        "station_name": "Shell EV Charging Station",
+        "operator": "Shell",
+        "brand_raw": null,
+        "access_classification": "OPEN",
+        "station_accessibility": "unknown",
+        "osm_access_raw": "unknown",
+        "osm_access_classification_raw": "unknown",
+        "total_power_kw": null,
+        "power_unit": null,
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": null,
+        "osm_capacity_raw": null,
+        "installed_charger_count": null,
+        "connector_count": null,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "missing_connectors",
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": null,
+            "reason": "missing_in_osm"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "unknown"
+          },
+          "total_power_kw": {
+            "source_id": null,
+            "reason": "no_verified_power_source"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "no_verified_operational_status_source"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          },
+          "installed_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_bee_match"
+          },
+          "connector_count": {
+            "source_id": null,
+            "reason": "no_verified_connector_count_source"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 0,
+        "rejected_nearby_candidates": [],
+        "raw_tags": {
+          "amenity": "charging_station",
+          "name": "Shell EV Charging Station",
+          "operator": "Shell",
+          "operator:wikidata": "Q110716465"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.73858,
+          18.5794696
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-WAY-1222357597",
+        "dataset_sequence": 37,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-WAY-1222357597",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/way/1222357597",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "provisional",
+        "enrichment_status": "unmatched_osm_only",
+        "station_name": "OSM Charging 1222357597",
+        "operator": null,
+        "brand_raw": null,
+        "access_classification": "OPEN",
+        "station_accessibility": "private",
+        "osm_access_raw": "private",
+        "osm_access_classification_raw": "private",
+        "total_power_kw": null,
+        "power_unit": null,
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": 7,
+        "osm_capacity_raw": "7",
+        "installed_charger_count": null,
+        "connector_count": null,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "missing_connectors",
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "raw_tags.capacity",
+            "units": "charging_bays_or_capacity_tag"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "private"
+          },
+          "total_power_kw": {
+            "source_id": null,
+            "reason": "no_verified_power_source"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "no_verified_operational_status_source"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          },
+          "installed_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_bee_match"
+          },
+          "connector_count": {
+            "source_id": null,
+            "reason": "no_verified_connector_count_source"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 0,
+        "rejected_nearby_candidates": [],
+        "raw_tags": {
+          "access": "private",
+          "amenity": "charging_station",
+          "capacity": "7"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.9990571,
+          18.4926136
+        ]
+      },
+      "properties": {
+        "station_code": "OSM-WAY-1250660872",
+        "dataset_sequence": 38,
+        "source_id": "SRC-OSM-01",
+        "source_record_id": "OSM-WAY-1250660872",
+        "source_name": "OpenStreetMap Overpass",
+        "source_url": "https://www.openstreetmap.org/way/1250660872",
+        "extracted_at_utc": "2026-12-05T11:00:51Z",
+        "effective_date": "2026-12-05",
+        "license": "Open Database License (ODbL 1.0)",
+        "attribution": "© OpenStreetMap contributors",
+        "is_synthetic": false,
+        "data_status": "provisional",
+        "enrichment_status": "unmatched_osm_only",
+        "station_name": "O S Overseas",
+        "operator": "O S Overseas",
+        "brand_raw": null,
+        "access_classification": "OPEN",
+        "station_accessibility": "customers",
+        "osm_access_raw": "customers",
+        "osm_access_classification_raw": "customers_only",
+        "total_power_kw": null,
+        "power_unit": null,
+        "reported_status": "unknown",
+        "is_operational_public_charger": false,
+        "station_capacity": null,
+        "osm_capacity_raw": null,
+        "installed_charger_count": null,
+        "connector_count": null,
+        "operational_charger_count": null,
+        "charger_count": null,
+        "connectors": [],
+        "coord_status": "valid_pune",
+        "qa_status": "passed",
+        "qa_flags": [
+          "missing_connectors",
+          "unknown_reported_status"
+        ],
+        "enrichment_sources": [],
+        "field_provenance": {
+          "station_capacity": {
+            "source_id": null,
+            "reason": "missing_in_osm"
+          },
+          "station_accessibility": {
+            "source_id": "SRC-OSM-01",
+            "source_field": "access_raw/access_classification",
+            "value": "customers"
+          },
+          "total_power_kw": {
+            "source_id": null,
+            "reason": "no_verified_power_source"
+          },
+          "reported_status": {
+            "source_id": null,
+            "reason": "no_verified_operational_status_source"
+          },
+          "operational_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_live_operational_charger_count"
+          },
+          "installed_charger_count": {
+            "source_id": null,
+            "reason": "no_verified_bee_match"
+          },
+          "connector_count": {
+            "source_id": null,
+            "reason": "no_verified_connector_count_source"
+          }
+        },
+        "collision_events": [],
+        "rejected_nearby_candidates_count": 0,
+        "rejected_nearby_candidates": [],
+        "raw_tags": {
+          "access": "customers",
+          "amenity": "charging_station",
+          "covered": "yes",
+          "operator": "O S Overseas"
+        }
+      }
+    }
+  ]
+}
