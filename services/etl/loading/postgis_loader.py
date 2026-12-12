@@ -123,7 +123,47 @@ def build_station_upsert_sql(config: PostGISSchemaConfig = PostGISSchemaConfig()
     """
 
 
-def build_zone_upsert_sql(config: PostGISSchemaConfig = PostGISSchemaConfig()) -> str:
+def build_zone_upsert_sql(
+    config: PostGISSchemaConfig = PostGISSchemaConfig(),
+    *,
+    preserve_existing_geometry: bool = False,
+    merge_existing_properties: bool = False,
+    protect_existing_source_id: bool = False,
+    skip_unchanged: bool = False,
+) -> str:
+    geometry_update = (
+        "" if preserve_existing_geometry else ",\n        geom = EXCLUDED.geom"
+    )
+    properties_update = (
+        f"{config.zones_table}.properties || EXCLUDED.properties"
+        if merge_existing_properties
+        else "EXCLUDED.properties"
+    )
+    source_id_guard = (
+        f"\n    WHERE ({config.zones_table}.source_id IS NULL "
+        f"OR {config.zones_table}.source_id = EXCLUDED.source_id)"
+        if protect_existing_source_id
+        else ""
+    )
+    if skip_unchanged:
+        changed_values = [
+            f"{config.zones_table}.source_id IS DISTINCT FROM "
+            f"COALESCE(EXCLUDED.source_id, {config.zones_table}.source_id)",
+            f"{config.zones_table}.zone_name IS DISTINCT FROM EXCLUDED.zone_name",
+            f"{config.zones_table}.zone_type IS DISTINCT FROM EXCLUDED.zone_type",
+            f"{config.zones_table}.source_name IS DISTINCT FROM EXCLUDED.source_name",
+            f"{config.zones_table}.is_synthetic IS DISTINCT FROM EXCLUDED.is_synthetic",
+            f"({properties_update}) IS DISTINCT FROM {config.zones_table}.properties",
+        ]
+        if not preserve_existing_geometry:
+            changed_values.append(
+                f"{config.zones_table}.geom IS DISTINCT FROM EXCLUDED.geom"
+            )
+        changes_guard = "(" + " OR ".join(changed_values) + ")"
+        if source_id_guard:
+            source_id_guard += f"\n    AND {changes_guard}"
+        else:
+            source_id_guard = f"\n    WHERE {changes_guard}"
     return f"""
     INSERT INTO {config.zones_table} (
         source_id,
@@ -152,9 +192,9 @@ def build_zone_upsert_sql(config: PostGISSchemaConfig = PostGISSchemaConfig()) -
         zone_type = EXCLUDED.zone_type,
         source_name = EXCLUDED.source_name,
         is_synthetic = EXCLUDED.is_synthetic,
-        properties = EXCLUDED.properties,
-        geom = EXCLUDED.geom,
+        properties = {properties_update}{geometry_update},
         updated_at = now()
+    {source_id_guard}
     """
 
 
@@ -301,6 +341,10 @@ def load_zones_to_postgis(
     default_source_name: str = "Pune Pilot Analysis Zones",
     source_id: Any = None,
     is_synthetic: bool = True,
+    preserve_existing_geometry: bool = False,
+    merge_existing_properties: bool = False,
+    protect_existing_source_id: bool = False,
+    skip_unchanged: bool = False,
     config: PostGISSchemaConfig = PostGISSchemaConfig(),
 ) -> dict[str, int]:
     """Upsert GeoJSON pilot analysis zones into PostGIS."""
@@ -312,7 +356,15 @@ def load_zones_to_postgis(
         srid=config.srid,
     )
     if zone_rows:
-        stmt = text(build_zone_upsert_sql(config))
+        stmt = text(
+            build_zone_upsert_sql(
+                config,
+                preserve_existing_geometry=preserve_existing_geometry,
+                merge_existing_properties=merge_existing_properties,
+                protect_existing_source_id=protect_existing_source_id,
+                skip_unchanged=skip_unchanged,
+            )
+        )
         with engine.begin() as conn:
             conn.execute(stmt, zone_rows)
 
