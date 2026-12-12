@@ -2294,11 +2294,6 @@ export const MapsView: React.FC<MapsViewProps> = ({
                     <p className="text-xs leading-relaxed text-slate-600 pt-1">
                       {demoZone.summary}
                     </p>
-                  </>
-                            
-                          </div>
-                        )}
-                      </div>
                     )}
                   </>
                 ) : (
