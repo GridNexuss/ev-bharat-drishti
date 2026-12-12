@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -30,11 +30,13 @@ import {
   formatUnavailableCsvValue,
 } from '../utils/zoneMapping';
 import {
+  GAI_CLASSIFICATION_THRESHOLDS,
   formatAnalyticsNumber,
   formatPersistedGaiScore,
   getAnalyticsDataStatusMeta,
   getCalculationStatusMeta,
   getPersistedGaiTier,
+  isHighGapGaiScore,
   summarizePersistedMetric,
 } from '../utils/analyticsDisplay';
 
@@ -82,17 +84,32 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const { budgetLakh, maxTravelMinutes, avgSpeedKmph } = backendData.scenario;
   const scenarioPayload = backendData.scenarioRequest;
   const activeOpt = backendData.activeOptimisation;
+  const optGate = backendData.optimisationGate;
+  const exportSupport = backendData.optimisationExportSupport;
+  const displayMode = backendData.displayMode;
   const isOptUpdating = !demoMode && backendData.optimisationLoading;
 
   const hasLiveZones = !demoMode && backendData.zones !== null;
   const hasLiveStations = !demoMode && backendData.stations !== null;
-  const hasLiveOpt = !demoMode && !isOptUpdating && activeOpt !== null;
+  const hasLiveOpt = !demoMode && optGate.eligible && !isOptUpdating && activeOpt !== null;
 
   const analytics = backendData.analytics;
   const hasAnalyticsRun = !demoMode && analytics.status === 'ready' && analytics.activeRun !== null;
   const isAnalyticsLoading = !demoMode && analytics.loading;
   const isAnalyticsMock = !demoMode && analytics.sourceMode === 'mock';
+  const isSyntheticAnalytics = !demoMode && displayMode.id === 'synthetic_analytics';
   const persistedWeights = analytics.zoneMetrics[0]?.gai_components.weights ?? null;
+
+  // Clear stale export feedback whenever active run, data mode, or optimisation fingerprint changes
+  useEffect(() => {
+    setExportError(null);
+    setDownloadedKey(null);
+  }, [
+    demoMode,
+    backendData.analyticsRunId,
+    analytics.sourceMode,
+    backendData.optimisationScenarioKey,
+  ]);
 
   const persistedEvSummary = useMemo(
     () => summarizePersistedMetric(analytics.zoneMetrics, 'ev_count'),
@@ -108,8 +125,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   );
   const persistedHighGapCount = useMemo(
     () =>
-      analytics.rankedCompleteZones.filter(
-        (z) => z.gai_score !== null && z.gai_score >= 70
+      analytics.rankedCompleteZones.filter((z) =>
+        isHighGapGaiScore(z.gai_score, z.calculation_status)
       ).length,
     [analytics.rankedCompleteZones]
   );
@@ -294,7 +311,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       (acc, z) => acc + z.connectors.slow + z.connectors.fast + z.connectors.ultra,
       0
     );
-    const highGap = zoneRows.filter((r) => (r.gai ?? 0) >= 70).length;
+    const highGap = zoneRows.filter(
+      (r) => (r.gai ?? 0) >= GAI_CLASSIFICATION_THRESHOLDS.HIGH_MIN
+    ).length;
     return { evs, demand, connectors, highGap };
   }, [zoneRows]);
 
@@ -411,11 +430,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           r.code,
           r.name,
           r.zoneType,
-          demoMode
-            ? 'illustrative_demo'
-            : isAnalyticsMock
-            ? 'isolated_contract_mock'
-            : 'real_data',
+          displayMode.csvDataMode,
           r.sourceName,
           r.isSynthetic,
           r.analyticsRunId,
@@ -447,6 +462,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         ? 'evbharat_zone_analysis_illustrative_demo.csv'
         : isAnalyticsMock
         ? 'evbharat_zone_analysis_contract_mock.csv'
+        : isSyntheticAnalytics
+        ? 'evbharat_zone_analysis_synthetic_opt_in.csv'
         : 'evbharat_zone_analysis_real_data.csv',
       header + body,
       'text/csv;charset=utf-8;'
@@ -504,7 +521,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           ? Number(activeOpt.coverage_percentage.toFixed(2))
           : 'Unavailable';
       const header =
-        'candidate_id,candidate_name,zone_id,site_type,capex_inr,capacity_kw,charger_count,data_mode,data_status,cost_basis,grid_feasibility,routing_method,scenario_budget_inr,scenario_max_travel_minutes,scenario_avg_speed_kmph,scenario_coverage_percentage\n';
+        'candidate_id,candidate_name,zone_id,site_type,capex_inr,capacity_kw,charger_count,data_mode,analytics_run_id,include_synthetic,input_mode,data_status,cost_basis,grid_feasibility,routing_method,scenario_budget_inr,scenario_max_travel_minutes,scenario_avg_speed_kmph,scenario_coverage_percentage\n';
       const body = activeOpt.selected_candidates
         .map((c) =>
           [
@@ -515,7 +532,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             c.capex_inr,
             c.capacity_kw,
             c.charger_count,
-            'real_data',
+            displayMode.csvDataMode,
+            activeOpt.analytics_run_id ?? scenarioPayload.analytics_run_id ?? null,
+            Boolean(scenarioPayload.include_synthetic),
+            activeOpt.input_mode ?? (scenarioPayload.include_synthetic ? 'illustrative_demo' : 'real_data'),
             c.data_status,
             c.cost_basis,
             c.grid_feasibility,
@@ -530,7 +550,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         )
         .join('\n');
       downloadBlob(
-        'evbharat_selected_candidates_live.csv',
+        isSyntheticAnalytics
+          ? 'evbharat_selected_candidates_synthetic_opt_in.csv'
+          : 'evbharat_selected_candidates_live.csv',
         header + body,
         'text/csv;charset=utf-8;'
       );
@@ -539,9 +561,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     }
 
     setExportError(
-      `Site Recommendations CSV unavailable: ${
-        backendData.optimisationError?.message ?? '/api/v1/optimisation/run is currently unavailable.'
-      } Demo fixtures are never exported in Real-Data Mode.`
+      !optGate.eligible && optGate.message
+        ? `Site Recommendations CSV unavailable: ${optGate.message}`
+        : `Site Recommendations CSV unavailable: ${
+            backendData.optimisationError?.message ??
+            '/api/v1/optimisation/run is currently unavailable.'
+          } Demo fixtures are never exported in Real-Data Mode.`
     );
   };
 
@@ -555,6 +580,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
   const exportBackendGeoJson = async () => {
     setExportError(null);
+    if (!exportSupport.supported) {
+      setExportError(
+        exportSupport.reason ??
+          'Backend GeoJSON optimisation export is disabled until backend integration is available.'
+      );
+      return;
+    }
     setExportingKey('backend-geojson');
     try {
       const res = await exportOptimisationGeoJsonResult(scenarioPayload);
@@ -575,6 +607,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
   const exportBackendCsv = async () => {
     setExportError(null);
+    if (!exportSupport.supported) {
+      setExportError(
+        exportSupport.reason ??
+          'Backend CSV optimisation export is disabled until backend integration is available.'
+      );
+      return;
+    }
     setExportingKey('backend-csv');
     try {
       const res = await downloadOptimisationCsvResult(scenarioPayload);
@@ -618,23 +657,41 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const exportCards = [
     {
       key: 'backend-geojson',
-      title: 'Backend MCLP GeoJSON Export',
-      desc: `Live POST ${API_BASE_URL}/api/v1/exports/optimisation/geojson for active scenario (₹${budgetLakh} L / ${maxTravelMinutes} min / ${avgSpeedKmph} km/h).`,
-      btnLabel: exportingKey === 'backend-geojson' ? 'Exporting...' : 'Export API GeoJSON',
-      badge: 'Live FastAPI',
+      title: exportSupport.supported
+        ? 'Demo-Only MCLP GeoJSON Export'
+        : 'Backend MCLP GeoJSON Export',
+      desc: exportSupport.supported
+        ? `Illustrative Demo-only POST ${API_BASE_URL}/api/v1/exports/optimisation/geojson with include_synthetic=true (₹${budgetLakh} L / ${maxTravelMinutes} min / ${avgSpeedKmph} km/h). Not persisted-run recommendations.`
+        : exportSupport.reason ??
+          'Backend GeoJSON optimisation export is disabled until backend analytics export integration is available.',
+      btnLabel: !exportSupport.supported
+        ? 'Export Unavailable'
+        : exportingKey === 'backend-geojson'
+        ? 'Exporting...'
+        : 'Export Demo GeoJSON',
+      badge: exportSupport.supported ? 'Demo Only (Synthetic)' : 'Export Disabled',
       icon: Download,
       action: exportBackendGeoJson,
-      disabled: isOptUpdating,
+      disabled: !exportSupport.supported || isOptUpdating,
     },
     {
       key: 'backend-csv',
-      title: 'Backend MCLP CSV Export',
-      desc: `Live POST ${API_BASE_URL}/api/v1/exports/optimisation/csv for ₹${budgetLakh} L / ${maxTravelMinutes} min / ${avgSpeedKmph} km/h.`,
-      btnLabel: exportingKey === 'backend-csv' ? 'Exporting...' : 'Export API CSV',
-      badge: 'Live FastAPI',
+      title: exportSupport.supported
+        ? 'Demo-Only MCLP CSV Export'
+        : 'Backend MCLP CSV Export',
+      desc: exportSupport.supported
+        ? `Illustrative Demo-only POST ${API_BASE_URL}/api/v1/exports/optimisation/csv with include_synthetic=true (₹${budgetLakh} L / ${maxTravelMinutes} min / ${avgSpeedKmph} km/h). Not persisted-run recommendations.`
+        : exportSupport.reason ??
+          'Backend CSV optimisation export is disabled until backend analytics export integration is available.',
+      btnLabel: !exportSupport.supported
+        ? 'Export Unavailable'
+        : exportingKey === 'backend-csv'
+        ? 'Exporting...'
+        : 'Export Demo CSV',
+      badge: exportSupport.supported ? 'Demo Only (Synthetic)' : 'Export Disabled',
       icon: FileSpreadsheet,
       action: exportBackendCsv,
-      disabled: isOptUpdating,
+      disabled: !exportSupport.supported || isOptUpdating,
     },
     {
       key: 'stations-csv',
@@ -675,6 +732,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         ? 'Illustrative Demo'
         : isAnalyticsMock
         ? 'Contract Mock'
+        : isSyntheticAnalytics
+        ? 'Synthetic Opt-In'
         : hasAnalyticsRun
         ? 'Persisted Run'
         : hasLiveZones
@@ -692,7 +751,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         : isOptUpdating
         ? 'Recalculating active scenario — wait for the updated solve so stale results are not exported.'
         : hasLiveOpt && activeOpt
-        ? `Exports the ${siteCountDisplay} synced backend MCLP selected candidates (₹${budgetLakh} L / ${maxTravelMinutes} min / ${avgSpeedKmph} km/h · ${activeOpt.coverage_percentage.toFixed(1)}% coverage) with full provenance.`
+        ? `Exports the ${siteCountDisplay} synced backend MCLP selected candidates (₹${budgetLakh} L / ${maxTravelMinutes} min / ${avgSpeedKmph} km/h · ${activeOpt.coverage_percentage.toFixed(1)}% coverage) with full analytics context.`
+        : !optGate.eligible && optGate.message
+        ? optGate.message
         : 'Optimisation endpoint unavailable — demo fixtures are never exported in Real-Data Mode.',
       btnLabel: isOptUpdating ? 'Recalculating…' : 'Export Sites CSV',
       badge: demoMode
@@ -700,7 +761,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         : isOptUpdating
         ? 'Syncing Scenario'
         : hasLiveOpt
-        ? 'Live MCLP'
+        ? isSyntheticAnalytics
+          ? 'Synthetic MCLP'
+          : 'Live MCLP'
+        : !optGate.eligible
+        ? 'Run Required'
         : 'API Unavailable',
       icon: Download,
       action: exportSitesCsv,
@@ -714,10 +779,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       badge: 'Browser Print',
       icon: FileText,
       action: () =>
-        handlePrintPdf(
-          'exec-pdf',
-          `Executive Summary Brief (${demoMode ? 'Illustrative Demo Mode' : 'Real-Data Mode'})`
-        ),
+        handlePrintPdf('exec-pdf', `Executive Summary Brief (${displayMode.label})`),
       disabled: isOptUpdating,
     },
     {
@@ -730,9 +792,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       action: () =>
         handlePrintPdf(
           'gap-pdf',
-          `Charging Gap Assessment Report — Weighted GAI (${
-            demoMode ? 'Illustrative Demo Mode' : 'Real-Data Mode'
-          })`
+          `Charging Gap Assessment Report — Weighted GAI (${displayMode.label})`
         ),
       disabled: isOptUpdating,
     },
@@ -742,11 +802,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     <div className="space-y-5 print-report-root">
       {/* Navy Header Band */}
       <section
-        className={`rounded-2xl border p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md print-header-band print-avoid-break ${
-          demoMode
-            ? 'border-purple-700/60 bg-gradient-to-r from-[#0a1d42] via-[#1c2563] to-[#2e1659]'
-            : 'border-[#163469] bg-gradient-to-r from-[#0a1d42] via-[#102c5e] to-[#0c244f]'
-        }`}
+        className={`rounded-2xl border p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md print-header-band print-avoid-break ${displayMode.headerGradientClass}`}
       >
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -755,13 +811,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               Stage 4 · Audit-Ready Evidence Exports
             </div>
             <span
-              className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${
-                demoMode
-                  ? 'border-purple-300/40 bg-purple-500/30 text-purple-100'
-                  : 'border-sky-300/40 bg-sky-500/20 text-sky-100'
-              }`}
+              className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${displayMode.heroBadgeClass}`}
             >
-              {demoMode ? 'Illustrative Demo Mode' : 'Real-Data Mode'}
+              {displayMode.label}
             </span>
           </div>
           <h1 className="text-xl sm:text-2xl font-bold text-white mt-0.5">
@@ -794,7 +846,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </div>
           <div>
             <div className="text-sm font-extrabold text-rose-300">{highGapDisplay}</div>
-            <div className="text-[10px] text-slate-300">High Gap (GAI)</div>
+            <div className="text-[10px] text-slate-300">
+              High Gap (GAI ≥ {GAI_CLASSIFICATION_THRESHOLDS.HIGH_MIN})
+            </div>
           </div>
         </div>
       </section>
@@ -970,7 +1024,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 {demoMode
                   ? 'Illustrative Demo Mode (Local Pilot Fixtures)'
                   : isAnalyticsMock
-                  ? 'Real-Data Mode (Isolated Contract Mock Analytics)'
+                  ? 'Isolated Contract Mock (Not Live Backend Analytics)'
+                  : isSyntheticAnalytics
+                  ? 'Synthetic Analytics (Opt-In · include_synthetic=true)'
                   : 'Real-Data Mode'}
               </b>{' '}
               · Last API Sync: <b>{backendData.lastSyncedAt ?? 'Unavailable'}</b>
@@ -1086,6 +1142,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             ? `This report includes ${
                 isAnalyticsMock
                   ? 'Isolated Contract Mock analytics fixtures (NOT live backend analytics)'
+                  : isSyntheticAnalytics
+                  ? 'persisted synthetic analytics results (opt-in include_synthetic=true; not pure Real-Data Mode)'
                   : 'persisted backend analytics results'
               } from run_id ${analytics.activeRun.run_id} (model_version=${
                 analytics.activeRun.model_version
@@ -1108,6 +1166,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 ? 'Status: Recalculating…'
                 : hasLiveOpt && activeOpt
                 ? `Solver: ${activeOpt.solver_status} · Routing: ${activeOpt.routing_method ?? 'Unavailable'} · Coverage: ${activeOpt.coverage_percentage.toFixed(1)}%`
+                : !optGate.eligible
+                ? 'Status: Gated (Complete Run Required)'
                 : 'Status: Unavailable'}
             </span>
           </div>
@@ -1159,6 +1219,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 ? 'Recalculating live MCLP optimisation for the updated scenario parameters…'
                 : hasLiveOpt && activeOpt
                 ? '0 candidate hubs selected for this budget scenario.'
+                : !optGate.eligible && optGate.message
+                ? optGate.message
                 : 'Live MCLP optimisation results: Unavailable.'}
             </div>
           )}
@@ -1333,10 +1395,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
       <div className="no-print rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 flex items-center gap-2 text-xs text-emerald-900">
         <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
-        The Backend MCLP GeoJSON/CSV export cards call live FastAPI endpoints on{' '}
-        <span className="font-mono font-semibold">{API_BASE_URL}</span>; Station Registry, Zone
-        Analysis, Site Shortlist CSVs, and PDF briefs preserve data mode, provenance columns, and
-        explicit <b>Unavailable</b> values.
+        The Demo-Only MCLP GeoJSON/CSV exports call{' '}
+        <span className="font-mono font-semibold">{API_BASE_URL}</span> exclusively in Demo Mode (
+        <code>include_synthetic=true</code>) and are disabled for persisted-run recommendations
+        until backend analytics export integration lands; Station Registry, Zone Analysis, Site
+        Shortlist CSVs, and PDF briefs preserve data mode, provenance columns, and explicit{' '}
+        <b>Unavailable</b> values.
       </div>
     </div>
   );

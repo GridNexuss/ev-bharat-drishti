@@ -47,10 +47,11 @@ const zoneVm = analytics
 - `tier`: `{ label, color, badgeClass }` or `null` (use neutral/unranked styling when `null`)
 - `calculationStatus`, `dataStatus`, `isSynthetic`, `missingComponents`, `sourceNames`, `qaFlags`
 
-## Provenance & Display Rules for `MapsView`
+## Provenance, Mode & Optimization Rules for `MapsView`
 
-1. **No client-side recalculation**: Never compute `gai_score`, `deficit_kwh_day`, or `ev_to_charger_ratio` in `MapsView`; read persisted fields from `zoneVm.metrics`.
-2. **Null preservation**: Render `null` metrics as `Unavailable` (never `0`). When `charger_count === 0`, preserve `ev_to_charger_ratio === null` as `Unavailable`.
-3. **Choropleth styling**: Color zones by `zoneVm.tier.color` only when `zoneVm.isRankable === true`. Render `incomplete`, `unavailable`, or no-run zones with a distinct neutral/unranked fill and label their `calculation_status` and `missing_components` in tooltips/drawers.
-4. **Synthetic & mock labels**: Keep `data_status`, `is_synthetic`, `source_names`, and `qa_flags` visible in popups/drawers. Whenever `analytics.sourceMode === 'mock'`, explicitly badge the layer as `Isolated Contract Mock`.
-5. **Testing locally before backend POST orchestration lands**: Switch the top `Analytics Run` bar to `Contract Mock` (`Mixed`, `All Complete`, or `All Unavailable` presets) or pass `?run_id=<persisted-uuid>` in the URL to test against live `GET /api/v1/analytics/runs/{run_id}` and `GET /api/v1/zones/metrics?run_id=...`.
+1. **No client-side recalculation**: Never compute `gai_score`, `deficit_kwh_day`, or `ev_to_charger_ratio` in `MapsView`; read persisted fields from `zoneVm.metrics` so map metrics match Demand and GAI 1-to-1.
+2. **Null preservation**: Render `null` metrics as `Unavailable` (never `0`). When `charger_count === 0`, preserve `ev_to_charger_ratio === null` as `N/A (0 chg)`.
+3. **Standardized GAI thresholds**: Use `GAI_CLASSIFICATION_THRESHOLDS` (`High Gap >= 70`, `Moderate Gap 50–69`, `Low Gap < 50`) via `getPersistedGaiTier` / `getZoneAnalyticsForMap` across Maps, Overview, GAI, and Reports. Format persisted scores to 1 decimal via `formatPersistedGaiScore`.
+4. **Choropleth styling**: Color zones by `zoneVm.tier.color` only when `zoneVm.isRankable === true`. Render `incomplete`, `unavailable`, or no-run zones with a distinct neutral/unranked fill and label their `calculation_status` and `missing_components` in tooltips/drawers.
+5. **Truthful mode labels**: Read `backendData.displayMode` (`getEffectiveDisplayMode`) so synthetic analytics (`include_synthetic=true` or synthetic zone records) and `Isolated Contract Mock` runs are NEVER shown under misleading `Real-Data Mode` labels.
+6. **Gated MCLP & stale clearing**: `MapsView` consumes `backendData.activeOptimisation` only when `backendData.optimisationGate.eligible === true` (a complete live persisted analytics run with verifiable provenance). Stale optimisation results are immediately cleared whenever the active run, synthetic opt-in, source mode, or Real/Demo mode changes.

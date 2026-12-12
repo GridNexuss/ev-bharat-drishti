@@ -14,7 +14,10 @@ import {
 import { AnalyticsRunState } from '../hooks/useAnalyticsRun';
 import { ISOLATED_MOCK_PRESETS } from '../mocks/analyticsMocks';
 import { AnalyticsMockPresetId } from '../types/analytics';
-import { getCalculationStatusMeta } from '../utils/analyticsDisplay';
+import {
+  evaluateAnalyticsRunProvenance,
+  getCalculationStatusMeta,
+} from '../utils/analyticsDisplay';
 
 interface AnalyticsRunBarProps {
   analytics: AnalyticsRunState;
@@ -37,6 +40,12 @@ export const AnalyticsRunBar: React.FC<AnalyticsRunBarProps> = ({ analytics }) =
 
   const isMock = analytics.sourceMode === 'mock';
   const isSyntheticOptIn = analytics.includeSynthetic === true;
+  const activeRunProvenance = evaluateAnalyticsRunProvenance(
+    analytics.activeRun,
+    analytics.zoneMetrics,
+    analytics.sourceMode
+  );
+  const isSyntheticActiveRun = !isMock && analytics.activeRun !== null && activeRunProvenance.isSyntheticRun;
   const calcBadge = analytics.calculationStatus
     ? getCalculationStatusMeta(analytics.calculationStatus)
     : null;
@@ -45,7 +54,7 @@ export const AnalyticsRunBar: React.FC<AnalyticsRunBarProps> = ({ analytics }) =
     <section
       aria-label="Persisted Analytics Run Controls"
       className={`no-print rounded-xl border px-4 py-2.5 text-xs space-y-2 ${
-        isMock
+        isMock || isSyntheticActiveRun
           ? 'border-purple-300 bg-purple-50/70 text-purple-950'
           : 'border-slate-200 bg-white text-[#0b1f44] shadow-sm'
       }`}
@@ -94,6 +103,12 @@ export const AnalyticsRunBar: React.FC<AnalyticsRunBarProps> = ({ analytics }) =
           {isMock && (
             <span className="rounded-full border border-purple-300 bg-purple-100 px-2 py-0.5 text-[10px] font-bold text-purple-900">
               Isolated Contract Mock · Not Live Backend
+            </span>
+          )}
+
+          {isSyntheticActiveRun && (
+            <span className="rounded-full border border-purple-300 bg-purple-100 px-2 py-0.5 text-[10px] font-bold text-purple-900">
+              Synthetic Analytics (Opt-In) · Not Pure Real Data
             </span>
           )}
 

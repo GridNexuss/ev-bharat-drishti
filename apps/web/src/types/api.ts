@@ -146,6 +146,8 @@ export interface PuneOptimisationRequest {
   budget_inr: number;
   max_travel_minutes: number;
   avg_speed_kmph: number;
+  analytics_run_id?: string | null;
+  include_synthetic?: boolean;
 }
 
 export interface SelectedCandidate {
@@ -179,6 +181,20 @@ export interface MCLPResult {
   max_travel_minutes?: number;
   avg_speed_kmph?: number;
   model_note?: string;
+  /** PR #65 integrated analytics & provenance fields */
+  analytics_run_id?: string | null;
+  analytics_engine_model_version?: string | null;
+  gai_model_version?: string | null;
+  input_mode?: 'real_data' | 'illustrative_demo' | string;
+  candidate_dataset_version?: string;
+  candidate_dataset_data_status?: 'observed' | 'estimated' | 'synthetic_demo' | string;
+  candidate_dataset_is_synthetic?: boolean;
+  candidate_pilot_geography?: string;
+  candidate_crs?: string;
+  geography_source_ids?: string[];
+  geography_source_names?: string[];
+  geography_data_status?: string;
+  geography_is_synthetic?: boolean;
 }
 
 export interface RecommendedHubFeature {

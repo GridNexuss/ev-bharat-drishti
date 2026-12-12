@@ -41,6 +41,14 @@ export const DataInfoTooltip: React.FC<DataInfoTooltipProps> = ({
   const hasLiveStations = Boolean(backendData?.stations);
   const liveZoneCount =
     backendData?.zones?.pagination?.total ?? backendData?.zones?.features.length ?? null;
+  const effectiveDisplayMode = backendData?.displayMode;
+  const isNonRealMode = demoMode || Boolean(effectiveDisplayMode?.isSyntheticOrMock);
+  const modeShortLabel = demoMode
+    ? 'Demo'
+    : effectiveDisplayMode?.shortLabel ?? 'Real Data';
+  const modeFullLabel = demoMode
+    ? 'Illustrative Demo Mode'
+    : effectiveDisplayMode?.label ?? 'Real-Data Mode';
 
   return (
     <div
@@ -64,12 +72,12 @@ export const DataInfoTooltip: React.FC<DataInfoTooltipProps> = ({
         <span>Provenance</span>
         <span
           className={`hidden sm:inline text-[10px] font-mono rounded-md px-1.5 py-0.5 border ${
-            demoMode
+            isNonRealMode
               ? 'text-purple-700 bg-purple-50 border-purple-200'
               : 'text-emerald-700 bg-emerald-50 border-emerald-200'
           }`}
         >
-          {demoMode ? 'Demo' : 'Real Data'}
+          {modeShortLabel}
         </span>
       </button>
 
@@ -88,7 +96,7 @@ export const DataInfoTooltip: React.FC<DataInfoTooltipProps> = ({
               </div>
               <div className="flex items-center gap-1.5 text-[11px] text-emerald-700 mt-1 font-medium">
                 <Clock className="h-3 w-3" />
-                Mode: <b>{demoMode ? 'Illustrative Demo Mode' : 'Real-Data Mode'}</b>
+                Mode: <b>{modeFullLabel}</b>
                 {backendData?.lastSyncedAt ? ` · Synced ${backendData.lastSyncedAt}` : ''}
               </div>
             </div>
@@ -127,6 +135,8 @@ export const DataInfoTooltip: React.FC<DataInfoTooltipProps> = ({
               <div className="font-bold">
                 {backendData.analytics.sourceMode === 'mock'
                   ? 'Isolated Contract Mock Run'
+                  : backendData.analyticsProvenance.isSyntheticRun
+                  ? 'Synthetic Analytics Run (Opt-In)'
                   : 'Persisted Analytics Run'}
               </div>
               <div className="font-mono text-[10px] break-all">

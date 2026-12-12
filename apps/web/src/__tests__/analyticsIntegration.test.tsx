@@ -15,7 +15,11 @@ import {
   resetAnalyticsMockStore,
 } from '../mocks/analyticsMocks';
 import { GeoJSONFeatureCollection, ZoneFeature } from '../types/api';
-import { getZoneAnalyticsForMap } from '../utils/analyticsDisplay';
+import {
+  evaluateAnalyticsRunProvenance,
+  getEffectiveDisplayMode,
+  getZoneAnalyticsForMap,
+} from '../utils/analyticsDisplay';
 
 function makeCanonicalZonesCollection(): GeoJSONFeatureCollection<ZoneFeature> {
   const names: Record<string, string> = {
@@ -91,6 +95,17 @@ function makeBackendDataStub(analyticsOverrides: Partial<AnalyticsRunState>): Ba
     ...analyticsOverrides,
   };
 
+  const analyticsProvenance = evaluateAnalyticsRunProvenance(
+    baseAnalytics.activeRun,
+    baseAnalytics.zoneMetrics,
+    baseAnalytics.sourceMode
+  );
+  const displayMode = getEffectiveDisplayMode({
+    demoMode: false,
+    analyticsSourceMode: baseAnalytics.sourceMode,
+    isSyntheticRun: analyticsProvenance.isSyntheticRun,
+  });
+
   return {
     loading: false,
     lastSyncedAt: '12:00:00',
@@ -105,8 +120,16 @@ function makeBackendDataStub(analyticsOverrides: Partial<AnalyticsRunState>): Ba
     },
     stationsError: null,
     scenario: DEFAULT_OPTIMISATION_SCENARIO,
-    scenarioRequest: { budget_inr: 25000000, max_travel_minutes: 15, avg_speed_kmph: 25 },
-    currentScenarioKey: '25000000|15|25',
+    scenarioRequest: {
+      budget_inr: 25000000,
+      max_travel_minutes: 15,
+      avg_speed_kmph: 25,
+      include_synthetic: analyticsProvenance.isSyntheticRun,
+      ...(baseAnalytics.sourceMode === 'live' && baseAnalytics.activeRun
+        ? { analytics_run_id: baseAnalytics.activeRun.run_id }
+        : {}),
+    },
+    currentScenarioKey: '25000000|15|25|none|real|live_ui|live',
     updateScenario: vi.fn(),
     resetScenario: vi.fn(),
     activeOptimisation: null,
@@ -114,6 +137,19 @@ function makeBackendDataStub(analyticsOverrides: Partial<AnalyticsRunState>): Ba
     defaultOptimisation: null,
     optimisationLoading: false,
     optimisationError: null,
+    optimisationGate: {
+      eligible: false,
+      reasonCode: baseAnalytics.sourceMode === 'mock' ? 'mock_analytics' : 'no_active_run',
+      message:
+        baseAnalytics.sourceMode === 'mock'
+          ? 'MCLP recommendations require a live persisted analytics run (disabled for Isolated Contract Mock runs).'
+          : 'MCLP recommendations require a compatible active analytics run. Run Analytics or load a complete persisted run_id above.',
+    },
+    optimisationExportSupport: {
+      supported: false,
+      reason:
+        'Backend CSV/GeoJSON optimisation exports are disabled until backend analytics export integration is available.',
+    },
     rerunOptimisation: vi.fn(),
     isApiReachable: true,
     isDbConnected: true,
@@ -130,6 +166,8 @@ function makeBackendDataStub(analyticsOverrides: Partial<AnalyticsRunState>): Ba
       publicAccessCount: 16,
     },
     analytics: baseAnalytics,
+    analyticsProvenance,
+    displayMode,
     analyticsRunId: baseAnalytics.activeRunId,
     setAnalyticsRunId: vi.fn(),
     analyticsRun: baseAnalytics.activeRun,
@@ -358,7 +396,7 @@ describe('Frontend Views — Persisted Analytics Integration', () => {
 
     expect(screen.getByText(/85\.2 \/ 100/)).toBeInTheDocument();
     expect(screen.getByText(/4 zone\(s\) unranked/i)).toBeInTheDocument();
-    expect(screen.getByText(/Isolated Contract Mock/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Isolated Contract Mock/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Partial: 8\/10 zones reported/i)).toBeInTheDocument();
 
     // 4. All-unavailable run preserves Unavailable (never 0)

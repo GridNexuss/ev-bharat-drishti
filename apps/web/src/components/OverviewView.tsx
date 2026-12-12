@@ -33,11 +33,13 @@ import {
 } from '../data/puneData';
 import { BackendDataState } from '../hooks/useBackendData';
 import {
+  GAI_CLASSIFICATION_THRESHOLDS,
   formatAnalyticsNumber,
   formatPersistedGaiScore,
   getAnalyticsDataStatusMeta,
   getCalculationStatusMeta,
   getPersistedGaiTier,
+  isHighGapGaiScore,
   summarizePersistedMetric,
 } from '../utils/analyticsDisplay';
 
@@ -68,9 +70,12 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const hasLiveStations = backendData.stations !== null;
   const hasLiveZones = backendData.zones !== null;
   const activeOpt = backendData.activeOptimisation;
-  const hasLiveOpt = activeOpt !== null && !backendData.optimisationLoading;
-  const isOptUpdating = backendData.optimisationLoading;
+  const optGate = backendData.optimisationGate;
+  const isOptUpdating = !demoMode && backendData.optimisationLoading;
+  const hasLiveOpt = !demoMode && optGate.eligible && activeOpt !== null && !isOptUpdating;
   const { budgetLakh, maxTravelMinutes, avgSpeedKmph } = backendData.scenario;
+  const displayMode = backendData.displayMode;
+  const isSyntheticAnalytics = !demoMode && displayMode.id === 'synthetic_analytics';
 
   const liveZoneCount = hasLiveZones
     ? backendData.zones?.pagination?.total ?? backendData.zones?.features.length ?? 0
@@ -113,8 +118,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   );
   const persistedHighGapCount = useMemo(
     () =>
-      analytics.rankedCompleteZones.filter(
-        (z) => z.gai_score !== null && z.gai_score >= 60
+      analytics.rankedCompleteZones.filter((z) =>
+        isHighGapGaiScore(z.gai_score, z.calculation_status)
       ).length,
     [analytics.rankedCompleteZones]
   );
@@ -135,7 +140,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     const slow = PUNE_ZONES.reduce((acc, z) => acc + z.connectors.slow, 0);
     const fast = PUNE_ZONES.reduce((acc, z) => acc + z.connectors.fast, 0);
     const ultra = PUNE_ZONES.reduce((acc, z) => acc + z.connectors.ultra, 0);
-    const underserved = PUNE_ZONES.filter((z) => computeGaiScore(z, weights) >= 60).length;
+    const underserved = PUNE_ZONES.filter(
+      (z) => computeGaiScore(z, weights) >= GAI_CLASSIFICATION_THRESHOLDS.HIGH_MIN
+    ).length;
     const filteredSites = SITE_RECOMMENDATIONS.filter(
       (s) => selectedVehicle === 'All' || s.vehicleFocus.includes(selectedVehicle)
     );
@@ -200,19 +207,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   Pune District, Maharashtra — Pilot · Techfest IIT Bombay
                 </div>
                 <span
-                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold ${
-                    demoMode
-                      ? 'border-purple-300/40 bg-purple-500/25 text-purple-100'
-                      : isAnalyticsMock
-                      ? 'border-purple-300/40 bg-purple-500/25 text-purple-100'
-                      : 'border-sky-300/40 bg-sky-500/20 text-sky-100'
-                  }`}
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold ${displayMode.heroBadgeClass}`}
                 >
-                  {demoMode
-                    ? 'Illustrative Demo Mode'
-                    : isAnalyticsMock
-                    ? 'Real-Data Mode · Contract Mock Analytics'
-                    : 'Real-Data Mode'}
+                  {displayMode.label}
                 </span>
                 <DataInfoTooltip align="left" demoMode={demoMode} backendData={backendData} />
               </div>
@@ -222,7 +219,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               <p className="text-sm text-slate-200 leading-relaxed">
                 {demoMode
                   ? 'Illustrative Demo Mode showing modeled Pune pilot EV registrations, daily public charging demand, Weighted GAI rankings, and local candidate hubs.'
-                  : 'Real-Data Mode showing live PostGIS charging stations, canonical planning zones, and synchronized MCLP site optimisation. Unintegrated analytical metrics display as Unavailable.'}
+                  : isAnalyticsMock
+                  ? 'Isolated Contract Mock analytics active (not live backend analytics) alongside live PostGIS stations and canonical planning zones.'
+                  : isSyntheticAnalytics
+                  ? 'Synthetic Analytics (Opt-In) active — persisted run includes synthetic inputs and is labeled separately from pure Real-Data Mode.'
+                  : 'Real-Data Mode showing live PostGIS charging stations, canonical planning zones, and analytics-gated MCLP site optimisation. Unintegrated analytical metrics display as Unavailable.'}
               </p>
             </div>
 
@@ -251,6 +252,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   ? `Demo EV Fleet (${selectedVehicle})`
                   : isAnalyticsMock
                   ? 'EV Fleet (Contract Mock)'
+                  : isSyntheticAnalytics
+                  ? 'EV Fleet (Synthetic Opt-In)'
                   : 'EV Fleet (Persisted Run)'}
               </div>
               <div className="text-2xl sm:text-3xl font-black text-white tabular-nums mt-0.5">
@@ -291,6 +294,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   ? 'Demo Daily Public Load'
                   : isAnalyticsMock
                   ? 'Daily Load (Contract Mock)'
+                  : isSyntheticAnalytics
+                  ? 'Daily Load (Synthetic Opt-In)'
                   : 'Daily Public Load'}
               </div>
               <div className="text-2xl sm:text-3xl font-black text-emerald-300 tabular-nums mt-0.5">
@@ -329,7 +334,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
             <div className="rounded-xl bg-white/10 border border-white/15 px-4 py-3 backdrop-blur-sm">
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-                {demoMode ? 'Demo High-Gap Zones' : 'High-Gap Zones (GAI ≥ 60)'}
+                {demoMode
+                  ? `Demo High-Gap Zones (GAI ≥ ${GAI_CLASSIFICATION_THRESHOLDS.HIGH_MIN})`
+                  : `High-Gap Zones (GAI ≥ ${GAI_CLASSIFICATION_THRESHOLDS.HIGH_MIN})`}
               </div>
               <div className="text-2xl sm:text-3xl font-black text-amber-300 tabular-nums mt-0.5">
                 {demoMode ? (
@@ -376,6 +383,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
                 {demoMode
                   ? 'Demo MCLP Hubs (Pilot)'
+                  : isSyntheticAnalytics
+                  ? `Synthetic MCLP Hubs (₹${budgetLakh} L · ${maxTravelMinutes}m)`
                   : `Live MCLP Hubs (₹${budgetLakh} L · ${maxTravelMinutes}m)`}
               </div>
               <div className="text-2xl sm:text-3xl font-black text-emerald-300 tabular-nums mt-0.5">
@@ -398,6 +407,12 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   ? `Solving ₹${budgetLakh} L · ${maxTravelMinutes}m · ${avgSpeedKmph} km/h…`
                   : hasLiveOpt && activeOpt
                   ? `${activeOpt.coverage_percentage.toFixed(1)}% coverage (${activeOpt.covered_zone_ids.length} zones · ${avgSpeedKmph} km/h)`
+                  : !optGate.eligible
+                  ? optGate.reasonCode === 'mock_analytics'
+                    ? 'Disabled in Contract Mock'
+                    : optGate.reasonCode === 'run_not_complete'
+                    ? 'Complete analytics run required'
+                    : 'Active complete run required'
                   : 'Optimisation API unavailable'}
               </div>
             </div>
@@ -617,7 +632,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
           <div className="mt-2 text-xs text-slate-600 font-medium">
             {demoMode
-              ? 'Demo zones with Weighted GAI ≥ 60'
+              ? `Demo zones with Weighted GAI ≥ ${GAI_CLASSIFICATION_THRESHOLDS.HIGH_MIN}`
               : hasAnalyticsRun
               ? `${analytics.statusCounts.incomplete} incomplete · ${analytics.statusCounts.unavailable} unavailable`
               : hasLiveZones
@@ -653,6 +668,12 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               <span className="text-sky-700">Recalculating scenario…</span>
             ) : hasLiveOpt && activeOpt ? (
               `₹${(activeOpt.total_cost_inr / 100000).toFixed(1)} L allocated (${maxTravelMinutes}m · ${avgSpeedKmph} km/h)`
+            ) : !optGate.eligible ? (
+              <span className="text-slate-500 font-medium">
+                {optGate.reasonCode === 'mock_analytics'
+                  ? 'Requires live analytics run'
+                  : 'Gated on complete analytics run'}
+              </span>
             ) : (
               <span className="text-amber-700 font-medium">Optimisation API unavailable</span>
             )}
@@ -1211,10 +1232,16 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             )
           ) : (
             <div className="rounded-xl border border-dashed border-amber-300 bg-amber-50/60 p-6 text-center text-xs text-amber-950 space-y-2">
-              <div className="font-bold">Live MCLP recommendations unavailable</div>
+              <div className="font-bold">
+                {!optGate.eligible
+                  ? 'MCLP recommendations gated on compatible analytics run'
+                  : 'Live MCLP recommendations unavailable'}
+              </div>
               <p>
-                {backendData.optimisationError?.message ??
-                  'The optimisation endpoint did not return a result. Local demo recommendations are never substituted in Real-Data Mode.'}
+                {!optGate.eligible
+                  ? optGate.message
+                  : backendData.optimisationError?.message ??
+                    'The optimisation endpoint did not return a result. Local demo recommendations are never substituted in Real-Data Mode.'}
               </p>
             </div>
           )}

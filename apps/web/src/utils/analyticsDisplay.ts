@@ -1,9 +1,58 @@
 import {
   AnalyticsCalculationStatus,
   AnalyticsDataStatus,
+  AnalyticsSourceMode,
   GAIComponentName,
+  StoredAnalyticsRunResponse,
   ZoneAnalyticsMetrics,
 } from '../types/analytics';
+
+/**
+ * Standardized GAI priority classification thresholds shared across all dashboards
+ * (Maps, Overview, GAI, and Reports):
+ * - High Gap: score >= 70
+ * - Moderate Gap: 50 <= score < 70
+ * - Low Gap: score < 50
+ */
+export const GAI_CLASSIFICATION_THRESHOLDS = {
+  HIGH_MIN: 70,
+  MODERATE_MIN: 50,
+} as const;
+
+export type EffectiveDisplayModeId =
+  | 'real_data'
+  | 'synthetic_analytics'
+  | 'contract_mock'
+  | 'illustrative_demo';
+
+export interface EffectiveDisplayModeMeta {
+  id: EffectiveDisplayModeId;
+  /** Full banner / header label (never labels synthetic or mock analytics as "Real Data") */
+  label: string;
+  /** Compact sidebar / pill badge label */
+  shortLabel: string;
+  /** Machine-readable provenance token for CSV/audit exports */
+  csvDataMode: 'real_data' | 'synthetic_analytics_opt_in' | 'isolated_contract_mock' | 'illustrative_demo';
+  /** True only when strictly in Real-Data Mode without synthetic or mock analytics */
+  isRealData: boolean;
+  /** True when synthetic or mock analytics are active outside Demo Mode */
+  isSyntheticOrMock: boolean;
+  headerGradientClass: string;
+  heroBadgeClass: string;
+  sidebarBadgeClass: string;
+}
+
+export interface AnalyticsRunProvenanceSummary {
+  isMock: boolean;
+  /** Verified boolean effective synthetic policy from run provenance/scenario snapshots, or null if missing/conflicting */
+  effectiveIncludeSynthetic: boolean | null;
+  hasConflictingProvenance: boolean;
+  hasSyntheticZoneMetrics: boolean;
+  /** True whenever the active run explicitly includes synthetic inputs or synthetic zone records */
+  isSyntheticRun: boolean;
+  /** True ONLY for live runs explicitly verified non-synthetic at both run and zone levels */
+  isVerifiedNonSynthetic: boolean;
+}
 
 export interface BadgeMeta {
   label: string;
@@ -102,6 +151,50 @@ export function formatPersistedGaiScore(
 }
 
 /**
+ * Classifies a numeric 0..100 GAI score using the standardized dashboard thresholds
+ * (High >= 70, Moderate 50-69, Low < 50).
+ */
+export function classifyGaiTier(score: number): PersistedGaiTier {
+  if (score >= GAI_CLASSIFICATION_THRESHOLDS.HIGH_MIN) {
+    return {
+      label: 'High Gap',
+      color: '#e11d48',
+      badgeClass: 'bg-rose-50 text-rose-700 border border-rose-200',
+    };
+  }
+  if (score >= GAI_CLASSIFICATION_THRESHOLDS.MODERATE_MIN) {
+    return {
+      label: 'Moderate Gap',
+      color: '#d97706',
+      badgeClass: 'bg-amber-50 text-amber-800 border border-amber-200',
+    };
+  }
+  return {
+    label: 'Low Gap',
+    color: '#059669',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+  };
+}
+
+/**
+ * Returns true when a persisted or demo GAI score meets the standardized High-Gap threshold (>= 70).
+ * For persisted metrics, pass `calculationStatus` so incomplete/unavailable zones never qualify.
+ */
+export function isHighGapGaiScore(
+  score: number | null | undefined,
+  calculationStatus?: AnalyticsCalculationStatus | null
+): boolean {
+  if (calculationStatus !== undefined && calculationStatus !== 'complete') {
+    return false;
+  }
+  return (
+    typeof score === 'number' &&
+    Number.isFinite(score) &&
+    score >= GAI_CLASSIFICATION_THRESHOLDS.HIGH_MIN
+  );
+}
+
+/**
  * Classifies a persisted GAI score into a visual priority tier ONLY when complete.
  * Never ranks or assigns tiers to incomplete or unavailable zones.
  */
@@ -117,24 +210,156 @@ export function getPersistedGaiTier(
   ) {
     return null;
   }
-  if (score >= 70) {
+  return classifyGaiTier(score);
+}
+
+/**
+ * Inspects persisted analytics run snapshots and zone metrics to determine effective synthetic
+ * provenance consistently across optimization gating, MapsView, and UI mode banners.
+ */
+export function evaluateAnalyticsRunProvenance(
+  run: StoredAnalyticsRunResponse | null,
+  zones: ZoneAnalyticsMetrics[],
+  sourceMode: AnalyticsSourceMode
+): AnalyticsRunProvenanceSummary {
+  const isMock = sourceMode === 'mock';
+  const hasSyntheticZoneMetrics = zones.some(
+    (z) => z.is_synthetic === true || z.data_status === 'synthetic'
+  );
+
+  if (!run) {
     return {
-      label: 'High Gap',
-      color: '#e11d48',
-      badgeClass: 'bg-rose-50 text-rose-700 border border-rose-200',
+      isMock,
+      effectiveIncludeSynthetic: null,
+      hasConflictingProvenance: false,
+      hasSyntheticZoneMetrics,
+      isSyntheticRun: hasSyntheticZoneMetrics,
+      isVerifiedNonSynthetic: false,
     };
   }
-  if (score >= 50) {
-    return {
-      label: 'Moderate Gap',
-      color: '#d97706',
-      badgeClass: 'bg-amber-50 text-amber-800 border border-amber-200',
-    };
-  }
+
+  const provSnapshot =
+    run.provenance_snapshot && typeof run.provenance_snapshot === 'object'
+      ? (run.provenance_snapshot as Record<string, unknown>)
+      : null;
+  const orchestration =
+    provSnapshot?.orchestration && typeof provSnapshot.orchestration === 'object'
+      ? (provSnapshot.orchestration as Record<string, unknown>)
+      : null;
+  const orchestrationEffective =
+    typeof orchestration?.effective_include_synthetic_inputs === 'boolean'
+      ? orchestration.effective_include_synthetic_inputs
+      : null;
+
+  const scenarioSnapshot =
+    run.scenario_snapshot && typeof run.scenario_snapshot === 'object'
+      ? (run.scenario_snapshot as Record<string, unknown>)
+      : null;
+  const effectiveScenarioProv =
+    scenarioSnapshot?.effective_provenance &&
+    typeof scenarioSnapshot.effective_provenance === 'object'
+      ? (scenarioSnapshot.effective_provenance as Record<string, unknown>)
+      : null;
+  const scenarioEffective =
+    typeof effectiveScenarioProv?.include_synthetic_inputs === 'boolean'
+      ? effectiveScenarioProv.include_synthetic_inputs
+      : null;
+
+  const hasConflictingProvenance =
+    orchestrationEffective !== null &&
+    scenarioEffective !== null &&
+    orchestrationEffective !== scenarioEffective;
+
+  const effectiveIncludeSynthetic = hasConflictingProvenance
+    ? null
+    : orchestrationEffective ?? scenarioEffective;
+
+  const requestSynthetic = run.request_snapshot?.include_synthetic === true;
+  const isSyntheticRun =
+    effectiveIncludeSynthetic === true || requestSynthetic || hasSyntheticZoneMetrics;
+
+  const isVerifiedNonSynthetic =
+    !isMock &&
+    !hasConflictingProvenance &&
+    effectiveIncludeSynthetic === false &&
+    !requestSynthetic &&
+    !hasSyntheticZoneMetrics;
+
   return {
-    label: 'Low Gap',
-    color: '#059669',
-    badgeClass: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+    isMock,
+    effectiveIncludeSynthetic,
+    hasConflictingProvenance,
+    hasSyntheticZoneMetrics,
+    isSyntheticRun,
+    isVerifiedNonSynthetic,
+  };
+}
+
+/**
+ * Resolves the truthful user-facing display mode across all views and exports.
+ * Synthetic analytics and Isolated Contract Mock runs are NEVER labeled as "Real Data".
+ */
+export function getEffectiveDisplayMode(params: {
+  demoMode: boolean;
+  analyticsSourceMode: AnalyticsSourceMode;
+  isSyntheticRun: boolean;
+}): EffectiveDisplayModeMeta {
+  if (params.demoMode) {
+    return {
+      id: 'illustrative_demo',
+      label: 'Illustrative Demo Mode',
+      shortLabel: 'Demo Mode',
+      csvDataMode: 'illustrative_demo',
+      isRealData: false,
+      isSyntheticOrMock: true,
+      headerGradientClass:
+        'border-purple-700/60 bg-gradient-to-r from-[#0a1d42] via-[#1c2563] to-[#2e1659]',
+      heroBadgeClass: 'border-purple-300/40 bg-purple-500/30 text-purple-100',
+      sidebarBadgeClass: 'bg-purple-500/30 text-purple-200 border border-purple-400/40',
+    };
+  }
+
+  if (params.analyticsSourceMode === 'mock') {
+    return {
+      id: 'contract_mock',
+      label: 'Isolated Contract Mock',
+      shortLabel: 'Contract Mock',
+      csvDataMode: 'isolated_contract_mock',
+      isRealData: false,
+      isSyntheticOrMock: true,
+      headerGradientClass:
+        'border-purple-700/60 bg-gradient-to-r from-[#0a1d42] via-[#1c2563] to-[#2e1659]',
+      heroBadgeClass: 'border-purple-300/40 bg-purple-500/30 text-purple-100',
+      sidebarBadgeClass: 'bg-purple-500/30 text-purple-200 border border-purple-400/40',
+    };
+  }
+
+  if (params.isSyntheticRun) {
+    return {
+      id: 'synthetic_analytics',
+      label: 'Synthetic Analytics (Opt-In)',
+      shortLabel: 'Synthetic Opt-In',
+      csvDataMode: 'synthetic_analytics_opt_in',
+      isRealData: false,
+      isSyntheticOrMock: true,
+      headerGradientClass:
+        'border-purple-700/60 bg-gradient-to-r from-[#0a1d42] via-[#24205c] to-[#3b1761]',
+      heroBadgeClass: 'border-purple-300/40 bg-purple-500/30 text-purple-100',
+      sidebarBadgeClass: 'bg-purple-500/30 text-purple-200 border border-purple-400/40',
+    };
+  }
+
+  return {
+    id: 'real_data',
+    label: 'Real-Data Mode',
+    shortLabel: 'Real Data',
+    csvDataMode: 'real_data',
+    isRealData: true,
+    isSyntheticOrMock: false,
+    headerGradientClass:
+      'border-[#163469] bg-gradient-to-r from-[#0a1d42] via-[#102c5e] to-[#0c244f]',
+    heroBadgeClass: 'border-sky-300/40 bg-sky-500/20 text-sky-100',
+    sidebarBadgeClass: 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/30',
   };
 }
 

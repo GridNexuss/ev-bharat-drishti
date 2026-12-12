@@ -13,6 +13,7 @@ import { PUNE_ZONES, computeGaiScore, getGapTier } from '../data/puneData';
 import { BackendDataState } from '../hooks/useBackendData';
 import { ZoneAnalyticsMetrics } from '../types/analytics';
 import {
+  GAI_CLASSIFICATION_THRESHOLDS,
   formatAnalyticsNumber,
   formatGaiComponentLabel,
   formatNormalizedScore,
@@ -60,9 +61,13 @@ export const GaiView: React.FC<GaiViewProps> = ({
 
   const tierCounts = useMemo(() => {
     return {
-      high: rankedZones.filter((r) => r.gai >= 70).length,
-      moderate: rankedZones.filter((r) => r.gai >= 50 && r.gai < 70).length,
-      low: rankedZones.filter((r) => r.gai < 50).length,
+      high: rankedZones.filter((r) => r.gai >= GAI_CLASSIFICATION_THRESHOLDS.HIGH_MIN).length,
+      moderate: rankedZones.filter(
+        (r) =>
+          r.gai >= GAI_CLASSIFICATION_THRESHOLDS.MODERATE_MIN &&
+          r.gai < GAI_CLASSIFICATION_THRESHOLDS.HIGH_MIN
+      ).length,
+      low: rankedZones.filter((r) => r.gai < GAI_CLASSIFICATION_THRESHOLDS.MODERATE_MIN).length,
     };
   }, [rankedZones]);
 
@@ -74,6 +79,8 @@ export const GaiView: React.FC<GaiViewProps> = ({
   const analytics = backendData.analytics;
   const hasAnalyticsRun = analytics.status === 'ready' && analytics.activeRun !== null;
   const isAnalyticsMock = analytics.sourceMode === 'mock';
+  const displayMode = backendData.displayMode;
+  const isSyntheticAnalytics = !demoMode && displayMode.id === 'synthetic_analytics';
   const analyticsRunBadge = analytics.calculationStatus
     ? getCalculationStatusMeta(analytics.calculationStatus)
     : null;
@@ -92,8 +99,8 @@ export const GaiView: React.FC<GaiViewProps> = ({
     let low = 0;
     for (const z of analytics.rankedCompleteZones) {
       if (z.gai_score === null) continue;
-      if (z.gai_score >= 70) high += 1;
-      else if (z.gai_score >= 50) moderate += 1;
+      if (z.gai_score >= GAI_CLASSIFICATION_THRESHOLDS.HIGH_MIN) high += 1;
+      else if (z.gai_score >= GAI_CLASSIFICATION_THRESHOLDS.MODERATE_MIN) moderate += 1;
       else low += 1;
     }
     return { high, moderate, low, unranked: analytics.unrankedZones.length };
@@ -189,13 +196,9 @@ export const GaiView: React.FC<GaiViewProps> = ({
 
     return (
       <div className="space-y-5">
-        {/* Navy Header Band — Real-Data / Persisted Analytics Mode */}
+        {/* Navy Header Band — Real-Data / Synthetic Opt-In / Contract Mock Analytics */}
         <section
-          className={`rounded-2xl border p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md ${
-            isAnalyticsMock
-              ? 'border-purple-700/60 bg-gradient-to-r from-[#0a1d42] via-[#1c2563] to-[#2e1659]'
-              : 'border-[#163469] bg-gradient-to-r from-[#0a1d42] via-[#102c5e] to-[#0c244f]'
-          }`}
+          className={`rounded-2xl border p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md ${displayMode.headerGradientClass}`}
         >
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -204,14 +207,12 @@ export const GaiView: React.FC<GaiViewProps> = ({
                 Stage 2 · Persisted Weighted Gap Assessment Index (0–100)
               </div>
               <span
-                className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${
-                  isAnalyticsMock
-                    ? 'border-purple-300/40 bg-purple-500/30 text-purple-100'
-                    : 'border-sky-300/40 bg-sky-500/20 text-sky-100'
-                }`}
+                className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${displayMode.heroBadgeClass}`}
               >
                 {isAnalyticsMock
                   ? 'Isolated Contract Mock · Not Live Backend'
+                  : isSyntheticAnalytics && analyticsRunBadge
+                  ? `Synthetic Analytics (Opt-In) · ${analyticsRunBadge.label}`
                   : hasAnalyticsRun && analyticsRunBadge
                   ? `Persisted Run · ${analyticsRunBadge.label}`
                   : 'Real-Data Mode · No Active Run'}
@@ -267,6 +268,15 @@ export const GaiView: React.FC<GaiViewProps> = ({
             <span>
               <b>Analytics retrieval failed:</b> {analytics.error.message}
             </span>
+          </div>
+        )}
+
+        {hasAnalyticsRun && isSyntheticAnalytics && (
+          <div className="rounded-xl border border-purple-300 bg-purple-50 px-4 py-2.5 text-xs text-purple-950">
+            <b>Synthetic Analytics Active (Opt-In):</b> Persisted GAI scores in run{' '}
+            <code className="font-mono">{analytics.activeRun?.run_id}</code> include synthetic
+            inputs (<code>include_synthetic=true</code>) and are displayed outside pure Real-Data
+            Mode.
           </div>
         )}
 

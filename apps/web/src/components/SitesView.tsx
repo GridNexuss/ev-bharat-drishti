@@ -81,6 +81,9 @@ export const SitesView: React.FC<SitesViewProps> = ({
   const liveOptResult = backendData.activeOptimisation;
   const optLoading = backendData.optimisationLoading;
   const optError = backendData.optimisationError;
+  const optGate = backendData.optimisationGate;
+  const exportSupport = backendData.optimisationExportSupport;
+  const displayMode = backendData.displayMode;
   const currentPayload = backendData.scenarioRequest;
 
   const zoneNameByCode = useMemo(() => {
@@ -94,6 +97,19 @@ export const SitesView: React.FC<SitesViewProps> = ({
   useEffect(() => {
     setVehicleFilter(selectedVehicle);
   }, [selectedVehicle]);
+
+  // Clear stale modals and export notices whenever data mode, active run, or scenario key changes
+  useEffect(() => {
+    setActiveCandidate(null);
+    setActiveFallbackSite(null);
+    setExportStatus(null);
+    setExportError(null);
+  }, [
+    demoMode,
+    backendData.analyticsRunId,
+    backendData.analytics.sourceMode,
+    backendData.optimisationScenarioKey,
+  ]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -109,6 +125,13 @@ export const SitesView: React.FC<SitesViewProps> = ({
   const handleExportGeoJson = async () => {
     setExportError(null);
     setExportStatus(null);
+    if (!exportSupport.supported) {
+      setExportError(
+        exportSupport.reason ??
+          'GeoJSON optimisation export is disabled until backend integration is available.'
+      );
+      return;
+    }
     setExportingType('geojson');
     try {
       const res = await exportOptimisationGeoJsonResult(currentPayload);
@@ -131,6 +154,13 @@ export const SitesView: React.FC<SitesViewProps> = ({
   const handleExportCsv = async () => {
     setExportError(null);
     setExportStatus(null);
+    if (!exportSupport.supported) {
+      setExportError(
+        exportSupport.reason ??
+          'CSV optimisation export is disabled until backend integration is available.'
+      );
+      return;
+    }
     setExportingType('csv');
     try {
       const res = await downloadOptimisationCsvResult(currentPayload);
@@ -222,9 +252,10 @@ export const SitesView: React.FC<SitesViewProps> = ({
     return sorted;
   }, [filteredFallbackSites, fallbackMclpSolution.selectedIds, budgetViewFilter]);
 
-  const isLiveMode = !demoMode && liveOptResult !== null && !optLoading;
+  const isLiveMode = !demoMode && optGate.eligible && liveOptResult !== null && !optLoading;
+  const isGatedOut = !demoMode && !optGate.eligible;
   const isOfflineFallback = demoMode;
-  const isSolverUnavailable = !demoMode && !isLiveMode && !optLoading;
+  const isSolverUnavailable = !demoMode && optGate.eligible && !isLiveMode && !optLoading;
 
   const liveDataStatuses = useMemo(() => {
     const statuses = Array.from(
@@ -264,11 +295,7 @@ export const SitesView: React.FC<SitesViewProps> = ({
     <div className="space-y-5">
       {/* Navy Header Band */}
       <section
-        className={`rounded-2xl border p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md ${
-          demoMode
-            ? 'border-purple-700/60 bg-gradient-to-r from-[#0a1d42] via-[#1c2563] to-[#2e1659]'
-            : 'border-[#163469] bg-gradient-to-r from-[#0a1d42] via-[#102c5e] to-[#0c244f]'
-        }`}
+        className={`rounded-2xl border p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md ${displayMode.headerGradientClass}`}
       >
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -279,13 +306,9 @@ export const SitesView: React.FC<SitesViewProps> = ({
                 : 'Live Backend MCLP Solver (POST /api/v1/optimisation/run)'}
             </div>
             <span
-              className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${
-                demoMode
-                  ? 'border-purple-300/40 bg-purple-500/30 text-purple-100'
-                  : 'border-sky-300/40 bg-sky-500/20 text-sky-100'
-              }`}
+              className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${displayMode.heroBadgeClass}`}
             >
-              {demoMode ? 'Illustrative Demo Mode' : 'Real-Data Mode'}
+              {displayMode.label}
             </span>
           </div>
           <h1 className="text-xl sm:text-2xl font-bold text-white">
@@ -310,7 +333,18 @@ export const SitesView: React.FC<SitesViewProps> = ({
             <span className="font-mono text-amber-200">
               {demoMode ? 'N/A' : liveGridFeasibilities ?? 'N/A'}
             </span>
-            ).
+            )
+            {!demoMode && currentPayload.analytics_run_id && (
+              <>
+                {' '}
+                · Run:{' '}
+                <span className="font-mono text-sky-200">
+                  {currentPayload.analytics_run_id.slice(0, 8)}…
+                </span>{' '}
+                (<code>include_synthetic={String(Boolean(currentPayload.include_synthetic))}</code>)
+              </>
+            )}
+            .
           </p>
         </div>
 
@@ -329,6 +363,8 @@ export const SitesView: React.FC<SitesViewProps> = ({
                 ? liveOptResult.solver_status.toUpperCase()
                 : optLoading
                 ? 'Recalculating…'
+                : isGatedOut
+                ? 'Gated'
                 : 'N/A'}
             </div>
           </div>
@@ -344,6 +380,8 @@ export const SitesView: React.FC<SitesViewProps> = ({
                 ? `${liveOptResult.selected_candidates.length} hubs · ${liveOptResult.coverage_percentage.toFixed(1)}% coverage`
                 : optLoading
                 ? 'Syncing scenario…'
+                : isGatedOut
+                ? 'Complete run required'
                 : 'N/A'}
             </div>
           </div>
@@ -360,8 +398,8 @@ export const SitesView: React.FC<SitesViewProps> = ({
         </div>
       </section>
 
-      {/* Error / Unavailable Alert (Real-Data Mode only) */}
-      {!demoMode && optError && (
+      {/* Error / Unavailable Alert (eligible live runs only) */}
+      {!demoMode && optGate.eligible && optError && (
         <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-950 shadow-sm">
           <div className="flex items-start gap-2.5">
             <AlertCircle className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
@@ -407,26 +445,44 @@ export const SitesView: React.FC<SitesViewProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
               <Cpu className="h-4 w-4 text-emerald-700" />
-              MCLP Scenario Parameters (POST /api/v1/optimisation/run)
+              {demoMode
+                ? 'Demo MCLP Scenario Parameters (Illustrative Synthetic Only)'
+                : 'MCLP Scenario Parameters (POST /api/v1/optimisation/run)'}
             </span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={handleExportGeoJson}
-                disabled={exportingType !== null || (!demoMode && optLoading)}
-                className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-600 hover:text-white disabled:opacity-50 transition"
+                disabled={
+                  !exportSupport.supported || exportingType !== null || (!demoMode && optLoading)
+                }
+                title={
+                  exportSupport.reason ??
+                  'Export illustrative demo-only MCLP sites as GeoJSON (include_synthetic=true; not persisted-run recommendations)'
+                }
+                className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-600 hover:text-white disabled:opacity-50 disabled:cursor-not-allowed transition"
               >
                 <Download className="h-3 w-3" />
-                {exportingType === 'geojson' ? 'Exporting…' : 'GeoJSON'}
+                {exportingType === 'geojson'
+                  ? 'Exporting…'
+                  : demoMode
+                  ? 'Demo GeoJSON'
+                  : 'GeoJSON'}
               </button>
               <button
                 type="button"
                 onClick={handleExportCsv}
-                disabled={exportingType !== null || (!demoMode && optLoading)}
-                className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-600 hover:text-white disabled:opacity-50 transition"
+                disabled={
+                  !exportSupport.supported || exportingType !== null || (!demoMode && optLoading)
+                }
+                title={
+                  exportSupport.reason ??
+                  'Export illustrative demo-only MCLP sites as CSV (include_synthetic=true; not persisted-run recommendations)'
+                }
+                className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-600 hover:text-white disabled:opacity-50 disabled:cursor-not-allowed transition"
               >
                 <FileSpreadsheet className="h-3 w-3" />
-                {exportingType === 'csv' ? 'Exporting…' : 'CSV'}
+                {exportingType === 'csv' ? 'Exporting…' : demoMode ? 'Demo CSV' : 'CSV'}
               </button>
               {exportStatus && (
                 <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700">
@@ -491,6 +547,12 @@ export const SitesView: React.FC<SitesViewProps> = ({
               />
             </div>
           </div>
+
+          {!exportSupport.supported && exportSupport.reason && (
+            <div className="rounded-lg border border-slate-200 bg-white/80 px-3 py-1.5 text-[11px] text-slate-600">
+              <b>Exports disabled:</b> {exportSupport.reason}
+            </div>
+          )}
 
           {exportError && (
             <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-[11px] text-amber-900">
@@ -709,6 +771,25 @@ export const SitesView: React.FC<SitesViewProps> = ({
             min · {avgSpeedKmph} km/h… (previous scenario results cleared to prevent stale display)
           </span>
         </div>
+      ) : isGatedOut ? (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center space-y-2.5 shadow-sm">
+          <AlertCircle className="h-6 w-6 text-slate-500 mx-auto" />
+          <div className="text-sm font-bold text-[#0b1f44]">
+            MCLP Recommendations Gated on Compatible Analytics Run
+          </div>
+          <p className="text-xs text-slate-600 max-w-lg mx-auto">
+            {optGate.message ??
+              'Run Analytics or load a complete persisted analytics run_id to generate MCLP site recommendations.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => onToggleDemoMode(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-purple-300 bg-purple-50 hover:bg-purple-100 px-3.5 py-1.5 text-xs font-bold text-purple-800 transition"
+          >
+            <FlaskConical className="h-3.5 w-3.5" />
+            Switch to Illustrative Demo Mode
+          </button>
+        </div>
       ) : isSolverUnavailable ? (
         <div className="rounded-2xl border border-dashed border-amber-300 bg-white p-10 text-center space-y-2.5 shadow-sm">
           <AlertCircle className="h-6 w-6 text-amber-600 mx-auto" />
@@ -734,7 +815,7 @@ export const SitesView: React.FC<SitesViewProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-xs text-slate-600">
               Showing <b className="text-[#0b1f44]">{displayedFallbackSites.length}</b> of{' '}
-              <b>{filteredFallbackSites.length}</b> offline synthetic fallback hubs ·{' '}
+              <b>{filteredFallbackSites.length}</b> illustrative demo hubs ·{' '}
               <span className="text-emerald-700 font-semibold">
                 {fallbackMclpSolution.count} funded
               </span>{' '}
@@ -792,7 +873,7 @@ export const SitesView: React.FC<SitesViewProps> = ({
                             {site.id}
                           </span>
                           <span className="rounded-full bg-purple-50 border border-purple-200 px-2 py-0.5 text-[10px] font-bold text-purple-800">
-                            Offline Fallback
+                            Illustrative Demo
                           </span>
                         </div>
                         <h3 className="text-base font-bold text-[#0b1f44] mt-1">{site.title}</h3>

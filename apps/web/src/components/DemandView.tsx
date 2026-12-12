@@ -164,6 +164,8 @@ export const DemandView: React.FC<DemandViewProps> = ({
   const analytics = backendData.analytics;
   const hasAnalyticsRun = analytics.status === 'ready' && analytics.activeRun !== null;
   const isAnalyticsMock = analytics.sourceMode === 'mock';
+  const displayMode = backendData.displayMode;
+  const isSyntheticAnalytics = !demoMode && displayMode.id === 'synthetic_analytics';
   const analyticsRunBadge = analytics.calculationStatus
     ? getCalculationStatusMeta(analytics.calculationStatus)
     : null;
@@ -251,13 +253,9 @@ export const DemandView: React.FC<DemandViewProps> = ({
   if (!demoMode) {
     return (
       <div className="space-y-5">
-        {/* Navy Header Band — Real-Data / Persisted Analytics Mode */}
+        {/* Navy Header Band — Real-Data / Synthetic Opt-In / Contract Mock Analytics */}
         <section
-          className={`rounded-2xl border p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md ${
-            isAnalyticsMock
-              ? 'border-purple-700/60 bg-gradient-to-r from-[#0a1d42] via-[#1c2563] to-[#2e1659]'
-              : 'border-[#163469] bg-gradient-to-r from-[#0a1d42] via-[#102c5e] to-[#0c244f]'
-          }`}
+          className={`rounded-2xl border p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md ${displayMode.headerGradientClass}`}
         >
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -266,14 +264,12 @@ export const DemandView: React.FC<DemandViewProps> = ({
                 Stage 1 · Persisted Demand &amp; Supply Metrics
               </div>
               <span
-                className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${
-                  isAnalyticsMock
-                    ? 'border-purple-300/40 bg-purple-500/30 text-purple-100'
-                    : 'border-sky-300/40 bg-sky-500/20 text-sky-100'
-                }`}
+                className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${displayMode.heroBadgeClass}`}
               >
                 {isAnalyticsMock
                   ? 'Isolated Contract Mock · Not Live Backend'
+                  : isSyntheticAnalytics && analyticsRunBadge
+                  ? `Synthetic Analytics (Opt-In) · ${analyticsRunBadge.label}`
                   : hasAnalyticsRun && analyticsRunBadge
                   ? `Persisted Run · ${analyticsRunBadge.label}`
                   : 'Real-Data Mode · No Active Run'}
@@ -333,6 +329,15 @@ export const DemandView: React.FC<DemandViewProps> = ({
             <span>
               <b>Analytics retrieval failed:</b> {analytics.error.message}
             </span>
+          </div>
+        )}
+
+        {hasAnalyticsRun && isSyntheticAnalytics && (
+          <div className="rounded-xl border border-purple-300 bg-purple-50 px-4 py-2.5 text-xs text-purple-950">
+            <b>Synthetic Analytics Active (Opt-In):</b> Run{' '}
+            <code className="font-mono">{analytics.activeRun?.run_id}</code> includes synthetic
+            inputs (<code>include_synthetic=true</code>). These metrics are labeled separately from
+            pure Real-Data Mode.
           </div>
         )}
 
