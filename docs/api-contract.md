@@ -6,7 +6,7 @@
 
 **Owners:** Backend (Apurva) with frontend review (Ayesha) and ETL alignment (Tanveer)
 
-> This document distinguishes implemented station, zone, optimisation and export routes from planned analytics interfaces. Confirm pending product and frontend decisions before treating proposals as final.
+> Historical draft. Station, zone, optimisation and export contracts remain useful references, but analytics route status and schemas have since changed. See [analytics-integration-contract.md](analytics-integration-contract.md) and [frontend-api-handoff.md](frontend-api-handoff.md) for the current analytics and frontend contracts.
 
 ## 1. API status
 
@@ -20,11 +20,17 @@ The FastAPI application currently exposes these routes:
 | `GET` | `/api/v1/stations/{station_id}` | Implemented | One public station record with GeoJSON Point geometry. |
 | `GET` | `/api/v1/zones` | Implemented | Filtered, paginated zone GeoJSON FeatureCollection. |
 | `GET` | `/api/v1/zones/{zone_code}` | Implemented | One public zone record with Polygon or MultiPolygon geometry. |
+| `POST` | `/api/v1/analytics/runs` | Registered production adapter | Runs use request-scoped real or explicitly opted-in illustrative inputs; missing configuration returns 503, current unavailable real measurements persist as null. |
+| `GET` | `/api/v1/analytics/runs/{run_id}` | Implemented | Retrieves a persisted analytics run snapshot. |
+| `GET` | `/api/v1/zones/metrics` | Implemented | Retrieves persisted zone metrics for a required run ID. |
 | `POST` | `/api/v1/optimisation/run` | Implemented | Runs budget-constrained charger-placement optimisation. |
 | `POST` | `/api/v1/exports/optimisation/geojson` | Implemented | Runs optimisation and downloads selected sites as GeoJSON. |
 | `POST` | `/api/v1/exports/optimisation/csv` | Implemented | Runs optimisation and downloads selected sites as CSV. |
 
-Station, zone, optimisation and export routers are registered under `/api/v1`. Analytics endpoints are planned and are not implemented or registered.
+Station, zone, optimisation, export and analytics routers are registered under
+`/api/v1`. Analytics GET endpoints return stored snapshots. The POST route uses
+the registered production adapter; missing real measurements remain null and
+produce unavailable/incomplete results instead of fabricated values.
 
 ### 1.1 Root response - implemented
 
@@ -145,7 +151,9 @@ No DataSource HTTP endpoint is implemented or currently proposed for the first f
 
 ## 4. Endpoint catalogue
 
-Station, zone, optimisation and export routes below are implemented in the current backend branch. Analytics routes remain planned.
+Station, zone, optimisation, export and analytics route status is summarized
+below. This historical draft's detailed analytics proposals are superseded by
+the current [analytics integration contract](analytics-integration-contract.md).
 
 | Method | Path | Purpose | Status / dependency |
 |---|---|---|---|
@@ -154,9 +162,9 @@ Station, zone, optimisation and export routes below are implemented in the curre
 | `GET` | `/api/v1/zones` | List analysis-zone features with filters and pagination. | Implemented. |
 | `GET` | `/api/v1/zones/{zone_code}` | Retrieve one zone and its GeoJSON geometry. | Implemented; returns 404 when missing. |
 | `GET` | `/api/v1/analytics/summary` | Return agreed district/zone summary metrics. | Not designed; depends on agreed analytics definitions/data. |
-| `POST` | `/api/v1/analytics/runs` | Request a zone-level analytics run. | Planned, not implemented; request fields and engine interface remain provisional. |
-| `GET` | `/api/v1/analytics/runs/{run_id}` | Retrieve a prior analytics run. | Planned, not implemented; persistence and retrieval are unresolved. |
-| `GET` | `/api/v1/zones/metrics` | Retrieve paginated zone-level analytics metrics. | Planned, not implemented; data availability and query parameters are unresolved. |
+| `POST` | `/api/v1/analytics/runs` | Request a zone-level analytics run. | Registered adapter; 201 only after atomic persistence, 422 for invalid policy/zones, 503 for unavailable configuration, sanitized 500 for execution or persistence failures. |
+| `GET` | `/api/v1/analytics/runs/{run_id}` | Retrieve a prior analytics run. | Implemented; returns persisted snapshots and 404 for unknown IDs. |
+| `GET` | `/api/v1/zones/metrics` | Retrieve paginated zone-level analytics metrics. | Implemented; requires `run_id`; see the current analytics integration contract. |
 | `POST` | `/api/v1/optimisation/run` | Run budget-constrained charger-placement optimisation. | Implemented; see Section 5. |
 | `POST` | `/api/v1/exports/optimisation/geojson` | Download selected candidate sites as GeoJSON. | Implemented; see Section 5.1. |
 | `POST` | `/api/v1/exports/optimisation/csv` | Download selected candidate sites as CSV. | Implemented; see Section 5.1. |
@@ -415,9 +423,13 @@ The endpoints use FastAPI's `{"detail": ...}` format; a separate error envelope 
 - Review the current station/zone implementation and run the opt-in PostGIS verification test before release.
 - Decide whether to standardize error handling across endpoints.
 
-## 8. Planned analytics contract
+## 8. Historical analytics contract examples
 
-The analytics schemas in `services/api/app/schemas/analytics.py` define a provisional contract only. None of the endpoints in this section is implemented or registered. The examples below are synthetic and illustrative; they are not project measurements or verified data.
+The endpoint descriptions and schemas proposed in this historical section have
+been superseded by the current [analytics integration contract](analytics-integration-contract.md).
+Every numeric result shown below is a synthetic illustrative example only. It
+is not a result returned from measured Pune data, must not be presented as a
+verified real-world measurement, and must not be used for planning decisions.
 
 ### 8.1 Planned endpoints
 
@@ -675,19 +687,24 @@ Synthetic unavailable result:
 }
 ```
 
-### 8.10 Errors and unresolved integration dependencies
+### 8.10 Current analytics errors and remaining dependencies
 
-Planned analytics routes should follow the existing FastAPI `{"detail": ...}` error format unless the API error contract changes. Existing conventions include HTTP 422 for request validation, HTTP 404 for missing station/zone resources and HTTP 503 when the health database check is unavailable. Analytics-specific error mapping is not implemented: in particular, the response for an unknown `run_id` and unavailable engine or required datasets must be agreed before these routes ship. Do not present a proposed error envelope as current behaviour.
+The registered API uses FastAPI's `{"detail": ...}` error format. Request
+validation returns 422; unknown persisted run IDs return 404; production run
+creation returns a sanitized 503 while the engine or required production input
+provider is unavailable. GET endpoints read persisted snapshots and do not
+recalculate metrics. Consult the current analytics integration contract for
+query parameters, pagination, provenance, and error behavior.
 
-Before implementation, resolve:
-
-- **Dhruv's analytics engine interface:** final inputs, output types, status signalling and error behaviour.
-- **Tanveer's zone mapping and data availability:** stable `zone_code` to engine identifier mapping and which zone-level inputs are available.
-- **Traffic and grid-risk calibration:** definitions, units, source provenance and calibration ranges.
-- **Run persistence and retrieval:** ID generation, storage, lifecycle and retrieval behaviour for `GET /analytics/runs/{run_id}`.
-- **Synthetic-data inclusion policy:** default behaviour and meaning of `include_synthetic`.
-- **Normalization and zero-charger scoring policy:** component normalization and scoring when the EV-to-charger ratio is undefined.
+Production analytics still depends on integration of PR #53's engine and PR
+#58's input provider, plus real inputs with meaningful provenance and coverage.
+The committed real dataset currently lacks VAHAN demand rows, populated traffic
+and grid-risk series, and established eligible charging supply. Missing inputs
+must remain unavailable; synthetic examples below are not substitutes.
 
 ## 9. Change control
 
-Update this document when the team agrees on a contract change. The implementation, OpenAPI schema (`/docs`) and this document should describe the same behaviour. Station, zone, optimisation and export routes marked implemented describe the current branch. Analytics endpoints and the proposed error envelope are not live API guarantees.
+Update this document when the team agrees on a contract change. The current
+implementation, OpenAPI schema (`/docs`), analytics integration contract and
+frontend handoff should describe the same behavior. This document's historical
+analytics examples are not live analytics results or current endpoint schemas.

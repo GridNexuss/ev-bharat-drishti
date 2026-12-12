@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from app.schemas.common import APIModel, PaginationMeta
-from pydantic import BeforeValidator, Field, field_validator, model_validator
+from pydantic import BeforeValidator, Field, StrictBool, field_validator, model_validator
 
 AnalyticsCalculationStatus = Literal["complete", "incomplete", "unavailable"]
 AnalyticsDataStatus = Literal[
@@ -66,8 +66,18 @@ class AnalyticsRunRequest(APIModel):
     )
     include_synthetic: bool | None = Field(
         default=None,
-        description="Provisional; synthetic-data inclusion policy is undecided.",
+        description=(
+            "Whether synthetic analytical inputs are included; omitted or null "
+            "defaults to false at the API boundary."
+        ),
     )
+
+    @field_validator("include_synthetic", mode="before")
+    @classmethod
+    def require_boolean_synthetic_policy(cls, value: object) -> object:
+        if value is not None and type(value) is not bool:
+            raise ValueError("include_synthetic must be a boolean or null.")
+        return value
 
     @field_validator("zone_codes")
     @classmethod
@@ -154,7 +164,7 @@ class ZoneAnalyticsMetrics(APIModel):
     model_version: str = Field(min_length=1)
     source_ids: list[str] | None = None
     source_names: list[str] | None = None
-    is_synthetic: bool | None = None
+    is_synthetic: StrictBool | None = None
     qa_flags: list[str] | None = None
 
     @field_validator("zone_code", "model_version")
