@@ -1,0 +1,4 @@
+rto_code,rto_label,district,state,registration_period,extracted_at_utc,source_id,source_url,source_file,E-2W,E-3W,E-4W,E-BUS,OTHER,core_categories_total,all_ev_classes_total,is_synthetic,zone_mapping_scope
+MH-12,PUNE - MH12,Pune,Maharashtra,Till Today,2026-12-12T13:27:09Z,SRC-VAHAN-01,https://vahan.parivahan.gov.in/vahan4dashboard/vahan/view/reportview.xhtml,reportTable.xlsx,162034,3161,21708,1035,910,187938,188848,False,rto_level_only_not_zone_mapped
+MH-14,RTO PIMPRI CHINCHWAD - MH14,Pune,Maharashtra,Till Today,2026-12-12T13:27:09Z,SRC-VAHAN-01,https://vahan.parivahan.gov.in/vahan4dashboard/vahan/view/reportview.xhtml,reportTable (1).xlsx,81417,1676,11260,51,856,94404,95260,False,rto_level_only_not_zone_mapped
+MH-42,BARAMATI - MH42,Pune,Maharashtra,Till Today,2026-12-12T13:27:09Z,SRC-VAHAN-01,https://vahan.parivahan.gov.in/vahan4dashboard/vahan/view/reportview.xhtml,reportTable (2).xlsx,16856,88,936,0,439,17880,18319,False,rto_level_only_not_zone_mapped
