@@ -10,6 +10,20 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_DB: evbharat
+          POSTGRES_USER: evbharat
+          POSTGRES_PASSWORD: local_dev_only_change_me
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U evbharat -d evbharat"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
 
     steps:
       - name: Check out repository
@@ -32,6 +46,7 @@ jobs:
         env:
           PYTHONPATH: .
           DATABASE_URL: postgresql+psycopg://evbharat:local_dev_only_change_me@localhost:5432/evbharat
+          ANALYTICS_PERSISTENCE_TEST_URL: postgresql+psycopg://evbharat:local_dev_only_change_me@localhost:5432/evbharat_analytics_test_0123456789ab
         run: pytest
 
   frontend:
