@@ -10,9 +10,12 @@ import json
 import math
 from collections.abc import Mapping
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import date, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Literal
+from uuid import UUID
 
 from app.core.config import Settings
 from app.schemas.analytics import (
@@ -22,9 +25,12 @@ from app.schemas.analytics import (
     NormalizedScore,
 )
 from pydantic import TypeAdapter, ValidationError
+from sqlalchemy.engine import Engine
 
 from services.etl.mapping.zone_adapter import (
     CANONICAL_ZONE_IDS,
+    assign_station_zones_postgis,
+    evaluate_supply_eligibility,
     prepare_zone_supply_inputs,
     quarantine_zone_metric_inputs,
     resolve_canonical_zone_id,
@@ -69,6 +75,10 @@ class AnalyticsInputUnavailableError(AnalyticsInputProviderError):
     """The explicitly requested input file is not configured or readable."""
 
 
+class AnalyticsInputSelectionError(AnalyticsInputProviderError):
+    """Request zone selection cannot be represented by canonical inputs."""
+
+
 @dataclass(frozen=True)
 class AnalyticsInputDataset:
     """Preserved, validated sections from one explicitly selected input file."""
@@ -85,10 +95,23 @@ class AnalyticsInputDataset:
     zone_inputs: Mapping[str, Mapping[str, Any]]
     unavailable_real_datasets: Mapping[str, Mapping[str, Any]]
     demand_rows: tuple[Mapping[str, Any], ...]
+    demand_scenario: Mapping[str, Any] | None
     traffic_inputs: Mapping[str, Mapping[str, Any] | None]
     grid_risk_inputs: Mapping[str, Mapping[str, Any] | None]
     stations: tuple[Mapping[str, Any], ...] | None
     scenario_assumptions: Mapping[str, Any] | None
+
+
+@dataclass(frozen=True)
+class AnalyticsInputSnapshot:
+    """Request-scoped validated inputs; no engine-specific conversion is applied."""
+
+    dataset: AnalyticsInputDataset
+    selected_zone_codes: tuple[str, ...]
+    candidate_station_inputs: tuple[Mapping[str, Any], ...]
+    station_inputs: tuple[Mapping[str, Any], ...]
+    excluded_station_inputs: tuple[Mapping[str, Any], ...]
+    include_synthetic_inputs: bool
 
 
 class AnalyticsInputProvider:
@@ -128,6 +151,7 @@ class AnalyticsInputProvider:
         )
         demand_rows = self._validate_demand_rows(payload, kind)
         self._validate_vehicle_category_totals(demand_rows, zone_inputs, kind)
+        demand_scenario = self._build_demand_scenario(demand_rows)
         scenario = self._validate_scenario_assumptions(payload, kind)
         stations = self._validate_stations(payload, kind, scenario, zone_inputs)
 
@@ -150,11 +174,157 @@ class AnalyticsInputProvider:
             zone_inputs=zone_inputs,
             unavailable_real_datasets=unavailable,
             demand_rows=tuple(demand_rows),
+            demand_scenario=demand_scenario,
             traffic_inputs=traffic_inputs,
             grid_risk_inputs=grid_risk_inputs,
             stations=stations,
             scenario_assumptions=scenario,
         )
+
+    def resolve_request_snapshot(
+        self,
+        *,
+        include_synthetic_inputs: bool,
+        zone_codes: list[str] | None,
+        engine: Engine,
+    ) -> AnalyticsInputSnapshot:
+        """Select a mode while preserving full-pilot analytical inputs."""
+        if type(include_synthetic_inputs) is not bool:
+            raise AnalyticsInputProviderError(
+                "Synthetic inclusion policy must be explicitly boolean."
+            )
+        selected_zones = self._selected_zone_codes(zone_codes)
+        kind: AnalyticsInputKind = (
+            "illustrative_demo" if include_synthetic_inputs else "real_data"
+        )
+        dataset = self.load(kind)
+
+        candidate_stations: tuple[Mapping[str, Any], ...]
+        station_inputs: tuple[Mapping[str, Any], ...]
+        excluded_stations: tuple[Mapping[str, Any], ...] = ()
+        if include_synthetic_inputs:
+            candidate_stations = tuple(
+                deepcopy(station) for station in dataset.stations or ()
+            )
+            station_inputs = candidate_stations
+        else:
+            (
+                candidate_stations,
+                station_inputs,
+                excluded_stations,
+            ) = self._load_real_station_inputs(engine, dataset)
+
+        selected_dataset = replace(
+            dataset,
+            stations=(station_inputs if include_synthetic_inputs else None),
+        )
+        return AnalyticsInputSnapshot(
+            dataset=selected_dataset,
+            selected_zone_codes=selected_zones,
+            candidate_station_inputs=candidate_stations,
+            station_inputs=station_inputs,
+            excluded_station_inputs=excluded_stations,
+            include_synthetic_inputs=include_synthetic_inputs,
+        )
+
+    @staticmethod
+    def _selected_zone_codes(zone_codes: list[str] | None) -> tuple[str, ...]:
+        if zone_codes is None:
+            return CANONICAL_ZONE_IDS
+        if not zone_codes:
+            raise AnalyticsInputSelectionError(
+                "At least one canonical zone must be selected."
+            )
+        selected: set[str] = set()
+        for requested in zone_codes:
+            canonical = resolve_canonical_zone_id(requested)
+            if canonical is None:
+                raise AnalyticsInputSelectionError(
+                    "One or more requested zone codes are unknown."
+                )
+            if canonical in selected:
+                raise AnalyticsInputSelectionError(
+                    "Requested zone codes resolve to duplicate canonical zones."
+                )
+            selected.add(canonical)
+        return tuple(sorted(selected))
+
+    @staticmethod
+    def _load_real_station_inputs(
+        engine: Engine,
+        dataset: AnalyticsInputDataset,
+    ) -> tuple[
+        tuple[Mapping[str, Any], ...],
+        tuple[Mapping[str, Any], ...],
+        tuple[Mapping[str, Any], ...],
+    ]:
+        station_source = dataset.source_provenance["sources"]["stations"]
+        source_id = station_source["source_id"]
+        expected_ids = set(station_source["source_record_ids"])
+        try:
+            loaded = assign_station_zones_postgis(engine)
+        except Exception as exc:
+            raise AnalyticsInputUnavailableError(
+                "Real station inputs could not be retrieved from PostGIS."
+            ) from exc
+
+        matching_source = [row for row in loaded if row.get("source_id") == source_id]
+        loaded_ids = [row.get("source_record_id") for row in matching_source]
+        if len(loaded_ids) != len(set(loaded_ids)) or set(loaded_ids) != expected_ids:
+            raise AnalyticsInputUnavailableError(
+                "PostGIS station records do not match the configured real source snapshot."
+            )
+
+        candidates: list[Mapping[str, Any]] = []
+        selected: list[Mapping[str, Any]] = []
+        excluded: list[Mapping[str, Any]] = []
+        for station in loaded:
+            record = _serialize_station_metadata(deepcopy(station))
+            if record.get("source_id") != source_id:
+                AnalyticsInputProvider._append_exclusion(
+                    excluded, record, ["nonconfigured_source"]
+                )
+                continue
+
+            candidates.append(deepcopy(record))
+
+            reasons = evaluate_supply_eligibility(
+                record,
+                include_needs_review=False,
+                include_synthetic=False,
+                require_assigned_zone=True,
+                require_power_kw=True,
+            )
+            if record.get("is_synthetic") is None:
+                reasons.append("unknown_provenance")
+            elif record.get("is_synthetic") is True and "synthetic_station" not in reasons:
+                reasons.append("synthetic_station")
+            data_status = str(record.get("data_status") or "").strip().lower()
+            synthetic_status = data_status in _SYNTHETIC_DATA_STATUSES
+            if synthetic_status and "synthetic_station" not in reasons:
+                reasons.append("synthetic_station")
+            if (
+                (record.get("is_synthetic") is False and synthetic_status)
+                or (record.get("is_synthetic") is True and not synthetic_status)
+            ):
+                reasons.append("contradictory_synthetic_provenance")
+            if not reasons:
+                selected.append(record)
+            else:
+                AnalyticsInputProvider._append_exclusion(excluded, record, reasons)
+        return tuple(candidates), tuple(selected), tuple(excluded)
+
+    @staticmethod
+    def _append_exclusion(
+        excluded: list[Mapping[str, Any]],
+        station: Mapping[str, Any],
+        reasons: list[str],
+    ) -> None:
+        """Keep the complete ETL station record and add auditable reason codes."""
+        audited = deepcopy(dict(station))
+        audited["reason"] = reasons[0] if len(reasons) == 1 else "multiple_exclusion_reasons"
+        audited["exclusion_reasons"] = list(dict.fromkeys(reasons))
+        excluded.append(audited)
 
     @classmethod
     def _read_document(cls, path: Path) -> Mapping[str, Any]:
@@ -532,6 +702,54 @@ class AnalyticsInputProvider:
         return normalized_rows
 
     @staticmethod
+    def _build_demand_scenario(
+        demand_rows: list[dict[str, Any]],
+    ) -> dict[str, Any] | None:
+        if not demand_rows:
+            return None
+
+        public_factors: dict[str, dict[str, Any]] = {}
+        vehicle_parameters: dict[str, dict[str, Any]] = {}
+        category_values: dict[str, dict[str, Any]] = {}
+        parameter_fields = ("public_share", "vmt_km_day", "energy_kwh_km")
+        for row in demand_rows:
+            vehicle_type = row["vehicle_type"]
+            values = {field: row.get(field) for field in parameter_fields}
+            existing = category_values.get(vehicle_type)
+            if existing is not None:
+                conflicts = [
+                    field
+                    for field in parameter_fields
+                    if existing[field] != values[field]
+                ]
+                if conflicts:
+                    raise AnalyticsInputProviderError(
+                        f"Demand rows for {vehicle_type} contain conflicting "
+                        f"parameters: {', '.join(conflicts)}."
+                    )
+                continue
+
+            category_values[vehicle_type] = values
+            public_factors[vehicle_type] = {
+                "value": row.get("public_share"),
+                "kind": "public_share",
+                "source_id": row.get("source_id"),
+                "source_name": row.get("source_name"),
+                "source_url": row.get("source_url"),
+                "data_status": row.get("data_status"),
+                "is_synthetic": row.get("is_synthetic"),
+            }
+            vehicle_parameters[vehicle_type] = {
+                "vmt_km_day": row.get("vmt_km_day"),
+                "energy_kwh_km": row.get("energy_kwh_km"),
+            }
+
+        return {
+            "public_factor_by_vehicle_type": public_factors,
+            "vehicle_parameters": vehicle_parameters,
+        }
+
+    @staticmethod
     def _validate_vehicle_category_totals(
         demand_rows: list[dict[str, Any]],
         zone_inputs: Mapping[str, Mapping[str, Any]],
@@ -835,3 +1053,22 @@ class AnalyticsInputProvider:
         elif isinstance(value, list):
             for nested in value:
                 cls._validate_finite_values(nested)
+
+
+def _serialize_station_metadata(value: Any) -> Any:
+    """Convert PostGIS temporal and UUID values without coercing other types."""
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    if isinstance(value, UUID):
+        return str(value)
+    if isinstance(value, Decimal):
+        if value == value.to_integral_value():
+            return int(value)
+        return float(value)
+    if isinstance(value, Mapping):
+        return {key: _serialize_station_metadata(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_serialize_station_metadata(item) for item in value]
+    return value
