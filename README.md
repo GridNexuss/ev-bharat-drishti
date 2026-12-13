@@ -1,8 +1,8 @@
-# EV Bharat Drishti
+# EV-Bharat Drishti
 
 **A Pune-focused spatial decision-support prototype for public EV charging infrastructure planning.**
 
-EV Bharat Drishti brings together source-aware station and zone data, configurable demand and supply calculations, a Gap Assessment Index (GAI), and budget-constrained charger-site optimisation. It is a research and demonstration project: synthetic examples and provisional assumptions are clearly labelled, and the current real-input set does not support verified Pune demand or GAI measurements.
+EV-Bharat Drishti brings together source-aware station and zone data, configurable demand and supply calculations, a Gap Assessment Index (GAI), and budget-constrained charger-site optimisation. It is a research and demonstration project: synthetic examples and provisional assumptions are clearly labelled, and the current real-input set does not support verified Pune demand or GAI measurements.
 
 ## Problem and objectives
 
@@ -68,7 +68,9 @@ flowchart LR
 
 The API selects and validates one analytics mode, calls the existing engine through its registered adapter, validates the response, and persists it. The integrated optimisation flow retrieves a stored run, validates its status and provenance, then supplies its GAI scores to MCLP. It does not recalculate GAI. Standalone optimisation remains available only for the explicitly selected legacy demo flow.
 
-In the live/API browser view, `AnalyticsRunBar` (backed by `useAnalyticsRun`) can POST to `/api/v1/analytics/runs`, then retrieve the stored run and its run-specific zone metrics. The Sites view passes a compatible active run ID to the integrated optimisation endpoint. Synthetic inputs are excluded by default and require the explicit opt-in; Contract Mock is a separate, explicitly selected analytics fixture, not a live backend, and it does not enable MCLP recommendations. Live API errors are shown rather than replaced with mock results. This browser workflow is part of merged [PR #66](https://github.com/GridNexuss/ev-bharat-drishti/pull/66). Browser end-to-end acceptance is not established.
+In the live/API browser view, `AnalyticsRunBar` and `useAnalyticsRun` support analytics run creation, persisted-run retrieval, and run-specific zone metrics; the Sites view passes a compatible active run to MCLP. Synthetic analytics inputs require explicit opt-in, Contract Mock is a separate analytics fixture that does not enable MCLP recommendations, and failed live requests do not silently fall back.
+
+Anas reported that Step A3 + A4 manual acceptance was completed in Chrome against [`main` commit d165b53](https://github.com/GridNexuss/ev-bharat-drishti/commit/d165b53c22e0762987a39573361c3dca0d216dde): all seven dashboard pages, Real Data Mode null preservation, Synthetic Demo Mode, persisted analytics creation and retrieval, MCLP integration, GIS rendering, client-side CSV export, and no synthetic leakage during mode switching were verified. No P0/P1 defects were reported. Detailed numerical validation and offline acceptance remain pending; automated browser E2E coverage and production certification are not established.
 
 ## Technology stack
 
@@ -359,8 +361,13 @@ npm run build
 | Real-data demand and GAI measurements | Unavailable with committed inputs; nulls are preserved |
 | Integrated real-data MCLP | Fail-closed; no validated real candidate dataset is configured, and available planning boundaries are synthetic |
 | Real-data optimisation exports | Current export path is demo-only and fails closed for real-data requests; real export support is not implemented |
-| Frontend analytics workflow | Implemented in `AnalyticsRunBar`/`useAnalyticsRun`: live POST run creation, persisted run and run-specific metrics retrieval, explicit synthetic-input opt-in, isolated Contract Mock, and handoff of an active compatible run to MCLP. Browser end-to-end acceptance remains pending. |
-| Production deployment and measured model accuracy | Not established by this repository |
+| Frontend analytics workflow | Implemented in `AnalyticsRunBar`/`useAnalyticsRun`: live POST run creation, persisted run and run-specific metrics retrieval, explicit synthetic-input opt-in, isolated Contract Mock, and handoff of an active compatible run to MCLP. Automated browser E2E coverage is not established. |
+| Step A3 + A4 backend/frontend checks (main d165b53) | Reported complete: 623 backend tests passed, 2 skipped; 23 frontend tests passed; Ruff, TypeScript, and production build passed. |
+| Manual browser acceptance | Reported complete in Chrome across all seven dashboard pages, including real-mode null preservation, synthetic demo mode, persisted-run creation/retrieval, MCLP, GIS rendering, client-side CSV export, and mode-switch isolation; no P0/P1 defects were reported. |
+| Detailed numerical validation | Pending. |
+| Offline acceptance | Pending. |
+| Automated browser E2E coverage | Not established. |
+| Production certification, deployment, and measured model accuracy | Not established by this repository |
 
 ## Limitations and roadmap
 
@@ -368,13 +375,16 @@ npm run build
 - Configure genuine, provenance-validated real candidate sites and authoritative planning boundaries before enabling real-data MCLP or exports.
 - Calibrate demand parameters, operating assumptions, GAI weights, and thresholds against reviewed local evidence.
 - Keep grid feasibility unknown until suitable utility evidence is available.
-- Complete manual/browser end-to-end acceptance of the implemented run-creation, persisted-retrieval, and MCLP handoff workflow; automated browser E2E coverage is not configured.
+- Complete detailed numerical validation of demand, supply, GAI rankings, and MCLP outputs against approved calculations and reviewed inputs.
+- Complete offline acceptance.
+- Automated browser E2E coverage is not established.
+- Production certification and production deployment are not established.
 - Resolve analytics run lifecycle, retention, and operational deployment requirements.
 - Review dataset terms and project licensing before external redistribution.
 
 ## Team and acknowledgements
 
-EV Bharat Drishti is associated with **Team GridNexus** and the **Techfest IIT Bombay EV Infra Map India** challenge. The project uses OpenStreetMap-derived material under the applicable ODbL attribution and share-alike requirements; see the source catalogue and Valhalla documentation for the relevant provenance notes.
+EV-Bharat Drishti is associated with **Team GridNexus** and the **Techfest IIT Bombay EV Infra Map India** challenge. The project uses OpenStreetMap-derived material under the applicable ODbL attribution and share-alike requirements; see the source catalogue and Valhalla documentation for the relevant provenance notes.
 
 ## Further documentation
 
