@@ -163,14 +163,28 @@ def parse_vahan_export_file(
     if not ev_indices:
         raise ValueError("VAHAN export has no supported EV fuel count columns")
 
-    if rto_override is not None:
-        rto_code, rto_label = rto_override
-    elif xlsx_path.name in RTO_BY_FILENAME:
-        rto_code, rto_label = RTO_BY_FILENAME[xlsx_path.name]
-    else:
-        match = re.search(r"\bMH[- ]?(\d{2})\b", title.upper())
-        rto_code = f"MH-{match.group(1)}" if match else "UNKNOWN"
-        rto_label = title or xlsx_path.name
+    title_codes = {
+        f"MH-{code}" for code in re.findall(r"\bMH[- ]?(\d{2})\b", title.upper())
+    }
+    if len(title_codes) > 1:
+        raise ValueError(f"Conflicting RTO identities in workbook title: {title!r}")
+    title_code = next(iter(title_codes), None)
+    filename_identity = RTO_BY_FILENAME.get(xlsx_path.name)
+    expected_code = rto_override[0] if rto_override else (
+        filename_identity[0] if filename_identity else None
+    )
+    if title_code is None:
+        raise ValueError(f"Workbook title has no verifiable RTO identity: {title!r}")
+    if expected_code is not None and title_code != expected_code:
+        raise ValueError(
+            f"RTO identity conflict for {xlsx_path.name!r}: filename/override "
+            f"maps to {expected_code}, workbook title says {title_code}"
+        )
+    rto_code = expected_code or title_code
+    rto_label = (
+        rto_override[1] if rto_override else
+        filename_identity[1] if filename_identity else title
+    )
 
     period_match = re.search(r"\(([^()]+)\)\s*$", title)
     registration_period = period_match.group(1).strip() if period_match else "Till Today"
@@ -299,6 +313,23 @@ def run_vahan_rto_ingestion(
     rto_records = [
         parse_vahan_export_file(p, extracted_at_utc=extracted_at) for p in xlsx_files
     ]
+    seen_periods: dict[tuple[str, str], str] = {}
+    for rec in rto_records:
+        key = (rec["rto_code"], rec["registration_period"])
+        if key in seen_periods:
+            raise ValueError(
+                "Duplicate VAHAN export for RTO and registration period: "
+                f"{rec['rto_code']} ({rec['registration_period']}) from "
+                f"{seen_periods[key]} "
+                f"and {rec['source_file']}"
+            )
+        seen_periods[key] = rec["source_file"]
+    periods = {rec["registration_period"] for rec in rto_records}
+    if len(periods) > 1:
+        raise ValueError(
+            "Cannot aggregate VAHAN exports with incompatible registration periods: "
+            + ", ".join(sorted(periods))
+        )
     rto_records.sort(key=lambda r: r["rto_code"])
 
     categories = ("E-2W", "E-3W", "E-4W", "E-BUS", "OTHER")
@@ -343,7 +374,8 @@ def run_vahan_rto_ingestion(
         "source_name": "VAHAN 4 Dashboard",
         "source_url": VAHAN_DASHBOARD_URL,
         "extracted_at_utc": extracted_at,
-        "mh61_present_in_live_dropdown": False,
+        "mh61_present_in_live_dropdown": None,
+        "mh61_dropdown_presence_status": "unknown_not_live_verified",
         "rto_count": len(rto_records),
         "source_verification_status": (
             "source_files_present_not_independently_verified"

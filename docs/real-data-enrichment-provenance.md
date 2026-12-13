@@ -1,5 +1,11 @@
 # Real-data enrichment provenance and regeneration
 
+The code-only replacement PR excludes all provisional derived BEE, VAHAN, and
+OCM datasets (including CSV, JSON, and GeoJSON outputs) and all raw source files.
+The source records below document provenance and restrictions; they do not imply
+that those derived artifacts are present in or approved for redistribution with
+this PR. No unverified dataset is enabled in real analytics.
+
 This document covers the file-based Pune station enrichment and VAHAN RTO
 registration snapshots. These derived files are not ingested by the analytics
 application. They do not populate planning-zone EV counts, GAI inputs, or MCLP

@@ -15,6 +15,8 @@ from services.etl.ingestion.vahan_rto_parser import run_vahan_rto_ingestion
 
 def _small_vahan_rows(
     *,
+    rto_code: str = "MH-12",
+    period: str = "Till Today",
     other_bov: str = "5",
     bov_counts: tuple[str, ...] | None = None,
     pure_ev_counts: tuple[str, ...] = ("0", "0", "0", "0", "0"),
@@ -26,7 +28,7 @@ def _small_vahan_rows(
     if len(bov_counts) != len(classes) or len(pure_ev_counts) != len(classes):
         raise ValueError("Each fixture must provide one count per vehicle class.")
     rows = [
-        ["Vehicle Class Wise Fuel Data of MH-12 ( Till Today )"],
+        [f"Vehicle Class Wise Fuel Data of {rto_code} ( {period} )"],
         ["synthetic test fixture"],
         ["synthetic test fixture"],
         ["", "Vehicle Class", "", "ELECTRIC(BOV)", "PURE EV"],
@@ -180,6 +182,7 @@ def test_vahan_complete_and_partial_multiple_rto_aggregates(
     complete_rows = {
         "reportTable.xlsx": _small_vahan_rows(),
         "reportTable (1).xlsx": _small_vahan_rows(
+            rto_code="MH-14",
             bov_counts=("0", "20", "30", "40", "6")
         ),
     }
@@ -212,6 +215,7 @@ def test_vahan_complete_and_partial_multiple_rto_aggregates(
     partial_rows = {
         "reportTable.xlsx": _small_vahan_rows(),
         "reportTable (1).xlsx": _small_vahan_rows(
+            rto_code="MH-14",
             bov_counts=("7", "20", "30", "40", "6"),
             pure_ev_counts=("", "0", "0", "0", "0"),
         ),
@@ -275,3 +279,56 @@ def test_vahan_json_csv_outputs_keep_nulls_explicit_and_fixture_scoped(
     assert row["known_subtotal_OTHER"] == "0"
     assert row["counts_complete_OTHER"] == "False"
     assert row["license_verification_status"] == "unverified_terms"
+    assert payload["mh61_present_in_live_dropdown"] is None
+    assert payload["mh61_dropdown_presence_status"] == "unknown_not_live_verified"
+
+
+@pytest.mark.parametrize(
+    ("filename", "title_code", "error"),
+    [
+        ("reportTable.xlsx", "MH-14", "identity conflict"),
+        ("unknown.xlsx", "", "no verifiable RTO identity"),
+    ],
+)
+def test_vahan_rejects_conflicting_or_unknown_rto_identity(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    filename: str,
+    title_code: str,
+    error: str,
+) -> None:
+    rows = _small_vahan_rows(rto_code=title_code or "unidentified")
+    if not title_code:
+        rows[0][0] = "Vehicle Class Wise Fuel Data ( Till Today )"
+    monkeypatch.setattr(vahan_rto_parser, "_read_xlsx_rows", lambda _path: rows)
+    with pytest.raises(ValueError, match=error):
+        vahan_rto_parser.parse_vahan_export_file(
+            tmp_path / filename, extracted_at_utc="2026-12-12T00:00:00Z"
+        )
+
+
+def test_vahan_rejects_duplicate_rto_period_and_mixed_periods(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    raw_dir = tmp_path / "synthetic-raw"
+    raw_dir.mkdir()
+    (raw_dir / "reportTable.xlsx").write_bytes(b"synthetic fixture")
+    (raw_dir / "copy.xlsx").write_bytes(b"synthetic fixture")
+    fixture = _small_vahan_rows()
+    monkeypatch.setattr(vahan_rto_parser, "_read_xlsx_rows", lambda _path: fixture)
+    with pytest.raises(ValueError, match="Duplicate VAHAN export"):
+        run_vahan_rto_ingestion(raw_dir=raw_dir, out_dir=tmp_path / "duplicate")
+
+    (raw_dir / "copy.xlsx").unlink()
+    (raw_dir / "reportTable (1).xlsx").write_bytes(b"synthetic fixture")
+    fixtures = {
+        "reportTable.xlsx": _small_vahan_rows(rto_code="MH-12", period="2024-25"),
+        "reportTable (1).xlsx": _small_vahan_rows(
+            rto_code="MH-14", period="2025-26"
+        ),
+    }
+    monkeypatch.setattr(
+        vahan_rto_parser, "_read_xlsx_rows", lambda path: fixtures[path.name]
+    )
+    with pytest.raises(ValueError, match="incompatible registration periods"):
+        run_vahan_rto_ingestion(raw_dir=raw_dir, out_dir=tmp_path / "mixed-periods")

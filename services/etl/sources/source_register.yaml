@@ -46,8 +46,8 @@ sources:
     geographic_coverage: "Pune RTOs (MH-12 / MH-61, MH-14, MH-42) and state/national series"
     update_frequency: "Periodic / snapshot-based"
     retrieval_date: "2026-11-27"
-    data_used_for: "Registered EV counts by RTO and vehicle segment"
-    limitations: "Raw source workbook is unavailable for reconciliation. Do not treat committed figures as verified complete totals; retain snapshot dates. Do not assume open bulk API, map RTO registrations to planning zones, or breach terms."
+    data_used_for: "Provisional registered EV counts by RTO and vehicle segment; derived datasets are excluded from the code-only replacement PR and are not enabled in real analytics"
+    limitations: "Raw source workbook is unavailable for reconciliation. Do not treat committed figures as verified complete totals; retain snapshot dates. Do not assume open bulk API, map RTO registrations to planning zones, or breach terms. Reuse and redistribution terms remain unverified; no provisional VAHAN dataset is included in the replacement PR."
 
   - source_id: "SRC-BEE-PCS-01"
     source_name: "Bureau of Energy Efficiency (BEE) Point-in-Time Public Charging Station Catalogue"
@@ -57,8 +57,8 @@ sources:
     geographic_coverage: "India / Maharashtra / Pune as reported by the catalogue"
     update_frequency: "Snapshot effective 2025-10-26; not live status"
     retrieval_date: "2026-12-12"
-    data_used_for: "Point-in-time installed charger catalogue enrichment; reported installed counts, connectors, and power where source values are present"
-    limitations: "Installed catalogue entries do not establish operational status. Preserve source fields and nulls; do not infer live status."
+    data_used_for: "Provisional point-in-time installed charger catalogue enrichment; derived datasets are excluded from the code-only replacement PR and are not enabled in real analytics"
+    limitations: "Installed catalogue entries do not establish operational status. Preserve source fields and nulls; do not infer live status. Reuse licence and bulk redistribution terms remain unverified; no provisional BEE dataset is included in the replacement PR."
 
   - source_id: "SRC-OCM-01"
     source_name: "Open Charge Map (OCM v3 POI API)"
@@ -68,8 +68,8 @@ sources:
     geographic_coverage: "Pune District query extent"
     update_frequency: "Snapshot-based; effective dates retained per record where available"
     retrieval_date: "2026-12-12"
-    data_used_for: "Supplementary station matching and source-reported operational status, charging points, connectors, and power"
-    limitations: "Do not treat reported operational status as independent verification. Keep unmatched candidates separate and preserve per-record licence and attribution."
+    data_used_for: "Provisional supplementary station matching and source-reported status; derived datasets are excluded from the code-only replacement PR and are not enabled in real analytics"
+    limitations: "Do not treat reported operational status as independent verification. Keep unmatched candidates separate and preserve per-record licence and attribution. No provisional OCM dataset is included in the replacement PR."
 
   - source_id: "SRC-EVYATRA-04"
     source_name: "BEE EV-Yatra Portal"
