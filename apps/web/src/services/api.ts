@@ -4,17 +4,17 @@ import {
   GeoJSONFeatureCollection,
   HealthResponse,
   MCLPResult,
+  PaginatedZoneAnalyticsMetricsResponse,
   PuneOptimisationRequest,
   RecommendedHubsCollection,
   StationFeature,
   StationQueryParams,
-  PaginatedZoneAnalyticsMetricsResponse,
   StationRead,
-  StoredAnalyticsRunResponse,
   ZoneFeature,
   ZoneQueryParams,
   ZoneRead,
 } from '../types/api';
+import { fetchZoneAnalyticsMetricsResult } from './analyticsApi';
 
 const DEFAULT_BASE_URL = 'http://127.0.0.1:8000';
 
@@ -26,13 +26,14 @@ export const API_BASE_URL = (
 export const API_ROUTES = {
   health: `${API_BASE_URL}/health`,
   zones: `${API_BASE_URL}/api/v1/zones`,
+  zoneMetrics: `${API_BASE_URL}/api/v1/zones/metrics`,
   stations: `${API_BASE_URL}/api/v1/stations`,
+  analyticsRuns: `${API_BASE_URL}/api/v1/analytics/runs`,
+  analyticsRun: (runId: string) =>
+    `${API_BASE_URL}/api/v1/analytics/runs/${encodeURIComponent(runId)}`,
   optimisationRun: `${API_BASE_URL}/api/v1/optimisation/run`,
   exportOptimisationGeoJson: `${API_BASE_URL}/api/v1/exports/optimisation/geojson`,
   exportOptimisationCsv: `${API_BASE_URL}/api/v1/exports/optimisation/csv`,
-  analyticsRun: (runId: string) =>
-    `${API_BASE_URL}/api/v1/analytics/runs/${encodeURIComponent(runId)}`,
-  zoneMetrics: `${API_BASE_URL}/api/v1/zones/metrics`,
 } as const;
 
 async function fetchWithTimeout(
@@ -344,71 +345,24 @@ export async function downloadOptimisationCsv(
   return result.ok;
 }
 
-export async function fetchAnalyticsRunResult(
-  runId: string
-): Promise<ApiResult<StoredAnalyticsRunResponse>> {
-  const trimmed = runId.trim();
-  if (!trimmed) {
-    return {
-      ok: false,
-      error: {
-        kind: 'validation',
-        status: 422,
-        message: 'A valid analytics run_id UUID is required.',
-      },
-    };
-  }
-  try {
-    const res = await fetchWithTimeout(
-      API_ROUTES.analyticsRun(trimmed),
-      { headers: { Accept: 'application/json' } },
-      8000
-    );
-    if (!res.ok) {
-      return { ok: false, error: await classifyHttpError(res, 'Analytics run') };
-    }
-    const data = (await res.json()) as StoredAnalyticsRunResponse;
-    return { ok: true, data, status: res.status };
-  } catch (err) {
-    return { ok: false, error: classifyNetworkError(err, 'Analytics run') };
-  }
-}
+export {
+  createAnalyticsRunResult,
+  fetchAllZoneAnalyticsMetricsResult,
+  fetchAnalyticsRunResult,
+  fetchZoneAnalyticsMetricsResult,
+} from './analyticsApi';
 
+/** Backward-compatible camelCase wrapper used by MapsView / shared callers. */
 export async function fetchZoneMetricsResult(params: {
   runId: string;
   zoneCode?: string;
   limit?: number;
   offset?: number;
 }): Promise<ApiResult<PaginatedZoneAnalyticsMetricsResponse>> {
-  const trimmedRunId = params.runId.trim();
-  if (!trimmedRunId) {
-    return {
-      ok: false,
-      error: {
-        kind: 'validation',
-        status: 422,
-        message: 'run_id is required to query persisted zone metrics.',
-      },
-    };
-  }
-  const qs = buildQueryString({
-    run_id: trimmedRunId,
-    zone_code: params.zoneCode?.trim() || undefined,
-    limit: params.limit ?? 100,
-    offset: params.offset ?? 0,
+  return fetchZoneAnalyticsMetricsResult({
+    run_id: params.runId,
+    zone_code: params.zoneCode,
+    limit: params.limit,
+    offset: params.offset,
   });
-  try {
-    const res = await fetchWithTimeout(
-      `${API_ROUTES.zoneMetrics}${qs}`,
-      { headers: { Accept: 'application/json' } },
-      8000
-    );
-    if (!res.ok) {
-      return { ok: false, error: await classifyHttpError(res, 'Zone analytics metrics') };
-    }
-    const data = (await res.json()) as PaginatedZoneAnalyticsMetricsResponse;
-    return { ok: true, data, status: res.status };
-  } catch (err) {
-    return { ok: false, error: classifyNetworkError(err, 'Zone analytics metrics') };
-  }
 }

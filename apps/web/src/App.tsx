@@ -27,6 +27,7 @@ import { SitesView } from './components/SitesView';
 import { DataView } from './components/DataView';
 import { ReportsView } from './components/ReportsView';
 import { DataInfoTooltip } from './components/DataInfoTooltip';
+import { AnalyticsRunBar } from './components/AnalyticsRunBar';
 import { useBackendData } from './hooks/useBackendData';
 import { API_BASE_URL } from './services/api';
 
@@ -66,8 +67,10 @@ export function App() {
     grid: 15,
   });
 
-  const backendData = useBackendData();
+  const backendData = useBackendData({ demoMode });
   const headerRef = useRef<HTMLDivElement | null>(null);
+  const displayMode = backendData.displayMode;
+  const isSyntheticOrMockActive = !demoMode && displayMode.isSyntheticOrMock;
 
   const handleToggleDemoMode = (enabled: boolean) => {
     setDemoMode(enabled);
@@ -131,7 +134,7 @@ export function App() {
   const { nonSyntheticCount, syntheticCount, total: totalStations } = backendData.stationSummary;
 
   return (
-    <div className="min-h-screen bg-slate-50 text-[#0b1f44] flex">
+    <div className="min-h-screen bg-slate-50 text-[#0b1f44] flex print-shell">
       {/* Permanent Left Navy Vertical Sidebar */}
       <aside className="no-print sticky top-0 left-0 z-40 h-screen w-48 sm:w-56 shrink-0 border-r border-[#173466] bg-[#0a1d42] flex flex-col justify-between p-3.5 sm:p-4 overflow-y-auto">
         <div className="space-y-5">
@@ -195,13 +198,9 @@ export function App() {
               Pilot Region
             </span>
             <span
-              className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase ${
-                demoMode
-                  ? 'bg-purple-500/30 text-purple-200 border border-purple-400/40'
-                  : 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/30'
-              }`}
+              className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase ${displayMode.sidebarBadgeClass}`}
             >
-              {demoMode ? 'Demo Mode' : 'Real Data'}
+              {displayMode.shortLabel}
             </span>
           </div>
           <div className="font-bold text-white">Pune District, Maharashtra</div>
@@ -253,7 +252,7 @@ export function App() {
       </aside>
 
       {/* Main Content Shell */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="flex-1 min-w-0 flex flex-col print-content-shell">
         {/* Clean White Sticky Utility Header */}
         <header
           ref={headerRef}
@@ -320,12 +319,18 @@ export function App() {
                   onClick={() => handleToggleDemoMode(false)}
                   className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 transition ${
                     !demoMode
-                      ? 'bg-[#0a1d42] text-white shadow-sm'
+                      ? isSyntheticOrMockActive
+                        ? 'bg-purple-700 text-white shadow-sm'
+                        : 'bg-[#0a1d42] text-white shadow-sm'
                       : 'text-slate-600 hover:text-[#0b1f44]'
                   }`}
                 >
-                  <ShieldCheck className="h-3 w-3" />
-                  Real Data
+                  {isSyntheticOrMockActive ? (
+                    <FlaskConical className="h-3 w-3" />
+                  ) : (
+                    <ShieldCheck className="h-3 w-3" />
+                  )}
+                  {isSyntheticOrMockActive ? displayMode.shortLabel : 'Real Data'}
                 </button>
                 <button
                   type="button"
@@ -396,7 +401,13 @@ export function App() {
                   className="relative rounded-xl border border-slate-200 bg-white p-1.5 text-[#0b1f44] hover:bg-slate-50 transition"
                 >
                   <Bell className="h-4 w-4" />
-                  <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-500" />
+                  {(!backendData.isDbConnected ||
+                    backendData.zonesError ||
+                    backendData.stationsError ||
+                    backendData.optimisationError ||
+                    backendData.analytics.error) && (
+                    <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-500" />
+                  )}
                 </button>
 
                 {notifOpen && (
@@ -409,10 +420,10 @@ export function App() {
                       {backendData.isDbConnected &&
                       backendData.zones !== null &&
                       backendData.stations !== null
-                        ? `Connected (${nonSyntheticCount} non-synthetic + ${syntheticCount} synthetic = ${totalStations} total stations, ${liveZoneCount ?? 0} canonical zones).`
+                        ? `Connected (${nonSyntheticCount} non-synthetic + ${syntheticCount} synthetic = ${totalStations} total stations, ${liveZoneCount ?? 'N/A'} canonical zones).`
                         : backendData.isApiReachable
-                        ? 'FastAPI reachable with partial endpoint availability; failed endpoints are shown as Unavailable.'
-                        : `Offline at ${API_BASE_URL}; unavailable datasets remain labelled Unavailable in Real-Data Mode.`}
+                        ? 'FastAPI reachable with partial endpoint availability; failed endpoints display N/A.'
+                        : `Offline at ${API_BASE_URL}; unavailable datasets display as N/A in Real-Data Mode.`}
                     </div>
                     <div className="rounded-lg bg-purple-50 border border-purple-200 p-2 text-purple-900">
                       <b>Analytical Provenance Policy:</b> In Real-Data Mode, unavailable demand, EV counts, connector counts, and Weighted GAI display as <b>Unavailable</b>. Illustrative pilot analytics are isolated in Demo Mode.
@@ -438,7 +449,7 @@ export function App() {
         </header>
 
         {/* Main Workspace */}
-        <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto space-y-4">
+        <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto space-y-4 print-main">
           {/* Provenance & Data Mode Status Bar */}
           {demoMode ? (
             <div className="no-print rounded-xl border border-purple-300 bg-purple-50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-purple-950">
@@ -461,34 +472,73 @@ export function App() {
               </div>
             </div>
           ) : (
-            <div className="no-print rounded-xl border border-emerald-200 bg-emerald-50/80 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-950">
+            <div
+              className={`no-print rounded-xl border px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs ${
+                isSyntheticOrMockActive
+                  ? 'border-purple-300 bg-purple-50/90 text-purple-950'
+                  : 'border-emerald-200 bg-emerald-50/80 text-emerald-950'
+              }`}
+            >
               <div className="flex items-center gap-2 min-w-0">
-                <AlertTriangle className="h-4 w-4 text-emerald-700 shrink-0" />
+                {isSyntheticOrMockActive ? (
+                  <FlaskConical className="h-4 w-4 text-purple-700 shrink-0" />
+                ) : (
+                  <AlertTriangle className="h-4 w-4 text-emerald-700 shrink-0" />
+                )}
                 <span>
                   {backendData.isDbConnected &&
                   backendData.zones !== null &&
                   backendData.stations !== null ? (
                     <>
-                      <b>Real-Data Mode · FastAPI + PostGIS connected</b> ({nonSyntheticCount}{' '}
-                      non-synthetic + {syntheticCount} synthetic = {totalStations} total stations,{' '}
-                      {liveZoneCount ?? 0} canonical planning zones · Active scenario: ₹
-                      {backendData.scenario.budgetLakh} L / {backendData.scenario.maxTravelMinutes}m
-                      / {backendData.scenario.avgSpeedKmph} km/h
-                      {backendData.optimisationLoading ? ' · Recalculating…' : ''}). Unavailable
-                      demand, EV, connector &amp; Weighted GAI metrics display as{' '}
-                      <b>Unavailable</b>.
+                      <b>
+                        {displayMode.label} · FastAPI + PostGIS connected
+                      </b>{' '}
+                      ({nonSyntheticCount} non-synthetic + {syntheticCount} synthetic ={' '}
+                      {totalStations} total stations, {liveZoneCount ?? 'N/A'} canonical planning
+                      zones · Active scenario: ₹{backendData.scenario.budgetLakh} L /{' '}
+                      {backendData.scenario.maxTravelMinutes}m /{' '}
+                      {backendData.scenario.avgSpeedKmph} km/h
+                      {backendData.optimisationLoading ? ' · Recalculating…' : ''}).{' '}
+                      {backendData.analytics.activeRun ? (
+                        <>
+                          {displayMode.id === 'contract_mock'
+                            ? 'Isolated Contract Mock run '
+                            : displayMode.id === 'synthetic_analytics'
+                            ? 'Synthetic analytics run (opt-in) '
+                            : 'Persisted analytics run '}
+                          <code className="font-mono">
+                            {backendData.analytics.activeRun.run_id.slice(0, 8)}…
+                          </code>{' '}
+                          (<b>{backendData.analytics.activeRun.calculation_status}</b>
+                          {displayMode.id === 'contract_mock'
+                            ? ' · Not Live Backend Analytics'
+                            : displayMode.id === 'synthetic_analytics'
+                            ? ' · Includes Synthetic Inputs'
+                            : ''}
+                          ) active; null metrics stay <b>N/A</b>.
+                        </>
+                      ) : (
+                        <>
+                          Run Analytics or load a persisted <code>run_id</code> below; unavailable
+                          metrics display as <b>N/A</b>.
+                        </>
+                      )}
                     </>
                   ) : backendData.isApiReachable ? (
                     <>
-                      <b>Real-Data Mode · FastAPI reachable ({API_BASE_URL})</b> — partial endpoint
-                      availability; unavailable datasets display as <b>Unavailable</b> rather than
-                      substituting demo fixtures.
+                      <b>
+                        {displayMode.label} · FastAPI reachable ({API_BASE_URL})
+                      </b>{' '}
+                      — partial endpoint availability; unavailable datasets display as{' '}
+                      <b>Unavailable</b> rather than substituting demo fixtures.
                     </>
                   ) : (
                     <>
-                      <b>Real-Data Mode · FastAPI offline ({API_BASE_URL})</b> — live endpoints are{' '}
-                      <b>Unavailable</b>. Switch to Illustrative Demo Mode to inspect local pilot
-                      fixtures.
+                      <b>
+                        {displayMode.label} · FastAPI offline ({API_BASE_URL})
+                      </b>{' '}
+                      — live endpoints are <b>Unavailable</b>. Switch to Illustrative Demo Mode to
+                      inspect local pilot fixtures.
                     </>
                   )}
                 </span>
@@ -515,6 +565,8 @@ export function App() {
               </div>
             </div>
           )}
+
+          {!demoMode && <AnalyticsRunBar analytics={backendData.analytics} />}
 
           {activeTab === 'maps' && (
             <MapsView
