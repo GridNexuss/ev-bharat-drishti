@@ -6,6 +6,7 @@ from app.api.v1.endpoints import optimisation as optimisation_endpoint
 from app.database.session import get_database_engine
 from app.main import app
 from app.services.analytics_mclp import (
+    AnalyticsOptimisationInputError,
     AnalyticsOptimisationResult,
     AnalyticsRunNotFoundError,
     InvalidPersistedAnalyticsRunError,
@@ -313,6 +314,29 @@ def test_missing_analytics_run_returns_404(client, monkeypatch):
     )
     assert response.status_code == 404
     assert response.json() == {"detail": "Analytics run was not found."}
+
+
+def test_incomplete_analytics_run_returns_422(client, monkeypatch):
+    monkeypatch.setattr(
+        optimisation_endpoint,
+        "optimise_from_analytics_run",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AnalyticsOptimisationInputError(
+                "Analytics run is incomplete or unavailable; optimization requires a complete run."
+            )
+        ),
+    )
+    response = client.post(
+        "/api/v1/optimisation/run",
+        json={"budget_inr": 1, "analytics_run_id": str(uuid4())},
+    )
+    assert response.status_code == 422
+    assert response.json() == {
+        "detail": (
+            "Analytics run is incomplete or unavailable; "
+            "optimization requires a complete run."
+        )
+    }
 
 
 def test_invalid_persisted_analytics_data_returns_sanitized_500(client, monkeypatch):

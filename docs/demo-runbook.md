@@ -350,6 +350,39 @@ and stored analytics reads. It is a functional frontend shell, not a production
 analytics experience. Browser E2E automation is not configured; perform the
 manual demo walkthrough below.
 
+### Compiled frontend for the finale
+
+For the finale demonstration, serve the compiled `dist` files with Python's
+standard-library static server instead of leaving Vite's development server
+running. Build while online and on a trusted checkout; Vite is still used by
+the build command, but the resulting browser session has no Vite HMR/dev server.
+The API base URL is embedded at build time and must remain loopback-only.
+
+PowerShell:
+
+```powershell
+Set-Location apps/web
+$env:VITE_API_BASE_URL = "http://127.0.0.1:8000"
+npm run build
+python -m http.server 5173 --bind 127.0.0.1 --directory dist
+```
+
+Bash:
+
+```bash
+cd apps/web
+VITE_API_BASE_URL=http://127.0.0.1:8000 npm run build
+python3 -m http.server 5173 --bind 127.0.0.1 --directory dist
+```
+
+Open `http://127.0.0.1:5173`. Keep FastAPI at `127.0.0.1:8000` and Postgres
+at `127.0.0.1:5432`; the committed Compose ports already bind to loopback.
+Do not change any service host binding to `0.0.0.0` or a LAN address. The
+default API CORS allowlist includes `http://127.0.0.1:5173`. Stop the static
+server with `Ctrl+C` after the demo. See
+[`security-triage-step99-7-4.md`](security-triage-step99-7-4.md) for the
+frontend toolchain exposure and mitigation limits.
+
 ## 7. Demo modes and limits
 
 ### Real-Data Mode
@@ -381,14 +414,14 @@ the needed Docker images, prepare the PostGIS database, and prepare the
 Valhalla graph if road routing is required. The offline grid avoids external
 map tiles; OpenStreetMap/Esri basemaps require network access.
 
-With the local Vite server running, choose the offline basemap and Illustrative
-Demo Mode. The static demo view can continue to show local fixtures without an
-external API, but database-backed stations/zones, API optimization, exports,
-and analytics retrieval still require the local backend and appropriate
-database. When those services are unavailable, the client must show the
-unavailable state rather than claim real data or calculated metrics. FastAPI
-Swagger UI may load assets from jsDelivr; for offline API inspection use
-`/openapi.json` and direct local requests.
+With the compiled frontend static server running, choose the offline basemap
+and Illustrative Demo Mode. The static demo view can continue to show local
+fixtures without an external API, but database-backed stations/zones, API
+optimization, exports, and analytics retrieval still require the local
+backend and appropriate database. When those services are unavailable, the
+client must show the unavailable state rather than claim real data or
+calculated metrics. FastAPI Swagger UI may load assets from jsDelivr; for
+offline API inspection use `/openapi.json` and direct local requests.
 
 ## 9. Common errors and troubleshooting
 
@@ -400,7 +433,7 @@ Swagger UI may load assets from jsDelivr; for offline API inspection use
 | API returns 503 | Check `/health`, target DB host (host API uses `127.0.0.1`; container API uses `db`), PostGIS health, and required optimization files. Avoid logging URL values. |
 | Optimization route returns 503 | Confirm committed candidate and zone fixture paths exist and validate. This result is synthetic-demo optimization, not production recommendations. |
 | Valhalla times out | Check `docker compose --project-directory . --env-file .env -f infra/docker-compose.yml --profile routing ps`, `/status`, routing volume and `VALHALLA_URL`. Clear/unset the process variable and restart FastAPI to use the estimate fallback. |
-| Frontend cannot start | In `apps/web`, confirm Node/npm, run `npm ci`, `npm run typecheck`, then `npm run dev -- --host 127.0.0.1`. Check that port 5173 is free. Do not claim the frontend is unavailable: it is implemented; browser E2E automation is pending. |
+| Frontend cannot start | For development, in `apps/web`, confirm Node/npm, run `npm ci`, `npm run typecheck`, then `npm run dev -- --host 127.0.0.1`. For the finale, build and use the compiled static-server instructions above. Check that port 5173 is free. |
 | Browser API/CORS errors | Confirm API is at `127.0.0.1:8000`, browser origin is one of the two configured CORS origins, and `VITE_API_BASE_URL` is correct. Inspect sanitized HTTP status, not credentials. |
 | Analytics POST returns 503 | Check that configured analytics input files exist and validate. A real run may return 201 with unavailable/null metrics when real measurements are missing. Do not substitute demo values or present synthetic results as real. |
 | Analytics values are null/unavailable | Preserve that state. Check run ID and provenance; do not replace with zero or demo metrics in Real-Data Mode. Current real inputs lack VAHAN demand, traffic, grid-risk and established eligible charging-supply measurements. |
