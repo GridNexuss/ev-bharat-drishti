@@ -138,7 +138,9 @@ def _validated_run(
             "Analytics run does not record a GAI model version."
         )
     if run.calculation_status != "complete":
-        raise InvalidPersistedAnalyticsRunError("Optimization requires a complete analytics run.")
+        raise AnalyticsOptimisationInputError(
+            "Analytics run is incomplete or unavailable; optimization requires a complete run."
+        )
 
     if (
         run.request_snapshot.include_synthetic is not None

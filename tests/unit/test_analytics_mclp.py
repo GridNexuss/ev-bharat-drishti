@@ -208,7 +208,7 @@ def test_postgis_geography_uses_projected_centroids_and_rejects_synthetic_real_m
     [
         ({"mode": "real_data"}, "mode does not match"),
         ({"null_score": "PNQ-PAZ-01"}, "Stored analytics run is invalid"),
-        ({"incomplete": "PNQ-PAZ-01"}, "complete analytics run"),
+        ({"incomplete": "PNQ-PAZ-01"}, "incomplete or unavailable"),
         ({"zones": list(CANONICAL_ZONE_IDS[:-1])}, "each canonical pilot zone"),
         (
             {"zones": list(CANONICAL_ZONE_IDS[:-1]) + [CANONICAL_ZONE_IDS[0]]},
@@ -221,11 +221,14 @@ def test_run_validation_rejects_mode_score_status_and_zone_mismatches(monkeypatc
     monkeypatch.setattr(analytics_mclp, "get_analytics_run", lambda *_: stored)
     expected_error = (
         analytics_mclp.AnalyticsOptimisationInputError
-        if kwargs.get("mode") == "real_data"
+        if kwargs.get("mode") == "real_data" or kwargs.get("incomplete")
         else analytics_mclp.InvalidPersistedAnalyticsRunError
     )
     with pytest.raises(expected_error, match=match):
         analytics_mclp._validated_run(object(), UUID(stored["run_id"]), "illustrative_demo")
+    if kwargs.get("incomplete"):
+        assert stored["calculation_status"] == "incomplete"
+        assert stored["zones"][0]["gai_score"] is None
 
 
 def test_candidate_schema_rejects_duplicate_ids_and_inconsistent_provenance():
