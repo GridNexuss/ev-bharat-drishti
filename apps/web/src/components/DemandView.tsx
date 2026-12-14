@@ -728,25 +728,12 @@ export const DemandView: React.FC<DemandViewProps> = ({
   // ILLUSTRATIVE DEMO MODE
   return (
     <div className="space-y-5">
-      {/* Navy Header Band — Demo Mode */}
-      <section className="rounded-2xl border border-purple-700/60 bg-gradient-to-r from-[#0a1d42] via-[#1c2563] to-[#2e1659] p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-md">
+      {/* Navy Header Band */}
+      <section className="rounded-2xl border border-[#163469] bg-gradient-to-r from-[#0a1d42] via-[#102c5e] to-[#0c244f] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-md">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
-              <BarChart3 className="h-3.5 w-3.5" />
-              Stage 1 · Daily Public-Charging Demand
-            </div>
-            <span className="rounded-full border border-purple-300/40 bg-purple-500/30 px-2.5 py-0.5 text-[10px] font-bold text-purple-100">
-              Illustrative Demo Mode · Local Pilot Model
-            </span>
-          </div>
-          <h1 className="text-xl sm:text-2xl font-bold text-white mt-0.5">
-            EV Fleet &amp; Energy Demand by Category (Demo)
+          <h1 className="text-xl sm:text-2xl font-bold text-white">
+            EV Fleet &amp; Energy Demand
           </h1>
-          <p className="text-xs sm:text-sm text-slate-200">
-            Click any vehicle card below to filter illustrative pilot zone demand, shares, and Stage
-            1 calibration assumptions.
-          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
           {selectedVehicle !== 'All' && (
@@ -757,14 +744,6 @@ export const DemandView: React.FC<DemandViewProps> = ({
               Show All Vehicles
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => onToggleDemoMode(false)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 hover:bg-white/20 px-3.5 py-2 text-xs font-semibold text-white transition"
-          >
-            <ShieldCheck className="h-3.5 w-3.5" />
-            Real-Data Mode
-          </button>
         </div>
       </section>
 
@@ -772,42 +751,41 @@ export const DemandView: React.FC<DemandViewProps> = ({
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="rounded-2xl border border-slate-200 border-t-4 border-t-[#0a1d42] bg-white p-4 shadow-sm">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Demo Fleet ({selectedVehicle})
+            EV Fleet ({selectedVehicle})
           </div>
           <div className="text-3xl font-black text-[#0b1f44] tabular-nums mt-1">
             {selectedEvTotal.toLocaleString()}
           </div>
           <div className="text-xs text-[#0f2d63] font-semibold mt-1">
-            {Math.round((selectedEvTotal / (segmentTotals.totalEvs || 1)) * 100)}% of illustrative
-            fleet
+            {Math.round((selectedEvTotal / (segmentTotals.totalEvs || 1)) * 100)}% of total fleet
           </div>
         </div>
         <div className="rounded-2xl border border-slate-200 border-t-4 border-t-emerald-500 bg-white p-4 shadow-sm">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Demo Daily Public Load
+            Daily Public Load
           </div>
           <div className="text-3xl font-black text-[#0f2d63] tabular-nums mt-1">
             {(selectedDemandTotal / 1000).toFixed(1)}k{' '}
             <span className="text-sm font-bold text-slate-500">kWh</span>
           </div>
-          <div className="text-xs text-purple-700 font-semibold mt-1">
-            Illustrative Jan → Oct model
+          <div className="text-xs text-emerald-700 font-semibold mt-1">
+            Jan → Oct trend
           </div>
         </div>
         <div className="rounded-2xl border border-slate-200 border-t-4 border-t-amber-500 bg-white p-4 shadow-sm">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Demo Fleet / Station Pressure
+            EVs per Station
           </div>
           <div className="text-3xl font-black text-amber-600 tabular-nums mt-1">
             {Math.round(selectedEvTotal / (totalPilotStations || 1)).toLocaleString()}
           </div>
           <div className="text-xs text-slate-600 font-medium mt-1">
-            EVs per pilot station ({totalPilotStations} demo total)
+            Across {totalPilotStations} stations
           </div>
         </div>
         <div className="rounded-2xl border border-slate-200 border-t-4 border-t-emerald-600 bg-white p-4 shadow-sm">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Top Demo Demand Zone
+            Top Demand Zone
           </div>
           <div className="text-2xl sm:text-3xl font-black text-emerald-700 truncate mt-1">
             {topDemandZone?.zone.shortName}
@@ -859,9 +837,9 @@ export const DemandView: React.FC<DemandViewProps> = ({
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Donut Chart */}
         <div className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h3 className="text-base font-bold text-[#0b1f44]">EV Registrations by Category (Demo)</h3>
+          <h3 className="text-base font-bold text-[#0b1f44]">EV Registrations by Category</h3>
           <p className="text-xs text-slate-500 mb-4">
-            Illustrative Pune District pilot fleet: {segmentTotals.totalEvs.toLocaleString()} EVs
+            Total fleet: {segmentTotals.totalEvs.toLocaleString()} EVs
           </p>
           <div className="flex flex-col sm:flex-row items-center gap-6">
             <div className="relative w-40 h-40 shrink-0">

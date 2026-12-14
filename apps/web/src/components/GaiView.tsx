@@ -1,13 +1,15 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   FlaskConical,
+  Info,
   Loader2,
   MapPin,
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
   Sliders,
+  X,
 } from 'lucide-react';
 import { PUNE_ZONES, computeGaiScore, getGapTier } from '../data/puneData';
 import { BackendDataState } from '../hooks/useBackendData';
@@ -46,6 +48,16 @@ export const GaiView: React.FC<GaiViewProps> = ({
   onToggleDemoMode,
 }) => {
   const [includeGrid, setIncludeGrid] = useState(true);
+  const [formulaOpen, setFormulaOpen] = useState(false);
+
+  useEffect(() => {
+    if (!formulaOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFormulaOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [formulaOpen]);
 
   const rankedZones = useMemo(() => {
     return PUNE_ZONES.map((zone) => ({
@@ -950,25 +962,21 @@ export const GaiView: React.FC<GaiViewProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Navy Header Band — Demo Mode */}
-      <section className="rounded-2xl border border-purple-700/60 bg-gradient-to-r from-[#0a1d42] via-[#1c2563] to-[#2e1659] p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
-              <ShieldAlert className="h-3.5 w-3.5" />
-              Stage 2 · Weighted Gap Assessment Index (0–100)
-            </div>
-            <span className="rounded-full border border-purple-300/40 bg-purple-500/30 px-2.5 py-0.5 text-[10px] font-bold text-purple-100">
-              Illustrative Demo Mode · Local Pilot Model
-            </span>
-          </div>
-          <h1 className="text-xl sm:text-2xl font-bold text-white mt-0.5">
-            Charging Gap Assessment (Weighted GAI) &amp; Weight Sensitivity (Demo)
+      {/* Navy Header Band */}
+      <section className="rounded-2xl border border-[#163469] bg-gradient-to-r from-[#0a1d42] via-[#102c5e] to-[#0c244f] p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md">
+        <div className="flex items-center gap-2.5">
+          <h1 className="text-xl sm:text-2xl font-bold text-white">
+            Charging Gap Assessment (GAI)
           </h1>
-          <p className="text-xs sm:text-sm text-slate-200">
-            Adjust Weighted GAI component weights or toggle MSEDCL grid availability to test ranking
-            stability across 10 illustrative pilot zones.
-          </p>
+          <button
+            type="button"
+            onClick={() => setFormulaOpen(true)}
+            aria-label="Show GAI formula"
+            title="View GAI formula"
+            className="inline-flex items-center justify-center h-8 w-8 rounded-full border border-emerald-400/40 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/35 hover:text-white transition"
+          >
+            <Info className="h-4 w-4" />
+          </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -980,7 +988,7 @@ export const GaiView: React.FC<GaiViewProps> = ({
                 : 'border-amber-300/50 bg-amber-500/20 text-amber-100'
             }`}
           >
-            {includeGrid ? 'Grid Constraint: Included' : 'No-Grid Fallback (Rescaled)'}
+            {includeGrid ? 'Grid: Included' : 'Grid: Excluded'}
           </button>
           <button
             onClick={() => {
@@ -990,18 +998,157 @@ export const GaiView: React.FC<GaiViewProps> = ({
             className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/20 transition"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            Reset Weighted GAI
-          </button>
-          <button
-            type="button"
-            onClick={() => onToggleDemoMode(false)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 hover:bg-white/20 px-3 py-2 text-xs font-semibold text-white transition"
-          >
-            <ShieldCheck className="h-3.5 w-3.5" />
-            Real-Data Mode
+            Reset Weights
           </button>
         </div>
       </section>
+
+      {/* GAI Formula Info Modal */}
+      {formulaOpen && (() => {
+        const wD = pct(weights.deficit);
+        const wR = pct(weights.ratio);
+        const wT = pct(weights.traffic);
+        const wG = includeGrid ? pct(weights.grid) : 0;
+        const comps = activeEntry.zone.gaiComponents;
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="GAI Formula"
+            className="no-print fixed inset-0 z-50 flex items-center justify-center p-4"
+          >
+            <div
+              className="fixed inset-0 bg-[#0a1d42]/50 backdrop-blur-[2px]"
+              onClick={() => setFormulaOpen(false)}
+            />
+            <div className="relative z-10 w-full max-w-xl rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
+              <div className="bg-gradient-to-r from-[#0a1d42] via-[#102c5e] to-[#0c244f] px-5 py-4 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-white">
+                  <Info className="h-4 w-4 text-emerald-300 shrink-0" />
+                  <h2 className="text-base font-bold">Gap Assessment Index (GAI) Formula</h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFormulaOpen(false)}
+                  aria-label="Close GAI formula"
+                  className="rounded-lg p-1 text-slate-300 hover:bg-white/10 hover:text-white transition"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4 text-xs text-[#0b1f44]">
+                {/* Primary Formula Box */}
+                <div className="rounded-xl border border-[#0f2d63]/20 bg-slate-50 p-4 text-center space-y-2.5">
+                  <div className="inline-flex items-center justify-center gap-2.5 font-mono text-sm sm:text-base font-bold text-[#0a1d42]">
+                    <span>GAI =</span>
+                    <span className="inline-flex flex-col items-center leading-tight">
+                      <span className="px-2 pb-1 border-b-2 border-[#0a1d42]">
+                        w₁·D + w₂·R + w₃·T + w₄·G
+                      </span>
+                      <span className="px-2 pt-1 text-xs sm:text-sm text-slate-600">
+                        w₁ + w₂ + w₃ + w₄
+                      </span>
+                    </span>
+                  </div>
+                  <div>
+                    <span className="font-mono text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-1.5 inline-block">
+                      GAI = {(wD / 100).toFixed(2)}·D + {(wR / 100).toFixed(2)}·R +{' '}
+                      {(wT / 100).toFixed(2)}·T
+                      {includeGrid ? ` + ${(wG / 100).toFixed(2)}·G` : ' (Grid excluded)'}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    Each indicator is normalized to a <b>0–100</b> scale; final GAI ranges from{' '}
+                    <b>0 to 100</b>.
+                  </div>
+                </div>
+
+                {/* Variable Legend */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {[
+                    {
+                      sym: 'D',
+                      name: 'Energy Deficit',
+                      wt: `${wD}%`,
+                      desc: 'Unmet daily charging demand (kWh/day)',
+                      color: '#e11d48',
+                    },
+                    {
+                      sym: 'R',
+                      name: 'EV / Charger Ratio',
+                      wt: `${wR}%`,
+                      desc: 'EV fleet pressure per public charger',
+                      color: '#d97706',
+                    },
+                    {
+                      sym: 'T',
+                      name: 'Road Traffic Exposure',
+                      wt: `${wT}%`,
+                      desc: 'Highway & corridor traffic intensity',
+                      color: '#0f2d63',
+                    },
+                    {
+                      sym: 'G',
+                      name: 'Grid Constraint',
+                      wt: `${wG}%`,
+                      desc: 'MSEDCL feeder headroom risk',
+                      color: '#059669',
+                    },
+                  ].map((v) => (
+                    <div
+                      key={v.sym}
+                      className="rounded-xl border border-slate-200 bg-white p-3 flex items-start gap-2.5"
+                    >
+                      <span
+                        className="h-6 w-6 rounded-lg font-mono font-extrabold text-xs text-white flex items-center justify-center shrink-0"
+                        style={{ backgroundColor: v.color }}
+                      >
+                        {v.sym}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="font-bold text-[#0b1f44]">
+                          {v.name}{' '}
+                          <span className="font-mono text-slate-500">({v.wt})</span>
+                        </div>
+                        <div className="text-[11px] text-slate-500">{v.desc}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Live Worked Example for Selected Zone */}
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 space-y-1">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+                    Example · {activeEntry.zone.name}
+                  </div>
+                  <div className="font-mono text-[11px] text-[#0b1f44] leading-relaxed">
+                    ({(wD / 100).toFixed(2)} × {comps.energyDeficit}) + ({(wR / 100).toFixed(2)} ×{' '}
+                    {comps.evChargerRatio}) + ({(wT / 100).toFixed(2)} × {comps.roadTraffic})
+                    {includeGrid
+                      ? ` + (${(wG / 100).toFixed(2)} × ${comps.gridConstraint})`
+                      : ''}{' '}
+                    = <b className="text-emerald-800 text-xs">{activeEntry.gai} / 100</b>
+                  </div>
+                </div>
+
+                {/* Tier Thresholds */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] font-semibold">
+                  <span className="rounded-full bg-rose-100 text-rose-800 px-2.5 py-1">
+                    High Gap: ≥ 70
+                  </span>
+                  <span className="rounded-full bg-amber-100 text-amber-800 px-2.5 py-1">
+                    Moderate: 50 – 69
+                  </span>
+                  <span className="rounded-full bg-emerald-100 text-emerald-800 px-2.5 py-1">
+                    Low Gap: &lt; 50
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Interactive Weighted GAI Weight Cards */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
@@ -1098,7 +1245,7 @@ export const GaiView: React.FC<GaiViewProps> = ({
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <h3 className="text-base font-bold text-[#0b1f44]">
-            Zone Gap Rankings (Weighted GAI · Demo)
+            Zone Gap Rankings
           </h3>
           <p className="text-xs text-slate-500 mb-4">
             Click any bar or table row to update the Selected Zone Detail gauge
@@ -1144,7 +1291,7 @@ export const GaiView: React.FC<GaiViewProps> = ({
             <div className="flex items-start justify-between gap-2">
               <div>
                 <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 flex items-center gap-1.5">
-                  <Sliders className="h-3.5 w-3.5" /> Selected Zone Detail (Demo)
+                  <Sliders className="h-3.5 w-3.5" /> Selected Zone Detail
                 </span>
                 <h3 className="text-lg font-bold text-[#0b1f44] mt-0.5">
                   {activeEntry.zone.name}
@@ -1249,7 +1396,7 @@ export const GaiView: React.FC<GaiViewProps> = ({
       {/* Component-wise Breakdown Table */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <h3 className="text-base font-bold text-[#0b1f44] mb-3">
-          Component-wise Weighted GAI Breakdown (Illustrative Demo · Click row to inspect)
+          Component-wise GAI Breakdown
         </h3>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">

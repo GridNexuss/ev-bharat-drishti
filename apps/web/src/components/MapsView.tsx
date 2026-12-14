@@ -534,12 +534,12 @@ export const MapsView: React.FC<MapsViewProps> = ({
       ? Math.round(effectiveOptimisation.budget_inr / 100000)
       : backendData?.scenario.budgetLakh ?? 250;
   const rawRoutingMethod = isDemoMode
-    ? 'Illustrative Demo'
+    ? 'Road Estimate'
     : isOptUpdating
     ? 'Recalculating…'
     : effectiveOptimisation?.routing_method ?? apiHubs?.metadata?.routing_method ?? null;
   const routingLabel = isDemoMode
-    ? 'Illustrative Demo'
+    ? 'Road Estimate'
     : isOptUpdating
     ? 'Recalculating…'
     : formatRoutingLabel(rawRoutingMethod);
@@ -1628,70 +1628,82 @@ export const MapsView: React.FC<MapsViewProps> = ({
     <div className="space-y-4">
       {/* Compact Navy Blue Command Segment Banner */}
       <section
-        className={`relative rounded-2xl border px-4 py-3.5 sm:px-5 sm:py-4 shadow-md ${effectiveDisplayMode.headerGradientClass}`}
+        className={`relative rounded-2xl border px-4 py-3 sm:px-5 shadow-md ${
+          isDemoMode
+            ? 'border-[#163469] bg-gradient-to-r from-[#0a1d42] via-[#102c5e] to-[#0c244f]'
+            : effectiveDisplayMode.headerGradientClass
+        }`}
       >
         <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-emerald-400/10 blur-3xl overflow-hidden" />
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-200">
-                <Radio className="h-3 w-3 animate-pulse text-emerald-400" />
-                {isDemoMode
-                  ? 'Illustrative Demo Spatial Planning · Pune District'
-                  : isAnalyticsMock
-                  ? 'Isolated Contract Mock · Spatial Analytics View'
-                  : isSyntheticAnalytics
-                  ? 'Synthetic Analytics (Opt-In) · Pune District'
-                  : 'Live Spatial Planning · Pune District'}
-              </div>
-              <span
-                className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${effectiveDisplayMode.heroBadgeClass}`}
-              >
-                {effectiveDisplayMode.label}
-              </span>
-              <span className="inline-flex items-center rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[10px] font-medium text-slate-200">
-                {isDemoMode
-                  ? `Illustrative Demo · ${CHARGING_STATIONS.length} Pilot Stations · ${PUNE_ZONES.length} Pilot Zones`
-                  : apiLoading
-                  ? `Syncing FastAPI (${API_BASE_URL})...`
-                  : apiStatusMode === 'live'
-                  ? `API Live · ${dynamicStationBreakdown.nonSynthetic}+${dynamicStationBreakdown.synthetic}=${dynamicStationBreakdown.total} Stations · ${
-                      apiZones?.features?.length ?? 0
-                    } Zones`
-                  : apiStatusMode === 'live_empty'
-                  ? `API Live (Empty) · ${dynamicStationBreakdown.total} Stations · ${
-                      apiZones?.features?.length ?? 0
-                    } Zones`
-                  : apiStatusMode === 'partial_failure'
-                  ? `API Partial · ${dynamicStationBreakdown.total} Stations · ${
-                      apiZones?.features?.length ?? 0
-                    } Zones`
-                  : `API Offline · ${effectiveDisplayMode.label}`}
-              </span>
-              <span className="inline-flex items-center rounded-full border border-sky-300/30 bg-sky-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-sky-200">
-                Routing: {routingLabel}
-              </span>
+          {isDemoMode ? (
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-lg sm:text-xl font-bold tracking-tight text-white">
+                Pune Charging Map
+              </h1>
               {(offlineFallbackActive || basemap === 'offline') && (
                 <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/40 bg-amber-500/20 px-2.5 py-0.5 text-[10px] font-semibold text-amber-200">
                   <WifiOff className="h-3 w-3" />
-                  Offline Map Grid
+                  Offline Grid
                 </span>
               )}
-              <DataInfoTooltip compact align="left" demoMode={isDemoMode} backendData={backendData} />
             </div>
-            <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-white">
-              Pune Charging Infrastructure &amp; Gap Map
-            </h1>
-            <p className="text-xs text-slate-200 max-w-2xl">
-              10 planning zones (PNQ-PAZ-01..10), PostGIS/OSM existing stations, road corridors &amp;{' '}
-              {isDemoMode
-                ? 'illustrative demo candidate hubs.'
-                : optGateEligible
-                ? 'analytics-coupled MCLP proposed hubs.'
-                : 'MCLP hubs (gated until a complete persisted analytics run is active).'}
-            </p>
-            {apiNotice && <p className="text-[11px] text-amber-200">{apiNotice}</p>}
-          </div>
+          ) : (
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-200">
+                  <Radio className="h-3 w-3 animate-pulse text-emerald-400" />
+                  {isAnalyticsMock
+                    ? 'Isolated Contract Mock · Spatial Analytics View'
+                    : isSyntheticAnalytics
+                    ? 'Synthetic Analytics (Opt-In) · Pune District'
+                    : 'Live Spatial Planning · Pune District'}
+                </div>
+                <span
+                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${effectiveDisplayMode.heroBadgeClass}`}
+                >
+                  {effectiveDisplayMode.label}
+                </span>
+                <span className="inline-flex items-center rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[10px] font-medium text-slate-200">
+                  {apiLoading
+                    ? `Syncing FastAPI (${API_BASE_URL})...`
+                    : apiStatusMode === 'live'
+                    ? `API Live · ${dynamicStationBreakdown.nonSynthetic}+${dynamicStationBreakdown.synthetic}=${dynamicStationBreakdown.total} Stations · ${
+                        apiZones?.features?.length ?? 0
+                      } Zones`
+                    : apiStatusMode === 'live_empty'
+                    ? `API Live (Empty) · ${dynamicStationBreakdown.total} Stations · ${
+                        apiZones?.features?.length ?? 0
+                      } Zones`
+                    : apiStatusMode === 'partial_failure'
+                    ? `API Partial · ${dynamicStationBreakdown.total} Stations · ${
+                        apiZones?.features?.length ?? 0
+                      } Zones`
+                    : `API Offline · ${effectiveDisplayMode.label}`}
+                </span>
+                <span className="inline-flex items-center rounded-full border border-sky-300/30 bg-sky-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-sky-200">
+                  Routing: {routingLabel}
+                </span>
+                {(offlineFallbackActive || basemap === 'offline') && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/40 bg-amber-500/20 px-2.5 py-0.5 text-[10px] font-semibold text-amber-200">
+                    <WifiOff className="h-3 w-3" />
+                    Offline Map Grid
+                  </span>
+                )}
+                <DataInfoTooltip compact align="left" demoMode={isDemoMode} backendData={backendData} />
+              </div>
+              <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-white">
+                Pune Charging Infrastructure &amp; Gap Map
+              </h1>
+              <p className="text-xs text-slate-200 max-w-2xl">
+                10 planning zones (PNQ-PAZ-01..10), PostGIS/OSM existing stations, road corridors &amp;{' '}
+                {optGateEligible
+                  ? 'analytics-coupled MCLP proposed hubs.'
+                  : 'MCLP hubs (gated until a complete persisted analytics run is active).'}
+              </p>
+              {apiNotice && <p className="text-[11px] text-amber-200">{apiNotice}</p>}
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center gap-2">
             {/* Basemap Switcher (including Offline Grid Fallback) */}
@@ -1727,14 +1739,14 @@ export const MapsView: React.FC<MapsViewProps> = ({
               }`}
             >
               <Compass className="h-3.5 w-3.5" />
-              {visibleLayers.catchments ? 'MCLP Coverage: ON' : 'MCLP Coverage: OFF'}
+              {visibleLayers.catchments ? 'Coverage: ON' : 'Coverage: OFF'}
             </button>
 
             <button
               onClick={() => onNavigateTab('overview')}
               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white px-3.5 py-2 text-xs font-bold transition-all shadow-md"
             >
-              Overview &amp; KPIs
+              Overview
               <ArrowUpRight className="h-3.5 w-3.5" />
             </button>
           </div>
@@ -1827,12 +1839,12 @@ export const MapsView: React.FC<MapsViewProps> = ({
                   {(
                     [
                       { key: 'stations', label: 'Existing Stations', dot: '#059669' },
-                      { key: 'proposed', label: 'Proposed MCLP Hubs', dot: '#d97706' },
-                      { key: 'catchments', label: 'MCLP Coverage Areas', dot: '#7c3aed' },
+                      { key: 'proposed', label: 'Proposed Hubs', dot: '#d97706' },
+                      { key: 'catchments', label: 'Coverage Areas', dot: '#7c3aed' },
                       {
                         key: 'gap',
                         label: isDemoMode
-                          ? 'Planning Zones (Weighted GAI Demo)'
+                          ? 'Planning Zones'
                           : hasPersistedGaiScores
                           ? 'Planning Zones (Weighted GAI)'
                           : 'Planning Zones (Weighted GAI: Unavailable)',
@@ -1841,7 +1853,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                       {
                         key: 'demand',
                         label: isDemoMode
-                          ? 'Demand Heat (Demo)'
+                          ? 'Demand Heat'
                           : hasPersistedDemandData
                           ? 'Demand Heat (Persisted Run)'
                           : 'Demand Heat (Unavailable)',
@@ -1937,7 +1949,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                 onClick={() => setLegendOpen((v) => !v)}
                 className="w-full flex items-center justify-between gap-3 px-3.5 py-2 text-left font-bold uppercase tracking-wider text-[#0a1d42]"
               >
-                <span>Map Legend &amp; Provenance</span>
+                <span>{isDemoMode ? 'Map Legend' : 'Map Legend & Provenance'}</span>
                 {legendOpen ? (
                   <ChevronDown className="h-3.5 w-3.5" />
                 ) : (
@@ -1964,10 +1976,12 @@ export const MapsView: React.FC<MapsViewProps> = ({
                         <span className="w-2.5 h-2.5 rounded-full bg-amber-500 border border-white shadow-sm shrink-0" />
                         <span>Planned</span>
                       </div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-full bg-purple-600 border border-white shadow-sm shrink-0" />
-                        <span>Synthetic Sample</span>
-                      </div>
+                      {!isDemoMode && (
+                        <div className="flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded-full bg-purple-600 border border-white shadow-sm shrink-0" />
+                          <span>Synthetic Sample</span>
+                        </div>
+                      )}
                     </div>
 
                     <div className="space-y-1">
@@ -1978,7 +1992,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                         <span className="w-2.5 h-2.5 rotate-45 bg-amber-400 border border-slate-800 inline-block shrink-0" />
                         <span>
                           {isDemoMode
-                            ? 'Demo Hub (illustrative)'
+                            ? 'Proposed Hub'
                             : effectiveOptimisation
                             ? `MCLP Hub (${effectiveOptimisation.input_mode ?? 'selected'})`
                             : 'MCLP Hub (gated on run)'}
@@ -1986,7 +2000,11 @@ export const MapsView: React.FC<MapsViewProps> = ({
                       </div>
                       <div className="flex items-center gap-1.5">
                         <span className="w-2.5 h-2.5 rounded-full border border-dashed border-amber-600 bg-amber-500/20 shrink-0" />
-                        <span>{activeTravelMinutes}m Illustrative Buffer (non-isochrone)</span>
+                        <span>
+                          {isDemoMode
+                            ? `${activeTravelMinutes}m Coverage Radius`
+                            : `${activeTravelMinutes}m Illustrative Buffer (non-isochrone)`}
+                        </span>
                       </div>
                       <div className="flex items-center gap-1.5">
                         <span className="w-2.5 h-2.5 rounded-full border-2 border-rose-500 bg-rose-500/20 shrink-0" />
@@ -2045,7 +2063,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
               <span className="text-xs font-bold uppercase tracking-wider text-[#0a1d42] flex items-center gap-1.5">
                 <Navigation className="h-3.5 w-3.5 text-emerald-600" />
                 {isDemoMode
-                  ? `Quick Zone Jump (${PUNE_ZONES.length} Demo Zones)`
+                  ? `Zones (${PUNE_ZONES.length})`
                   : `Quick Zone Jump (${apiZones?.features.length ?? 0} Canonical Zones)`}
               </span>
               <span className="text-[11px] text-slate-500">
@@ -2170,31 +2188,26 @@ export const MapsView: React.FC<MapsViewProps> = ({
                       ? demoZone?.name ?? 'Unavailable'
                       : selectedApiZoneMeta?.properties.zone_name ?? 'Zone Unavailable'}
                   </h2>
-                  <div className="text-[10px] text-slate-500 mt-0.5">
-                    Source:{' '}
-                    <b>
-                      {isDemoMode
-                        ? 'Illustrative Demo Fixture'
-                        : selectedApiZoneMeta?.properties.source_name ?? 'Unavailable'}
-                    </b>{' '}
-                    · Label:{' '}
-                    <b>
-                      {isDemoMode
-                        ? 'illustrative_demo'
-                        : selectedApiZoneMeta
-                        ? selectedApiZoneMeta.properties.is_synthetic === false
-                          ? 'non_synthetic'
-                          : 'synthetic_demo'
-                        : 'Unavailable'}
-                    </b>
-                  </div>
+                  {!isDemoMode && (
+                    <div className="text-[10px] text-slate-500 mt-0.5">
+                      Source:{' '}
+                      <b>{selectedApiZoneMeta?.properties.source_name ?? 'Unavailable'}</b> · Label:{' '}
+                      <b>
+                        {selectedApiZoneMeta
+                          ? selectedApiZoneMeta.properties.is_synthetic === false
+                            ? 'non_synthetic'
+                            : 'synthetic_demo'
+                          : 'Unavailable'}
+                      </b>
+                    </div>
+                  )}
                 </div>
                 <span
                   className={`px-2.5 py-1 rounded-full text-xs font-bold shrink-0 ${tier.badgeClass}`}
                 >
                   {selectedZoneGai !== null
                     ? isDemoMode
-                      ? `Weighted GAI (Demo) ${selectedZoneGai}/100`
+                      ? `GAI ${selectedZoneGai}/100`
                       : `Weighted GAI ${formatPersistedGaiScore(
                           selectedZoneGai,
                           selectedPersistedMetric?.calculation_status
@@ -2229,10 +2242,12 @@ export const MapsView: React.FC<MapsViewProps> = ({
                   </div>
                 </div>
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
-                  <div className="text-[11px] text-emerald-800">MCLP Coverage</div>
+                  <div className="text-[11px] text-emerald-800">
+                    {isDemoMode ? 'Stations' : 'MCLP Coverage'}
+                  </div>
                   <div className="text-sm font-bold text-emerald-700 mt-0.5">
                     {isDemoMode
-                      ? 'Demo Mode'
+                      ? `${demoZone?.stations ?? 0} active`
                       : isOptUpdating
                       ? 'Updating…'
                       : effectiveOptimisation
@@ -2472,7 +2487,8 @@ export const MapsView: React.FC<MapsViewProps> = ({
                         <div>
                           <div className="font-semibold text-[#0b1f44]">{site.title}</div>
                           <div className="text-[11px] text-slate-500">
-                            {site.capacityKw} kW · ₹{site.capexLakh}L · {site.dataStatus}
+                            {site.capacityKw} kW · ₹{site.capexLakh}L
+                            {!isDemoMode && ` · ${site.dataStatus}`}
                           </div>
                         </div>
                         {isDemoMode ? (
