@@ -200,31 +200,35 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
         <div className="relative z-10 space-y-5">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-            <div className="space-y-3 max-w-2xl">
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3.5 py-1 text-xs font-semibold text-emerald-200">
-                  <Zap className="h-3.5 w-3.5 text-emerald-400" />
-                  Pune District, Maharashtra — Pilot · Techfest IIT Bombay
+            <div className="space-y-2 max-w-2xl">
+              {!demoMode && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3.5 py-1 text-xs font-semibold text-emerald-200">
+                    <Zap className="h-3.5 w-3.5 text-emerald-400" />
+                    Pune District, Maharashtra
+                  </div>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold ${displayMode.heroBadgeClass}`}
+                  >
+                    {displayMode.label}
+                  </span>
+                  <DataInfoTooltip align="left" demoMode={demoMode} backendData={backendData} />
                 </div>
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold ${displayMode.heroBadgeClass}`}
-                >
-                  {displayMode.label}
-                </span>
-                <DataInfoTooltip align="left" demoMode={demoMode} backendData={backendData} />
-              </div>
+              )}
               <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white leading-tight">
-                From fragmented EV data to unified intelligence for smarter charging planning.
-              </h1>
-              <p className="text-sm text-slate-200 leading-relaxed">
                 {demoMode
-                  ? 'Illustrative Demo Mode showing modeled Pune pilot EV registrations, daily public charging demand, Weighted GAI rankings, and local candidate hubs.'
-                  : isAnalyticsMock
-                  ? 'Isolated Contract Mock analytics active (not live backend analytics) alongside live PostGIS stations and canonical planning zones.'
-                  : isSyntheticAnalytics
-                  ? 'Synthetic Analytics (Opt-In) active — persisted run includes synthetic inputs and is labeled separately from pure Real-Data Mode.'
-                  : 'Real-Data Mode showing live PostGIS charging stations, canonical planning zones, and analytics-gated MCLP site optimisation. Unintegrated analytical metrics display as Unavailable.'}
-              </p>
+                  ? 'Pune EV Charging Overview'
+                  : 'From fragmented EV data to unified intelligence for smarter charging planning.'}
+              </h1>
+              {!demoMode && (
+                <p className="text-sm text-slate-200 leading-relaxed">
+                  {isAnalyticsMock
+                    ? 'Isolated Contract Mock analytics active (not live backend analytics) alongside live PostGIS stations and canonical planning zones.'
+                    : isSyntheticAnalytics
+                    ? 'Synthetic Analytics (Opt-In) active — persisted run includes synthetic inputs and is labeled separately from pure Real-Data Mode.'
+                    : 'Real-Data Mode showing live PostGIS charging stations, canonical planning zones, and analytics-gated MCLP site optimisation. Unintegrated analytical metrics display as Unavailable.'}
+                </p>
+              )}
             </div>
 
             <div className="flex flex-wrap gap-3 shrink-0">
@@ -249,7 +253,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <div className="rounded-xl bg-white/10 border border-white/15 px-4 py-3 backdrop-blur-sm">
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
                 {demoMode
-                  ? `Demo EV Fleet (${selectedVehicle})`
+                  ? `EV Fleet (${selectedVehicle})`
                   : isAnalyticsMock
                   ? 'EV Fleet (Contract Mock)'
                   : isSyntheticAnalytics
@@ -271,7 +275,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </div>
               <div className="text-[11px] font-semibold text-emerald-300 mt-0.5">
                 {demoMode
-                  ? `${demoTotals.evPerStation?.toLocaleString() ?? '—'} EVs / pilot station (Demo)`
+                  ? `${demoTotals.evPerStation?.toLocaleString() ?? '—'} EVs / station`
                   : analytics.loading
                   ? 'Fetching persisted zone metrics…'
                   : analytics.error
@@ -291,7 +295,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <div className="rounded-xl bg-white/10 border border-white/15 px-4 py-3 backdrop-blur-sm">
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
                 {demoMode
-                  ? 'Demo Daily Public Load'
+                  ? 'Daily Public Load'
                   : isAnalyticsMock
                   ? 'Daily Load (Contract Mock)'
                   : isSyntheticAnalytics
@@ -319,7 +323,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </div>
               <div className="text-[11px] font-semibold text-slate-200 mt-0.5">
                 {demoMode
-                  ? 'Illustrative pilot model'
+                  ? 'Across 10 Pune zones'
                   : analytics.loading
                   ? 'Fetching demand_kwh_day…'
                   : hasAnalyticsRun
@@ -334,9 +338,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
             <div className="rounded-xl bg-white/10 border border-white/15 px-4 py-3 backdrop-blur-sm">
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-                {demoMode
-                  ? `Demo High-Gap Zones (GAI ≥ ${GAI_CLASSIFICATION_THRESHOLDS.HIGH_MIN})`
-                  : `High-Gap Zones (GAI ≥ ${GAI_CLASSIFICATION_THRESHOLDS.HIGH_MIN})`}
+                {`High-Gap Zones (GAI ≥ ${GAI_CLASSIFICATION_THRESHOLDS.HIGH_MIN})`}
               </div>
               <div className="text-2xl sm:text-3xl font-black text-amber-300 tabular-nums mt-0.5">
                 {demoMode ? (
@@ -382,7 +384,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <div className="rounded-xl bg-white/10 border border-emerald-400/30 px-4 py-3 backdrop-blur-sm">
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
                 {demoMode
-                  ? 'Demo MCLP Hubs (Pilot)'
+                  ? 'Proposed Hubs'
                   : isSyntheticAnalytics
                   ? `Synthetic MCLP Hubs (₹${budgetLakh} L · ${maxTravelMinutes}m)`
                   : `Live MCLP Hubs (₹${budgetLakh} L · ${maxTravelMinutes}m)`}
@@ -402,7 +404,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </div>
               <div className="text-[11px] font-semibold text-slate-200 mt-0.5">
                 {demoMode
-                  ? `Covers ${(demoTotals.proposedDemand / 1000).toFixed(1)}k kWh/day (Demo)`
+                  ? `Covers ${(demoTotals.proposedDemand / 1000).toFixed(1)}k kWh/day`
                   : isOptUpdating
                   ? `Solving ₹${budgetLakh} L · ${maxTravelMinutes}m · ${avgSpeedKmph} km/h…`
                   : hasLiveOpt && activeOpt
@@ -426,7 +428,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <div>
             <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-700">
               <Camera className="h-3.5 w-3.5" />
-              Pune Charging Visual Typologies (Illustrative Field Concepts)
+              Pune Charging Typologies
             </div>
             <h2 className="text-lg font-bold text-[#0b1f44] mt-0.5">
               Infrastructure Field Concepts Across District Segments

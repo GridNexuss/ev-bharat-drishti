@@ -295,87 +295,91 @@ export const SitesView: React.FC<SitesViewProps> = ({
     <div className="space-y-5">
       {/* Navy Header Band */}
       <section
-        className={`rounded-2xl border p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md ${displayMode.headerGradientClass}`}
+        className={`rounded-2xl border p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md ${
+          demoMode
+            ? 'border-[#163469] bg-gradient-to-r from-[#0a1d42] via-[#102c5e] to-[#0c244f]'
+            : displayMode.headerGradientClass
+        }`}
       >
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
-              <Lightbulb className="h-3.5 w-3.5" />
-              {demoMode
-                ? 'Stage 3 · Illustrative Demo Budget Simulator'
-                : 'Live Backend MCLP Solver (POST /api/v1/optimisation/run)'}
-            </div>
-            <span
-              className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${displayMode.heroBadgeClass}`}
-            >
-              {displayMode.label}
-            </span>
-          </div>
-          <h1 className="text-xl sm:text-2xl font-bold text-white">
-            Smart Site Recommendations &amp; Budget Optimizer
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-200">
-            Routing:{' '}
-            <span className="font-mono text-emerald-200">
-              {demoMode
-                ? 'illustrative_demo_knapsack'
-                : isLiveMode && liveOptResult?.routing_method
-                ? liveOptResult.routing_method
-                : optLoading
-                ? 'recalculating...'
-                : 'N/A'}
-            </span>{' '}
-            · Candidate provenance:{' '}
-            <span className="font-mono text-amber-200">
-              {demoMode ? 'illustrative_demo' : liveDataStatuses ?? 'N/A'}
-            </span>{' '}
-            (grid feasibility:{' '}
-            <span className="font-mono text-amber-200">
-              {demoMode ? 'N/A' : liveGridFeasibilities ?? 'N/A'}
-            </span>
-            )
-            {!demoMode && currentPayload.analytics_run_id && (
-              <>
-                {' '}
-                · Run:{' '}
-                <span className="font-mono text-sky-200">
-                  {currentPayload.analytics_run_id.slice(0, 8)}…
-                </span>{' '}
-                (<code>include_synthetic={String(Boolean(currentPayload.include_synthetic))}</code>)
-              </>
-            )}
-            .
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-white/20 bg-white/10 px-4 py-3 backdrop-blur-sm">
+        {demoMode ? (
           <div>
-            <div className="text-[10px] uppercase tracking-wider text-slate-300">
-              {isLiveMode ? 'Solver Status' : 'Mode'}
-            </div>
-            <div className="text-sm font-bold text-white flex items-center gap-1.5">
-              {!demoMode && optLoading && (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-300" />
-              )}
-              {demoMode
-                ? 'Demo Mode'
-                : isLiveMode && liveOptResult
-                ? liveOptResult.solver_status.toUpperCase()
-                : optLoading
-                ? 'Recalculating…'
-                : isGatedOut
-                ? 'Gated'
-                : 'N/A'}
-            </div>
+            <h1 className="text-xl sm:text-2xl font-bold text-white">
+              Site Recommendations &amp; Budget Optimizer
+            </h1>
           </div>
-          <div className="h-8 w-px bg-white/20" />
+        ) : (
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
+                <Lightbulb className="h-3.5 w-3.5" />
+                Live Backend MCLP Solver (POST /api/v1/optimisation/run)
+              </div>
+              <span
+                className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${displayMode.heroBadgeClass}`}
+              >
+                {displayMode.label}
+              </span>
+            </div>
+            <h1 className="text-xl sm:text-2xl font-bold text-white">
+              Smart Site Recommendations &amp; Budget Optimizer
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-200">
+              Routing:{' '}
+              <span className="font-mono text-emerald-200">
+                {isLiveMode && liveOptResult?.routing_method
+                  ? liveOptResult.routing_method
+                  : optLoading
+                  ? 'recalculating...'
+                  : 'N/A'}
+              </span>{' '}
+              · Candidate provenance:{' '}
+              <span className="font-mono text-amber-200">{liveDataStatuses ?? 'N/A'}</span> (grid
+              feasibility:{' '}
+              <span className="font-mono text-amber-200">{liveGridFeasibilities ?? 'N/A'}</span>)
+              {currentPayload.analytics_run_id && (
+                <>
+                  {' '}
+                  · Run:{' '}
+                  <span className="font-mono text-sky-200">
+                    {currentPayload.analytics_run_id.slice(0, 8)}…
+                  </span>{' '}
+                  (<code>include_synthetic={String(Boolean(currentPayload.include_synthetic))}</code>
+                  )
+                </>
+              )}
+              .
+            </p>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 backdrop-blur-sm">
+          {!demoMode && (
+            <>
+              <div>
+                <div className="text-[10px] uppercase tracking-wider text-slate-300">
+                  {isLiveMode ? 'Solver Status' : 'Mode'}
+                </div>
+                <div className="text-sm font-bold text-white flex items-center gap-1.5">
+                  {optLoading && <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-300" />}
+                  {isLiveMode && liveOptResult
+                    ? liveOptResult.solver_status.toUpperCase()
+                    : optLoading
+                    ? 'Recalculating…'
+                    : isGatedOut
+                    ? 'Gated'
+                    : 'N/A'}
+                </div>
+              </div>
+              <div className="h-8 w-px bg-white/20" />
+            </>
+          )}
           <div>
             <div className="text-[10px] uppercase tracking-wider text-emerald-300">
-              {demoMode ? 'Demo Simulation' : isLiveMode ? 'Backend MCLP Result' : 'Solver Response'}
+              {demoMode ? 'Selected Plan' : isLiveMode ? 'Backend MCLP Result' : 'Solver Response'}
             </div>
             <div className="text-sm font-bold text-emerald-300">
               {demoMode
-                ? `${fallbackMclpSolution.count} hubs · ${fallbackMclpSolution.coveragePct}% demo demand`
+                ? `${fallbackMclpSolution.count} hubs · ${fallbackMclpSolution.coveragePct}% coverage`
                 : isLiveMode && liveOptResult
                 ? `${liveOptResult.selected_candidates.length} hubs · ${liveOptResult.coverage_percentage.toFixed(1)}% coverage`
                 : optLoading
@@ -385,16 +389,6 @@ export const SitesView: React.FC<SitesViewProps> = ({
                 : 'N/A'}
             </div>
           </div>
-          {demoMode && (
-            <button
-              type="button"
-              onClick={() => onToggleDemoMode(false)}
-              className="inline-flex items-center gap-1 rounded-lg border border-white/25 bg-white/15 hover:bg-white/25 px-2.5 py-1.5 text-[11px] font-bold text-white transition"
-            >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Real-Data Mode
-            </button>
-          )}
         </div>
       </section>
 
@@ -446,7 +440,7 @@ export const SitesView: React.FC<SitesViewProps> = ({
             <span className="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
               <Cpu className="h-4 w-4 text-emerald-700" />
               {demoMode
-                ? 'Demo MCLP Scenario Parameters (Illustrative Synthetic Only)'
+                ? 'Scenario Parameters'
                 : 'MCLP Scenario Parameters (POST /api/v1/optimisation/run)'}
             </span>
             <div className="flex items-center gap-2">

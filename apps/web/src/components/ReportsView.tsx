@@ -802,46 +802,58 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     <div className="space-y-5 print-report-root">
       {/* Navy Header Band */}
       <section
-        className={`rounded-2xl border p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md print-header-band print-avoid-break ${displayMode.headerGradientClass}`}
+        className={`rounded-2xl border p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md print-header-band print-avoid-break ${
+          demoMode
+            ? 'border-[#163469] bg-gradient-to-r from-[#0a1d42] via-[#102c5e] to-[#0c244f]'
+            : displayMode.headerGradientClass
+        }`}
       >
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
-              <FileText className="h-3.5 w-3.5" />
-              Stage 4 · Audit-Ready Evidence Exports
-            </div>
-            <span
-              className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${displayMode.heroBadgeClass}`}
-            >
-              {displayMode.label}
-            </span>
+        {demoMode ? (
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold text-white">
+              Reports &amp; Exports
+            </h1>
           </div>
-          <h1 className="text-xl sm:text-2xl font-bold text-white mt-0.5">
-            Reports, Backend Exports &amp; CSV / PDF Downloads
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-200">
-            CSV and PDF exports preserve analytical provenance, dynamic station counts, synced
-            scenario parameters, and explicit <b>Unavailable</b> values.
-          </p>
-        </div>
+        ) : (
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
+                <FileText className="h-3.5 w-3.5" />
+                Stage 4 · Audit-Ready Evidence Exports
+              </div>
+              <span
+                className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${displayMode.heroBadgeClass}`}
+              >
+                {displayMode.label}
+              </span>
+            </div>
+            <h1 className="text-xl sm:text-2xl font-bold text-white mt-0.5">
+              Reports, Backend Exports &amp; CSV / PDF Downloads
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-200">
+              CSV and PDF exports preserve analytical provenance, dynamic station counts, synced
+              scenario parameters, and explicit <b>Unavailable</b> values.
+            </p>
+          </div>
+        )}
 
         <div className="grid grid-cols-4 gap-2 text-center rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 backdrop-blur-sm">
           <div>
             <div className="text-sm font-extrabold text-white">{zoneCountDisplay}</div>
             <div className="text-[10px] text-slate-300">
-              {demoMode ? 'Demo Zones' : 'Canonical Zones'}
+              {demoMode ? 'Zones' : 'Canonical Zones'}
             </div>
           </div>
           <div>
             <div className="text-sm font-extrabold text-emerald-300">{stationCountDisplay}</div>
             <div className="text-[10px] text-slate-300">
-              {demoMode ? 'Demo Fixtures' : 'DB Stations'}
+              {demoMode ? 'Stations' : 'DB Stations'}
             </div>
           </div>
           <div>
             <div className="text-sm font-extrabold text-emerald-300">{siteCountDisplay}</div>
             <div className="text-[10px] text-slate-300">
-              {demoMode ? 'Demo Sites' : 'MCLP Hubs'}
+              {demoMode ? 'Hubs' : 'MCLP Hubs'}
             </div>
           </div>
           <div>

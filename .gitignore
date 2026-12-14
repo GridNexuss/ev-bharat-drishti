@@ -17,6 +17,7 @@ node_modules/
 .next/
 out/
 dist/
+.netlify/
 *.log
 
 # Large raw geospatial/OSM files (keep folder, ignore big files inside)

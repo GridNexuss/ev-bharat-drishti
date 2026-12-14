@@ -290,29 +290,35 @@ export const DataView: React.FC<DataViewProps> = ({
   return (
     <div className="space-y-5">
       {/* Navy Header Band */}
-      <section className="rounded-2xl border border-[#163469] bg-gradient-to-r from-[#0a1d42] via-[#102c5e] to-[#0c244f] p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md">
+      <section className="rounded-2xl border border-[#163469] bg-gradient-to-r from-[#0a1d42] via-[#102c5e] to-[#0c244f] p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md">
         <div>
-          <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
-            <Database className="h-3.5 w-3.5" />
-            {hasLiveStations ? 'Live PostGIS Station Register (/api/v1/stations)' : 'Canonical Station Register'}
-          </div>
-          <h1 className="text-xl sm:text-2xl font-bold text-white mt-0.5">
-            Station Data Explorer &amp; Provenance Ledger
+          {!demoMode && (
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
+              <Database className="h-3.5 w-3.5" />
+              {hasLiveStations ? 'Live PostGIS Station Register (/api/v1/stations)' : 'Canonical Station Register'}
+            </div>
+          )}
+          <h1 className="text-xl sm:text-2xl font-bold text-white">
+            {demoMode ? 'Charging Stations' : 'Station Data Explorer & Provenance Ledger'}
           </h1>
-          <p className="text-xs sm:text-sm text-slate-200">
-            Null power/status values are preserved as unavailable (never coerced to zero). Reported status, QA status, and synthetic flags are shown separately.
-          </p>
+          {!demoMode && (
+            <p className="text-xs sm:text-sm text-slate-200">
+              Null power/status values are preserved as unavailable (never coerced to zero). Reported status, QA status, and synthetic flags are shown separately.
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={backendData.refresh}
-            disabled={backendData.loading}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/20 disabled:opacity-50 transition"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${backendData.loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
+          {!demoMode && (
+            <button
+              onClick={backendData.refresh}
+              disabled={backendData.loading}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/20 disabled:opacity-50 transition"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${backendData.loading ? 'animate-spin' : ''}`} />
+              Refresh
+            </button>
+          )}
           <button
             onClick={() => setShowPipeline((v) => !v)}
             className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition ${
@@ -322,7 +328,7 @@ export const DataView: React.FC<DataViewProps> = ({
             }`}
           >
             <Layers className="h-3.5 w-3.5" />
-            {showPipeline ? 'Hide Pipeline Sources' : 'Pipeline Sources & Licences'}
+            {showPipeline ? 'Hide Sources' : 'Data Sources'}
           </button>
         </div>
       </section>
