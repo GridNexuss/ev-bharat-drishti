@@ -130,7 +130,7 @@ export function App() {
             className="fixed inset-0 bg-[#0a1d42]/45 backdrop-blur-[1px]"
             onClick={() => setNavOpen(false)}
           />
-          <aside className="relative z-10 h-full w-60 max-w-[80vw] border-r border-[#173466] bg-[#0a1d42] flex flex-col p-4 shadow-2xl overflow-y-auto">
+          <aside className="relative z-10 h-full w-64 max-w-[82vw] border-r border-[#173466] bg-[#0a1d42] flex flex-col p-4 shadow-2xl overflow-y-auto">
             <div className="flex items-center justify-between gap-2 pb-4 mb-3 border-b border-white/10">
               <button
                 type="button"
@@ -140,7 +140,7 @@ export function App() {
                 <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-emerald-500 to-green-600 flex items-center justify-center shrink-0">
                   <Zap className="h-4 w-4 text-white" />
                 </div>
-                <span className="text-sm font-extrabold tracking-tight text-white">
+                <span className="font-nav text-[15px] font-extrabold tracking-tight text-white">
                   EV-Bharat Drishti
                 </span>
               </button>
@@ -154,7 +154,7 @@ export function App() {
               </button>
             </div>
 
-            <nav className="space-y-1" aria-label="Primary Navigation">
+            <nav className="space-y-1.5" aria-label="Primary Navigation">
               {NAV_TABS.map((tab) => {
                 const Icon = tab.icon;
                 const active = activeTab === tab.id;
@@ -163,17 +163,25 @@ export function App() {
                     key={tab.id}
                     type="button"
                     onClick={() => handleSelectTab(tab.id)}
-                    className={`w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-all ${
+                    className={`group w-full flex items-center gap-3.5 rounded-xl px-3.5 py-3 text-left transition-all ${
                       active
-                        ? 'bg-gradient-to-r from-emerald-600 to-green-600 text-white shadow-md shadow-emerald-950/30'
-                        : 'text-slate-200 hover:bg-white/10 hover:text-white'
+                        ? 'bg-gradient-to-r from-emerald-600 to-green-600 text-white shadow-lg shadow-emerald-950/35 ring-1 ring-white/15'
+                        : 'text-slate-100 hover:bg-white/10 hover:text-white'
                     }`}
                   >
                     <Icon
-                      className={`h-4 w-4 shrink-0 ${active ? 'text-white' : 'text-emerald-400'}`}
+                      className={`h-[18px] w-[18px] shrink-0 transition-transform group-hover:scale-105 ${
+                        active ? 'text-white' : 'text-emerald-400'
+                      }`}
                     />
-                    <span className="text-sm font-semibold flex-1">{tab.label}</span>
-                    {active && <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />}
+                    <span
+                      className={`font-nav text-[15px] leading-snug tracking-[0.015em] flex-1 ${
+                        active ? 'font-bold text-white' : 'font-semibold text-slate-100 group-hover:text-white'
+                      }`}
+                    >
+                      {tab.label}
+                    </span>
+                    {active && <span className="w-2 h-2 rounded-full bg-white shadow-sm shrink-0" />}
                   </button>
                 );
               })}
@@ -210,7 +218,7 @@ export function App() {
                 <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-emerald-500 to-green-600 flex items-center justify-center shrink-0">
                   <Zap className="h-4 w-4 text-white" />
                 </div>
-                <span className="text-sm font-extrabold tracking-tight text-[#0b1f44] hidden sm:inline">
+                <span className="font-nav text-[15px] font-extrabold tracking-tight text-[#0b1f44] hidden sm:inline">
                   EV-Bharat Drishti
                 </span>
               </button>
