@@ -1,10 +1,12 @@
 """Dependency-free service interface exposing Pune EV charger optimisation."""
 
+import json
 from math import isfinite
 from pathlib import Path
 from typing import Annotated, Any
+from uuid import UUID
 
-from pydantic import BaseModel, BeforeValidator, Field
+from pydantic import BaseModel, BeforeValidator, Field, StrictBool
 
 from services.analytics.optimisation.exports import (
     build_selected_sites_csv,
@@ -56,6 +58,20 @@ class PuneOptimisationRequest(BaseModel):
         allow_inf_nan=False,
         description="Assumed average urban road speed in km/h",
     )
+    analytics_run_id: UUID | None = Field(
+        default=None,
+        description=(
+            "Existing persisted analytics run whose validated GAI scores drive optimization."
+        ),
+    )
+    include_synthetic: StrictBool = Field(
+        default=False,
+        description="False or omitted selects real_data; true selects illustrative_demo.",
+    )
+
+
+class OptimisationExportModeError(ValueError):
+    """Export mode is unsupported by the configured optimization assets."""
 
 
 def execute_pune_optimisation(
@@ -102,6 +118,68 @@ def export_pune_optimisation_artifacts(
 ) -> dict[str, Any]:
     """Return JSON result, WGS84 GeoJSON FeatureCollection, and CSV text for a run."""
     req = PuneOptimisationRequest.model_validate(payload)
+    if req.analytics_run_id is not None:
+        raise OptimisationExportModeError(
+            "Analytics-run exports are not supported by this legacy export pipeline."
+        )
+    if not req.include_synthetic:
+        raise OptimisationExportModeError(
+            "Real-data exports are unavailable: configure validated real candidate and "
+            "geography assets."
+        )
+    try:
+        raw_candidates = json.loads(candidates_path.read_text(encoding="utf-8"))
+        raw_zones = json.loads(zones_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise OptimisationExportModeError(
+            "Configured demo export assets are invalid or unavailable."
+        ) from exc
+    if not isinstance(raw_candidates, dict) or raw_candidates.get("crs") != "EPSG:4326":
+        raise OptimisationExportModeError(
+            "Demo exports require an explicit EPSG:4326 candidate CRS."
+        )
+    candidate_records = raw_candidates.get("candidates")
+    if (
+        not isinstance(raw_candidates, dict)
+        or not isinstance(candidate_records, list)
+        or not candidate_records
+        or raw_candidates.get("data_status") != "synthetic_demo"
+        or raw_candidates.get("is_synthetic") is not True
+        or any(
+            not isinstance(item, dict)
+            or item.get("data_status") != "synthetic_demo"
+            or item.get("is_synthetic") is not True
+            for item in candidate_records
+        )
+    ):
+        raise OptimisationExportModeError(
+            "Demo exports require explicitly synthetic candidate provenance."
+        )
+    if not isinstance(raw_zones, dict):
+        raise OptimisationExportModeError("Configured demo geography asset is invalid.")
+    features = raw_zones.get("features")
+    if features is None:
+        features = raw_zones.get("zones", [])
+        zone_properties = features
+    else:
+        if not isinstance(features, list):
+            raise OptimisationExportModeError("Configured demo geography asset is invalid.")
+        if any(not isinstance(feature, dict) for feature in features):
+            raise OptimisationExportModeError("Configured demo geography asset is invalid.")
+        zone_properties = [feature.get("properties", {}) for feature in features]
+    if (
+        not isinstance(zone_properties, list)
+        or not zone_properties
+        or any(
+            not isinstance(item, dict)
+            or item.get("data_status") not in {"synthetic_pilot_boundary", "synthetic_demo"}
+            or item.get("is_synthetic") is not True
+            for item in zone_properties
+        )
+    ):
+        raise OptimisationExportModeError(
+            "Demo exports require explicitly synthetic geography provenance."
+        )
     result, routing_method = run_pune_pilot_optimisation_with_routing(
         budget_inr=req.budget_inr,
         max_travel_minutes=req.max_travel_minutes,

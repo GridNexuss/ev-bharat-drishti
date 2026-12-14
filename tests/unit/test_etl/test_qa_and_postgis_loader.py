@@ -184,3 +184,18 @@ def test_prepare_zone_load_rows_and_sql_contracts() -> None:
     assert "source_id" in zone_sql
     assert "ST_SetSRID(ST_GeomFromGeoJSON(:geojson_geom), :srid)" in zone_sql
     assert "ON CONFLICT (zone_code)" in zone_sql
+
+
+def test_zone_upsert_safety_options_preserve_existing_geometry_and_source_identity() -> None:
+    zone_sql = build_zone_upsert_sql(
+        preserve_existing_geometry=True,
+        merge_existing_properties=True,
+        protect_existing_source_id=True,
+        skip_unchanged=True,
+    )
+
+    assert "geom = EXCLUDED.geom" not in zone_sql
+    assert "zones.properties || EXCLUDED.properties" in zone_sql
+    assert "WHERE (zones.source_id IS NULL" in zone_sql
+    assert "OR zones.source_id = EXCLUDED.source_id" in zone_sql
+    assert "IS DISTINCT FROM" in zone_sql

@@ -30,6 +30,9 @@ def deterministic_datasets(tmp_path, monkeypatch):
         json.dumps(
             {
                 "dataset_version": "test",
+                "crs": "EPSG:4326",
+                "data_status": "synthetic_demo",
+                "is_synthetic": True,
                 "candidates": [
                     {
                         "candidate_id": "CAND_001",
@@ -42,6 +45,7 @@ def deterministic_datasets(tmp_path, monkeypatch):
                         "capacity_kw": 100.0,
                         "charger_count": 2,
                         "data_status": "synthetic_demo",
+                        "is_synthetic": True,
                         "cost_basis": "test_assumption",
                         "grid_feasibility": "unknown",
                     },
@@ -55,7 +59,8 @@ def deterministic_datasets(tmp_path, monkeypatch):
                         "capex_inr": 150.0,
                         "capacity_kw": 150.0,
                         "charger_count": 3,
-                        "data_status": "estimated",
+                        "data_status": "synthetic_demo",
+                        "is_synthetic": True,
                         "cost_basis": "benchmark_assumption",
                         "grid_feasibility": "verified",
                     },
@@ -70,6 +75,7 @@ def deterministic_datasets(tmp_path, monkeypatch):
                         "capacity_kw": 100.0,
                         "charger_count": 2,
                         "data_status": "synthetic_demo",
+                        "is_synthetic": True,
                         "cost_basis": "test_assumption",
                         "grid_feasibility": "unknown",
                     },
@@ -85,6 +91,8 @@ def deterministic_datasets(tmp_path, monkeypatch):
                     {
                         "zone_id": "ZONE_01",
                         "zone_name": "North",
+                        "data_status": "synthetic_pilot_boundary",
+                        "is_synthetic": True,
                         "priority_weight": 1.0,
                         "latitude": 18.5,
                         "longitude": 73.8,
@@ -92,6 +100,8 @@ def deterministic_datasets(tmp_path, monkeypatch):
                     {
                         "zone_id": "ZONE_02",
                         "zone_name": "Central",
+                        "data_status": "synthetic_pilot_boundary",
+                        "is_synthetic": True,
                         "priority_weight": 1.0,
                         "latitude": 18.6,
                         "longitude": 73.9,
@@ -99,6 +109,8 @@ def deterministic_datasets(tmp_path, monkeypatch):
                     {
                         "zone_id": "ZONE_03",
                         "zone_name": "South",
+                        "data_status": "synthetic_pilot_boundary",
+                        "is_synthetic": True,
                         "priority_weight": 1.0,
                         "latitude": 18.4,
                         "longitude": 73.7,
@@ -125,12 +137,10 @@ def deterministic_datasets(tmp_path, monkeypatch):
     return candidates_path, zones_path
 
 
-def test_geojson_download_has_correct_headers_and_features(
-    client, deterministic_datasets
-):
+def test_geojson_download_has_correct_headers_and_features(client, deterministic_datasets):
     response = client.post(
         "/api/v1/exports/optimisation/geojson",
-        json={"budget_inr": 200.0},
+        json={"budget_inr": 200.0, "include_synthetic": True},
     )
 
     assert response.status_code == 200
@@ -159,12 +169,10 @@ def test_geojson_download_has_correct_headers_and_features(
     assert first_feature["properties"]["grid_feasibility"] == "unknown"
 
 
-def test_csv_download_has_correct_headers_and_candidate_data(
-    client, deterministic_datasets
-):
+def test_csv_download_has_correct_headers_and_candidate_data(client, deterministic_datasets):
     response = client.post(
         "/api/v1/exports/optimisation/csv",
-        json={"budget_inr": 200.0},
+        json={"budget_inr": 200.0, "include_synthetic": True},
     )
 
     assert response.status_code == 200
@@ -188,11 +196,16 @@ def test_csv_download_has_correct_headers_and_candidate_data(
     ("payload", "expected"),
     [
         (
-            {"budget_inr": 200.0},
+            {"budget_inr": 200.0, "include_synthetic": True},
             {"budget_inr": 200.0, "max_travel_minutes": 15.0, "avg_speed_kmph": 25.0},
         ),
         (
-            {"budget_inr": 200.0, "max_travel_minutes": 12.5, "avg_speed_kmph": 32.0},
+            {
+                "budget_inr": 200.0,
+                "max_travel_minutes": 12.5,
+                "avg_speed_kmph": 32.0,
+                "include_synthetic": True,
+            },
             {"budget_inr": 200.0, "max_travel_minutes": 12.5, "avg_speed_kmph": 32.0},
         ),
     ],
@@ -306,9 +319,30 @@ def test_export_returns_503_when_input_datasets_are_missing(client, monkeypatch)
     )
 
     assert response.status_code == 503
-    assert response.json() == {
-        "detail": "Optimisation input datasets are unavailable."
-    }
+    assert response.json() == {"detail": "Optimisation input datasets are unavailable."}
+
+
+@pytest.mark.parametrize("endpoint", ["geojson", "csv"])
+def test_export_omitted_mode_fails_closed_as_real_data(client, endpoint):
+    response = client.post(
+        f"/api/v1/exports/optimisation/{endpoint}",
+        json={"budget_inr": 200.0},
+    )
+    assert response.status_code == 503
+    assert "Real-data exports are unavailable" in response.json()["detail"]
+
+
+def test_demo_export_requires_explicit_candidate_crs(client, deterministic_datasets):
+    candidates_path, _ = deterministic_datasets
+    candidate_data = json.loads(candidates_path.read_text(encoding="utf-8"))
+    candidate_data.pop("crs")
+    candidates_path.write_text(json.dumps(candidate_data), encoding="utf-8")
+    response = client.post(
+        "/api/v1/exports/optimisation/geojson",
+        json={"budget_inr": 200.0, "include_synthetic": True},
+    )
+    assert response.status_code == 503
+    assert "explicit EPSG:4326" in response.json()["detail"]
 
 
 def test_export_returns_503_for_invalid_datasets(client, monkeypatch):
@@ -323,16 +357,14 @@ def test_export_returns_503_for_invalid_datasets(client, monkeypatch):
     )
 
     assert response.status_code == 503
-    assert response.json() == {
-        "detail": "Optimisation input datasets are unavailable."
-    }
+    assert response.json() == {"detail": "Optimisation input datasets are unavailable."}
     assert "sensitive dataset contents" not in response.text
 
 
 def test_zero_budget_returns_empty_downloads(client, deterministic_datasets):
     response = client.post(
         "/api/v1/exports/optimisation/geojson",
-        json={"budget_inr": 0.0},
+        json={"budget_inr": 0.0, "include_synthetic": True},
     )
 
     assert response.status_code == 200

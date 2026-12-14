@@ -44,6 +44,10 @@ import {
 } from '../services/api';
 import { BackendDataState } from '../hooks/useBackendData';
 import {
+  filterZoneMetricsForMode,
+  formatExactGaiScore,
+} from '../utils/analyticsProvenance';
+import {
   classifyStationProvenance,
   getZoneFeatureCentroid,
 } from '../utils/zoneMapping';
@@ -561,9 +565,46 @@ export const MapsView: React.FC<MapsViewProps> = ({
     return map;
   }, [apiZones]);
 
+  const analyticsRunId = backendData?.analyticsRunId ?? null;
+  const analyticsRun = backendData?.analyticsRun ?? null;
+  const rawZoneMetricsByCode = backendData?.zoneMetricsByCode ?? {};
+  const effectiveDisplayMode = useMemo(
+    () =>
+      backendData?.displayMode ??
+      getEffectiveDisplayMode({
+        demoMode: isDemoMode,
+        analyticsSourceMode: 'live',
+        isSyntheticRun: false,
+      }),
+    [backendData?.displayMode, isDemoMode]
+  );
+  const isAnalyticsMock = !isDemoMode && effectiveDisplayMode.id === 'contract_mock';
+  const isSyntheticAnalytics = !isDemoMode && effectiveDisplayMode.id === 'synthetic_analytics';
+
+  // Strict mode isolation + render-time run_id coupling:
+  // - Real-Data Mode (!isDemoMode): requires effective_include_synthetic_inputs === false and row is_synthetic === false.
+  // - Illustrative Demo Mode (isDemoMode): allows persisted synthetic runs (effective_include_synthetic_inputs === true)
+  //   while never leaking synthetic rows into Real-Data Mode.
+  const { isRunEligible: isRunEligibleForActiveMode, zoneMetricsByCode: activeModeZoneMetricsByCode } =
+    useMemo(
+      () =>
+        filterZoneMetricsForMode({
+          isDemoMode,
+          isSyntheticAnalyticsMode: isSyntheticAnalytics,
+          analyticsRunId,
+          analyticsRun,
+          rawZoneMetricsByCode,
+        }),
+      [isDemoMode, isSyntheticAnalytics, analyticsRunId, analyticsRun, rawZoneMetricsByCode]
+    );
+
+  // Persisted runs (both Real-Data Mode and persisted synthetic runs in Demo Mode) MUST use canonical
+  // PostGIS geometries (apiZones) keyed by canonical zone_code — never legacy Z01..Z10 pilot circles.
+  const useStaticDemoFixtures = isDemoMode && !isRunEligibleForActiveMode;
+
   // Use live non-stale MCLP candidates in Real-Data Mode (including 0 sites); pilot fixtures strictly in Demo Mode
   const allProposedHubs = useMemo<NormalizedProposedHub[]>(() => {
-    if (isDemoMode) {
+    if (useStaticDemoFixtures) {
       return SITE_RECOMMENDATIONS.map((site) => ({
         id: site.id,
         title: site.title,
@@ -629,7 +670,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
     apiHubs,
     activeTravelMinutes,
     canonicalZoneNameByCode,
-  ]);
+  , useStaticDemoFixtures]);
 
   const filteredProposedSites = useMemo(
     () =>
@@ -781,18 +822,18 @@ export const MapsView: React.FC<MapsViewProps> = ({
 
   const matchedPilotZone = useMemo(
     () =>
-      isDemoMode
+      useStaticDemoFixtures
         ? PUNE_ZONES.find(
             (z) =>
               z.id.toLowerCase() === selectedZoneId.toLowerCase() ||
               z.code.toLowerCase() === selectedZoneId.toLowerCase()
           ) ?? PUNE_ZONES[0]
         : null,
-    [isDemoMode, selectedZoneId]
+    [useStaticDemoFixtures, selectedZoneId]
   );
 
   const selectedApiZoneMeta = useMemo(() => {
-    if (isDemoMode || !apiZones?.features?.length) return null;
+    if (useStaticDemoFixtures || !apiZones?.features?.length) return null;
     return (
       apiZones.features.find(
         (f) => f.properties.zone_code.toLowerCase() === selectedZoneId.toLowerCase()
@@ -800,39 +841,20 @@ export const MapsView: React.FC<MapsViewProps> = ({
       apiZones.features[0] ??
       null
     );
-  }, [isDemoMode, apiZones, selectedZoneId]);
+  }, [useStaticDemoFixtures, apiZones, selectedZoneId]);
 
-  const analyticsRunId = backendData?.analyticsRunId ?? null;
-  const analyticsRun = backendData?.analyticsRun ?? null;
-  const rawZoneMetricsByCode = backendData?.zoneMetricsByCode ?? {};
-  const effectiveDisplayMode = useMemo(
-    () =>
-      backendData?.displayMode ??
-      getEffectiveDisplayMode({
-        demoMode: isDemoMode,
-        analyticsSourceMode: 'live',
-        isSyntheticRun: false,
-      }),
-    [backendData?.displayMode, isDemoMode]
+  const zoneMetricsByCode = useMemo(
+    () => (useStaticDemoFixtures ? {} : activeModeZoneMetricsByCode),
+    [useStaticDemoFixtures, activeModeZoneMetricsByCode]
   );
-  const isAnalyticsMock = !isDemoMode && effectiveDisplayMode.id === 'contract_mock';
-  const isSyntheticAnalytics = !isDemoMode && effectiveDisplayMode.id === 'synthetic_analytics';
 
-  // Render-time run_id coupling guard (PR #54): expose the active run's metrics verbatim so Maps
-  // matches Demand and GAI 1-to-1 while labeling synthetic/mock provenance explicitly (never under "Real Data").
-  const isRunCurrent = useMemo(() => {
-    if (!analyticsRunId || !analyticsRun) return false;
-    return analyticsRun.run_id.trim().toLowerCase() === analyticsRunId.trim().toLowerCase();
-  }, [analyticsRunId, analyticsRun]);
-
-  const zoneMetricsByCode = useMemo(() => {
-    if (isDemoMode || !isRunCurrent) return {};
-    return rawZoneMetricsByCode;
-  }, [isDemoMode, isRunCurrent, rawZoneMetricsByCode]);
+  const hasPersistedSyntheticRun =
+    isRunEligibleForActiveMode && (isDemoMode || isSyntheticAnalytics);
+  const isRunCurrent = isRunEligibleForActiveMode;
 
   const rankedCompleteZones = useMemo(
-    () => (isDemoMode || !isRunCurrent ? [] : backendData?.analytics.rankedCompleteZones ?? []),
-    [isDemoMode, isRunCurrent, backendData?.analytics.rankedCompleteZones]
+    () => (!isRunCurrent ? [] : backendData?.analytics.rankedCompleteZones ?? []),
+    [isRunCurrent, backendData?.analytics.rankedCompleteZones]
   );
 
   const hasPersistedGaiScores = useMemo(
@@ -855,32 +877,32 @@ export const MapsView: React.FC<MapsViewProps> = ({
   );
 
   const selectedPersistedMetric = useMemo(() => {
-    if (isDemoMode) return null;
-    const canonicalCode =
-      selectedApiZoneMeta?.properties.zone_code ?? matchedPilotZone?.code ?? selectedZoneId;
+    if (useStaticDemoFixtures) return null;
+    const canonicalCode = selectedApiZoneMeta?.properties.zone_code ?? selectedZoneId;
     return zoneMetricsByCode[canonicalCode] ?? null;
-  }, [isDemoMode, selectedApiZoneMeta, matchedPilotZone, selectedZoneId, zoneMetricsByCode]);
+  }, [useStaticDemoFixtures, selectedApiZoneMeta, selectedZoneId, zoneMetricsByCode]);
 
   const selectedZoneGai = useMemo<number | null>(() => {
-    if (isDemoMode) {
+    if (useStaticDemoFixtures) {
       if (!matchedPilotZone) return null;
       const base = computeGaiScore(matchedPilotZone, weights);
       const addedInZone = simulatedHubIds.filter((id) => {
         const site = allProposedHubs.find((s) => s.id === id);
         return site?.zoneId === matchedPilotZone.id;
       }).length;
-      return Math.max(12, base - addedInZone * 11);
+      return Math.max(12, Math.round(base - addedInZone * 11));
     }
     if (
       selectedPersistedMetric &&
       selectedPersistedMetric.calculation_status === 'complete' &&
-      typeof selectedPersistedMetric.gai_score === 'number'
+      typeof selectedPersistedMetric.gai_score === 'number' &&
+      Number.isFinite(selectedPersistedMetric.gai_score)
     ) {
       return selectedPersistedMetric.gai_score;
     }
     return null;
   }, [
-    isDemoMode,
+    useStaticDemoFixtures,
     matchedPilotZone,
     weights,
     simulatedHubIds,
@@ -1010,16 +1032,19 @@ export const MapsView: React.FC<MapsViewProps> = ({
       })),
     };
 
-    // 2. Planning Zones (canonical /api/v1/zones in Real-Data Mode; illustrative pilot zones strictly in Demo Mode)
-    const zonesFc: GeoJSON.FeatureCollection = isDemoMode
+    // 2. Planning Zones (canonical PostGIS /api/v1/zones for Real-Data Mode and persisted runs; static fixtures only when Demo Mode has no persisted run)
+    const zonesFc: GeoJSON.FeatureCollection = useStaticDemoFixtures
       ? {
           type: 'FeatureCollection',
           features: PUNE_ZONES.map((zone) => {
-            const baseGai = computeGaiScore(zone, weights);
-            const addedInZone = simulatedHubIds.filter(
-              (id) => allProposedHubs.find((s) => s.id === id)?.zoneId === zone.id
-            ).length;
-            const gai = Math.max(12, baseGai - addedInZone * 11);
+            const gai = Math.max(
+              12,
+              computeGaiScore(zone, weights) -
+                simulatedHubIds.filter(
+                  (id) => allProposedHubs.find((s) => s.id === id)?.zoneId === zone.id
+                ).length *
+                  11
+            );
             const tier = getGapTier(gai);
             const isSelected = zone.id === (matchedPilotZone?.id ?? selectedZoneId);
             return {
@@ -1057,7 +1082,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
             const isSelected =
               zoneCode.toLowerCase() ===
               (selectedApiZoneMeta?.properties.zone_code ?? selectedZoneId).toLowerCase();
-            const isMclpCovered = coveredZoneCodes.has(zoneCode);
+            const isMclpCovered = !isDemoMode && coveredZoneCodes.has(zoneCode);
             return {
               type: 'Feature',
               id: f.id,
@@ -1066,7 +1091,11 @@ export const MapsView: React.FC<MapsViewProps> = ({
                 zoneId: zoneCode,
                 zoneCode,
                 zoneName: f.properties.zone_name,
-                sourceName: f.properties.source_name || 'PostGIS / Synthetic Pilot',
+                sourceName: hasPersistedSyntheticRun
+                  ? isSyntheticAnalytics
+                    ? 'Synthetic Analytics (Opt-In)'
+                    : 'Persisted Synthetic Demo Run'
+                  : f.properties.source_name || 'PostGIS / Synthetic Pilot',
                 isSynthetic: Boolean(f.properties.is_synthetic ?? true),
                 isMclpCovered,
                 gai,
@@ -1081,9 +1110,9 @@ export const MapsView: React.FC<MapsViewProps> = ({
         }
       : { type: 'FeatureCollection', features: [] };
 
-    // 3. Demand Heat Polygons (Demo Mode fixtures, or Real-Data Mode only when persisted demand_kwh_day exists)
+    // 3. Demand Heat Polygons (static Demo Mode fixtures without a persisted run, or canonical API zones when persisted demand_kwh_day exists)
     const maxDemandForScale = selectedVehicle === 'All' ? 25000 : 9000;
-    const demandFc: GeoJSON.FeatureCollection = isDemoMode
+    const demandFc: GeoJSON.FeatureCollection = useStaticDemoFixtures
       ? {
           type: 'FeatureCollection',
           features: PUNE_ZONES.map((zone) => {
@@ -1191,7 +1220,9 @@ export const MapsView: React.FC<MapsViewProps> = ({
     normalizedStations,
     coveredZoneCodes,
     isDemoMode,
+    useStaticDemoFixtures,
     zoneMetricsByCode,
+    hasPersistedSyntheticRun,
     rankedCompleteZones,
     hasPersistedDemandData,
   ]);
@@ -1347,7 +1378,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
     markersRef.current = [];
 
     if (visibleLayers.gap) {
-      if (isDemoMode) {
+      if (useStaticDemoFixtures) {
         PUNE_ZONES.forEach((zone) => {
           const gai = Math.max(
             12,
@@ -1427,7 +1458,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
               'span',
               `color:${isSelected ? '#d1fae5' : '#cbd5e1'};font-weight:600;`,
               persistedGai !== null
-                ? `GAI: ${formatPersistedGaiScore(persistedGai, zoneVm.calculationStatus)}`
+                ? `GAI: ${formatExactGaiScore(persistedGai)}`
                 : 'GAI: N/A'
             )
           );
@@ -1469,7 +1500,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
         );
 
         const popup = new maplibregl.Popup({ offset: 14, maxWidth: '295px' }).setDOMContent(
-          buildProposedHubPopupNode(site, isSim, pinColor, routingLabel, isDemoMode)
+          buildProposedHubPopupNode(site, isSim, pinColor, routingLabel, isDemoMode && !hasPersistedSyntheticRun)
         );
 
         const marker = new maplibregl.Marker({ element: markerNode })
@@ -1495,7 +1526,9 @@ export const MapsView: React.FC<MapsViewProps> = ({
     onSelectZone,
     apiZones,
     isDemoMode,
+    useStaticDemoFixtures,
     zoneMetricsByCode,
+    hasPersistedSyntheticRun,
     rankedCompleteZones,
   ]);
 
@@ -1514,7 +1547,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
       }
     }
 
-    if (isDemoMode) {
+    if (useStaticDemoFixtures) {
       const z = PUNE_ZONES.find((zone) => zone.id === selectedZoneId);
       if (z) {
         map.flyTo({ center: [z.lng, z.lat], zoom: 10.8, duration: 650 });
@@ -1538,7 +1571,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
     allProposedHubs,
     onClearFocusSite,
     onSelectZone,
-    isDemoMode,
+    useStaticDemoFixtures,
     apiZones,
   ]);
 
@@ -1584,7 +1617,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
         color: '#64748b',
         badgeClass: 'bg-slate-100 text-slate-700 border border-slate-200',
       };
-  const demoZone = isDemoMode ? matchedPilotZone : null;
+  const demoZone = useStaticDemoFixtures ? matchedPilotZone : null;
   const zoneEvs = demoZone
     ? getZoneTotalEvs(demoZone, selectedVehicle)
     : selectedPersistedMetric?.ev_count ?? null;
@@ -1609,17 +1642,17 @@ export const MapsView: React.FC<MapsViewProps> = ({
       ? zoneExtraProps.population
       : null;
 
-  const activeZoneCode = isDemoMode
-    ? demoZone?.code ?? selectedZoneId
-    : selectedApiZoneMeta?.properties.zone_code ?? 'Unavailable';
-  const activeZoneLabel = isDemoMode
-    ? demoZone?.shortName ?? selectedZoneId
+  const activeZoneCode = demoZone
+    ? demoZone.code
+    : selectedApiZoneMeta?.properties.zone_code ?? 'N/A';
+  const activeZoneLabel = demoZone
+    ? demoZone.shortName
     : selectedApiZoneMeta?.properties.zone_name ?? 'Unavailable';
 
   const zoneProposedSites = allProposedHubs.filter(
     (s) =>
       (demoZone && s.zoneId.toLowerCase() === demoZone.id.toLowerCase()) ||
-      (!isDemoMode &&
+      (!useStaticDemoFixtures &&
         selectedApiZoneMeta &&
         s.zoneId.toLowerCase() === selectedApiZoneMeta.properties.zone_code.toLowerCase())
   );
@@ -1843,7 +1876,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                       { key: 'catchments', label: 'Coverage Areas', dot: '#7c3aed' },
                       {
                         key: 'gap',
-                        label: isDemoMode
+                        label: useStaticDemoFixtures
                           ? 'Planning Zones'
                           : hasPersistedGaiScores
                           ? 'Planning Zones (Weighted GAI)'
@@ -1852,13 +1885,13 @@ export const MapsView: React.FC<MapsViewProps> = ({
                       },
                       {
                         key: 'demand',
-                        label: isDemoMode
+                        label: useStaticDemoFixtures
                           ? 'Demand Heat'
                           : hasPersistedDemandData
                           ? 'Demand Heat (Persisted Run)'
                           : 'Demand Heat (Unavailable)',
                         dot: '#0284c7',
-                        disabled: !isDemoMode && !hasPersistedDemandData,
+                        disabled: !useStaticDemoFixtures && !hasPersistedDemandData,
                       },
                       { key: 'corridors', label: 'Road Corridors', dot: '#0f2d63', disabled: false },
                     ] as const
@@ -2041,7 +2074,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
             </div>
 
             {/* Active Simulation Toast inside Map (Demo Mode only) */}
-            {isDemoMode && simulatedHubIds.length > 0 && (
+            {isDemoMode && !hasPersistedSyntheticRun && simulatedHubIds.length > 0 && (
               <div className="absolute bottom-3 right-3 z-10 flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-white/95 backdrop-blur-md px-3.5 py-2 text-xs text-emerald-900 shadow-lg">
                 <Sparkles className="h-4 w-4 text-emerald-600 shrink-0" />
                 <span>
@@ -2062,12 +2095,12 @@ export const MapsView: React.FC<MapsViewProps> = ({
             <div className="flex items-center justify-between mb-2.5">
               <span className="text-xs font-bold uppercase tracking-wider text-[#0a1d42] flex items-center gap-1.5">
                 <Navigation className="h-3.5 w-3.5 text-emerald-600" />
-                {isDemoMode
+                {useStaticDemoFixtures
                   ? `Zones (${PUNE_ZONES.length})`
                   : `Quick Zone Jump (${apiZones?.features.length ?? 0} Canonical Zones)`}
               </span>
               <span className="text-[11px] text-slate-500">
-                {isDemoMode ? (
+                {useStaticDemoFixtures ? (
                   <>
                     Filter: <strong className="text-emerald-700">{selectedVehicle}</strong>
                   </>
@@ -2085,7 +2118,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
               </span>
             </div>
             <div className="flex flex-wrap gap-2">
-              {isDemoMode ? (
+              {useStaticDemoFixtures ? (
                 PUNE_ZONES.map((z) => {
                   const gai = computeGaiScore(z, weights);
                   const zTier = getGapTier(gai);
@@ -2156,7 +2189,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                         }`}
                       >
                         {persistedGai !== null
-                          ? formatPersistedGaiScore(persistedGai, zoneVm.calculationStatus)
+                          ? formatExactGaiScore(persistedGai)
                           : 'N/A'}
                       </span>
                     </button>
@@ -2179,19 +2212,24 @@ export const MapsView: React.FC<MapsViewProps> = ({
                 <div>
                   <span className="text-[11px] font-mono font-semibold text-emerald-700 uppercase tracking-wider">
                     {activeZoneCode} ·{' '}
-                    {isDemoMode
-                      ? demoZone?.areaType ?? 'Unavailable'
+                    {demoZone
+                      ? demoZone.areaType
                       : selectedApiZoneMeta?.properties.zone_type ?? 'Unavailable'}
                   </span>
                   <h2 className="text-lg font-bold text-[#0b1f44] mt-0.5">
-                    {isDemoMode
-                      ? demoZone?.name ?? 'Unavailable'
+                    {demoZone
+                      ? demoZone.name
                       : selectedApiZoneMeta?.properties.zone_name ?? 'Zone Unavailable'}
                   </h2>
                   {!isDemoMode && (
                     <div className="text-[10px] text-slate-500 mt-0.5">
                       Source:{' '}
-                      <b>{selectedApiZoneMeta?.properties.source_name ?? 'Unavailable'}</b> · Label:{' '}
+                      <b>
+                        {hasPersistedSyntheticRun
+                          ? 'Persisted Synthetic Demo Run'
+                          : selectedApiZoneMeta?.properties.source_name ?? 'Unavailable'}
+                      </b>{' '}
+                      · Label:{' '}
                       <b>
                         {selectedApiZoneMeta
                           ? selectedApiZoneMeta.properties.is_synthetic === false
@@ -2207,7 +2245,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                 >
                   {selectedZoneGai !== null
                     ? isDemoMode
-                      ? `GAI ${selectedZoneGai}/100`
+                      ? `GAI ${formatExactGaiScore(selectedZoneGai)}/100`
                       : `Weighted GAI ${formatPersistedGaiScore(
                           selectedZoneGai,
                           selectedPersistedMetric?.calculation_status
@@ -2225,7 +2263,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                   <div className="text-[11px] text-slate-500">EV Fleet ({selectedVehicle})</div>
                   <div className="text-lg font-bold text-[#0b1f44] mt-0.5">
-                    {zoneEvs !== null ? zoneEvs.toLocaleString() : 'Unavailable'}
+                    {zoneEvs !== null ? zoneEvs.toLocaleString() : 'N/A'}
                   </div>
                 </div>
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
@@ -2237,7 +2275,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                         <span className="text-xs font-normal text-slate-500">kWh</span>
                       </>
                     ) : (
-                      'Unavailable'
+                      'N/A'
                     )}
                   </div>
                 </div>
@@ -2279,7 +2317,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                         )}
                       </>
                     ) : (
-                      'Unavailable'
+                      'N/A'
                     )}
                   </div>
                 </div>
@@ -2491,7 +2529,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
                             {!isDemoMode && ` · ${site.dataStatus}`}
                           </div>
                         </div>
-                        {isDemoMode ? (
+                        {isDemoMode && !hasPersistedSyntheticRun ? (
                           <button
                             onClick={() => toggleSimulatedHub(site.id)}
                             className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
