@@ -288,6 +288,13 @@ export const AnalyticsRunBar: React.FC<AnalyticsRunBarProps> = ({ analytics }) =
         </div>
       )}
 
+      {!isMock && !analytics.activeRun && (
+        <div role="note" className="text-[10px] text-slate-500">
+          Primary analytics demo: opt in to synthetic inputs and run analytics to view persisted
+          backend results. Legacy local pilot fixtures are available only in Illustrative Demo Mode.
+        </div>
+      )}
+
       {/* Explicit Success State Banner */}
       {!analytics.loading && !analytics.error && analytics.successNotice && (
         <div

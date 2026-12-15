@@ -79,6 +79,13 @@ const SEGMENTS: {
   },
 ];
 
+const CANONICAL_SYNTHETIC_DEMAND_ASSUMPTIONS = [
+  { category: 'E-2W', vmtKmDay: 28, energyKwhKm: 0.035, publicShare: 0.12 },
+  { category: 'E-3W', vmtKmDay: 85, energyKwhKm: 0.08, publicShare: 0.55 },
+  { category: 'E-4W', vmtKmDay: 65, energyKwhKm: 0.14, publicShare: 0.4 },
+  { category: 'E-BUS', vmtKmDay: 180, energyKwhKm: 1.25, publicShare: 0.35 },
+];
+
 export const DemandView: React.FC<DemandViewProps> = ({
   selectedVehicle,
   onSelectVehicle,
@@ -339,6 +346,61 @@ export const DemandView: React.FC<DemandViewProps> = ({
             inputs (<code>include_synthetic=true</code>). These metrics are labeled separately from
             pure Real-Data Mode.
           </div>
+        )}
+
+        {hasAnalyticsRun && isSyntheticAnalytics && (
+          <section
+            aria-label="Canonical synthetic backend demand assumptions"
+            className="rounded-xl border border-purple-200 bg-white p-4 shadow-sm space-y-2"
+          >
+            <div>
+              <h2 className="text-sm font-bold text-purple-950">
+                Canonical Synthetic Backend Demand Assumptions
+              </h2>
+              <p className="text-[11px] text-slate-600">
+                Matches the persisted synthetic input configuration (
+                <code>data/model_inputs/pune_synthetic_demo_inputs.json</code>). These assumptions
+                are separate from the legacy local illustrative fixtures.
+              </p>
+            </div>
+            <div className="overflow-x-auto">
+              <table
+                aria-label="Canonical synthetic backend demand assumptions"
+                className="w-full text-left text-xs"
+              >
+                <thead>
+                  <tr className="border-b border-slate-200 text-slate-500">
+                    <th className="py-2 pr-3">Vehicle</th>
+                    <th className="py-2 px-3 text-right">km/day</th>
+                    <th className="py-2 px-3 text-right">kWh/km</th>
+                    <th className="py-2 px-3 text-right">Public share</th>
+                    <th className="py-2 pl-3 text-right">Public kWh/vehicle/day*</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {CANONICAL_SYNTHETIC_DEMAND_ASSUMPTIONS.map((item) => (
+                    <tr key={item.category}>
+                      <td className="py-2 pr-3 font-semibold text-[#0b1f44]">{item.category}</td>
+                      <td className="py-2 px-3 text-right font-mono">{item.vmtKmDay}</td>
+                      <td className="py-2 px-3 text-right font-mono">
+                        {item.energyKwhKm.toFixed(3)}
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono">
+                        {item.publicShare * 100}%
+                      </td>
+                      <td className="py-2 pl-3 text-right font-mono">
+                        {(item.vmtKmDay * item.energyKwhKm * item.publicShare).toFixed(4)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-[10px] text-slate-500">
+              *Derived from the configured parameters; persisted zone demand remains the backend
+              result and is displayed above without client recalculation.
+            </p>
+          </section>
         )}
 
         {hasAnalyticsRun && analytics.calculationStatus === 'incomplete' && (
@@ -1029,8 +1091,9 @@ export const DemandView: React.FC<DemandViewProps> = ({
               Stage 1 Model Parameters (Illustrative Pilot Calibration Inputs)
             </h3>
             <p className="text-xs text-slate-500">
-              Based on Saxena, Gopal &amp; Phadke powertrain benchmark; to be calibrated with
-              ARAI/ICAT telematics.
+              Legacy local illustrative fixture assumptions; not used by persisted backend
+              analytics. Based on Saxena, Gopal &amp; Phadke powertrain benchmark; to be calibrated
+              with ARAI/ICAT telematics.
             </p>
           </div>
         </div>

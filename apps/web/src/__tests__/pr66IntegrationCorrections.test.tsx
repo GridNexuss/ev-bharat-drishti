@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DemandView } from '../components/DemandView';
 import { GaiView } from '../components/GaiView';
@@ -715,6 +715,11 @@ describe('PR #66 Integration Corrections — Regression Suite', () => {
           onToggleDemoMode={vi.fn()}
         />
       );
+      expect(
+        screen.getByText('Stage 3 · Illustrative Knapsack Estimate (Not MCLP)')
+      ).toBeInTheDocument();
+      expect(screen.getByText('local knapsack · not backend MCLP')).toBeInTheDocument();
+      expect(screen.queryByText('Demo MCLP Scenario Parameters (Illustrative Synthetic Only)')).not.toBeInTheDocument();
       const enabledGeoBtn = screen.getByRole('button', { name: /GeoJSON/i });
       expect(enabledGeoBtn).not.toBeDisabled();
       fireEvent.click(enabledGeoBtn);
@@ -784,6 +789,15 @@ describe('PR #66 Integration Corrections — Regression Suite', () => {
         onToggleDemoMode={vi.fn()}
       />
     );
+    expect(
+      screen.getByText(
+        /AI-generated conceptual illustrations; they do not depict verified or operating sites/i
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Canonical zone mapping · provenance & duplicate QA · PostGIS/)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/50m DBSCAN|H3|OSRM/i)).not.toBeInTheDocument();
     expect(screen.getByText('Synthetic Analytics (Opt-In)')).toBeInTheDocument();
     expect(screen.queryByText(/^Real-Data Mode$/)).not.toBeInTheDocument();
     u1();
@@ -800,6 +814,19 @@ describe('PR #66 Integration Corrections — Regression Suite', () => {
     expect(screen.getByText(/Synthetic Analytics Active \(Opt-In\)/i)).toBeInTheDocument();
     expect(screen.getByText('9,120')).toBeInTheDocument();
     expect(screen.getByText(/N\/A \(0 chg\)/i)).toBeInTheDocument();
+    const syntheticAssumptions = screen.getByRole('table', {
+      name: 'Canonical synthetic backend demand assumptions',
+    });
+    expect(within(syntheticAssumptions).getByText('28')).toBeInTheDocument();
+    expect(within(syntheticAssumptions).getByText('0.035')).toBeInTheDocument();
+    expect(within(syntheticAssumptions).getByText('12%')).toBeInTheDocument();
+    expect(within(syntheticAssumptions).getByText('0.1176')).toBeInTheDocument();
+    expect(within(syntheticAssumptions).getByText('3.7400')).toBeInTheDocument();
+    expect(within(syntheticAssumptions).getByText('3.6400')).toBeInTheDocument();
+    expect(within(syntheticAssumptions).getByText('78.7500')).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Legacy local illustrative fixture assumptions/)
+    ).not.toBeInTheDocument();
     u2();
 
     const { unmount: u3 } = render(
