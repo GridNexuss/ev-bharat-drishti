@@ -388,6 +388,7 @@ EV-Bharat Drishti is associated with **Team GridNexus** and the **Techfest IIT B
 
 ## Further documentation
 
+- [AI tool, data, and third-party use disclosure](docs/AI-TOOL-DISCLOSURE.md) (confirm the listed open items with Team GridNexus before competition submission)
 - [Backend development guide](docs/development-guide.md)
 - [Demo runbook and synthetic boundary provisioning](docs/demo-runbook.md)
 - [API contract](docs/api-contract.md)

@@ -262,7 +262,7 @@ export const DemandView: React.FC<DemandViewProps> = ({
       <div className="space-y-5">
         {/* Navy Header Band — Real-Data / Synthetic Opt-In / Contract Mock Analytics */}
         <section
-          className={`rounded-2xl border p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md ${displayMode.headerGradientClass}`}
+          className={`rounded-2xl border p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md ${displayMode.headerGradientClass}`}
         >
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -791,7 +791,7 @@ export const DemandView: React.FC<DemandViewProps> = ({
   return (
     <div className="space-y-5">
       {/* Navy Header Band — Demo Mode */}
-      <section className="rounded-2xl border border-purple-700/60 bg-gradient-to-r from-[#0a1d42] via-[#1c2563] to-[#2e1659] p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-md">
+      <section className="rounded-2xl border border-[#163469] bg-gradient-to-r from-[#0a1d42] via-[#102c5e] to-[#0c244f] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-md">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">

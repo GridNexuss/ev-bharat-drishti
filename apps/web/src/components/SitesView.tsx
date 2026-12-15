@@ -295,7 +295,7 @@ export const SitesView: React.FC<SitesViewProps> = ({
     <div className="space-y-5">
       {/* Navy Header Band */}
       <section
-        className={`rounded-2xl border p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md ${displayMode.headerGradientClass}`}
+        className={`rounded-2xl border p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md ${displayMode.headerGradientClass}`}
       >
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
