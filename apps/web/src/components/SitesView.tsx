@@ -195,7 +195,7 @@ export const SitesView: React.FC<SitesViewProps> = ({
     });
   }, [zoneFilter, vehicleFilter, maxSiteCost]);
 
-  const fallbackMclpSolution = useMemo(() => {
+  const fallbackKnapsackEstimate = useMemo(() => {
     const items = filteredFallbackSites;
     const B = districtBudgetLakh;
     const n = items.length;
@@ -238,19 +238,19 @@ export const SitesView: React.FC<SitesViewProps> = ({
 
   const displayedFallbackSites = useMemo(() => {
     const sorted = [...filteredFallbackSites].sort((a, b) => {
-      const aFunded = fallbackMclpSolution.selectedIds.has(a.id) ? 1 : 0;
-      const bFunded = fallbackMclpSolution.selectedIds.has(b.id) ? 1 : 0;
+      const aFunded = fallbackKnapsackEstimate.selectedIds.has(a.id) ? 1 : 0;
+      const bFunded = fallbackKnapsackEstimate.selectedIds.has(b.id) ? 1 : 0;
       if (aFunded !== bFunded) return bFunded - aFunded;
       return b.estDemandKwh - a.estDemandKwh;
     });
     if (budgetViewFilter === 'funded') {
-      return sorted.filter((s) => fallbackMclpSolution.selectedIds.has(s.id));
+      return sorted.filter((s) => fallbackKnapsackEstimate.selectedIds.has(s.id));
     }
     if (budgetViewFilter === 'deferred') {
-      return sorted.filter((s) => !fallbackMclpSolution.selectedIds.has(s.id));
+      return sorted.filter((s) => !fallbackKnapsackEstimate.selectedIds.has(s.id));
     }
     return sorted;
-  }, [filteredFallbackSites, fallbackMclpSolution.selectedIds, budgetViewFilter]);
+  }, [filteredFallbackSites, fallbackKnapsackEstimate.selectedIds, budgetViewFilter]);
 
   const isLiveMode = !demoMode && optGate.eligible && liveOptResult !== null && !optLoading;
   const isGatedOut = !demoMode && !optGate.eligible;
@@ -295,14 +295,14 @@ export const SitesView: React.FC<SitesViewProps> = ({
     <div className="space-y-5">
       {/* Navy Header Band */}
       <section
-        className={`rounded-2xl border p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md ${displayMode.headerGradientClass}`}
+        className={`rounded-2xl border p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md ${displayMode.headerGradientClass}`}
       >
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
               <Lightbulb className="h-3.5 w-3.5" />
               {demoMode
-                ? 'Stage 3 · Illustrative Demo Budget Simulator'
+                ? 'Stage 3 · Illustrative Knapsack Estimate (Not MCLP)'
                 : 'Live Backend MCLP Solver (POST /api/v1/optimisation/run)'}
             </div>
             <span
@@ -315,10 +315,10 @@ export const SitesView: React.FC<SitesViewProps> = ({
             Smart Site Recommendations &amp; Budget Optimizer
           </h1>
           <p className="text-xs sm:text-sm text-slate-200">
-            Routing:{' '}
+            {demoMode ? 'Demo calculation:' : 'Routing:'}{' '}
             <span className="font-mono text-emerald-200">
               {demoMode
-                ? 'illustrative_demo_knapsack'
+                ? 'local knapsack · not backend MCLP'
                 : isLiveMode && liveOptResult?.routing_method
                 ? liveOptResult.routing_method
                 : optLoading
@@ -371,11 +371,15 @@ export const SitesView: React.FC<SitesViewProps> = ({
           <div className="h-8 w-px bg-white/20" />
           <div>
             <div className="text-[10px] uppercase tracking-wider text-emerald-300">
-              {demoMode ? 'Demo Simulation' : isLiveMode ? 'Backend MCLP Result' : 'Solver Response'}
+              {demoMode
+                ? 'Illustrative Knapsack Estimate'
+                : isLiveMode
+                ? 'Backend MCLP Result'
+                : 'Solver Response'}
             </div>
             <div className="text-sm font-bold text-emerald-300">
               {demoMode
-                ? `${fallbackMclpSolution.count} hubs · ${fallbackMclpSolution.coveragePct}% demo demand`
+                ? `${fallbackKnapsackEstimate.count} hubs · ${fallbackKnapsackEstimate.coveragePct}% estimated demand`
                 : isLiveMode && liveOptResult
                 ? `${liveOptResult.selected_candidates.length} hubs · ${liveOptResult.coverage_percentage.toFixed(1)}% coverage`
                 : optLoading
@@ -446,7 +450,7 @@ export const SitesView: React.FC<SitesViewProps> = ({
             <span className="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
               <Cpu className="h-4 w-4 text-emerald-700" />
               {demoMode
-                ? 'Demo MCLP Scenario Parameters (Illustrative Synthetic Only)'
+                ? 'Illustrative Knapsack Budget Parameters (Not Backend MCLP)'
                 : 'MCLP Scenario Parameters (POST /api/v1/optimisation/run)'}
             </span>
             <div className="flex items-center gap-2">
@@ -458,7 +462,7 @@ export const SitesView: React.FC<SitesViewProps> = ({
                 }
                 title={
                   exportSupport.reason ??
-                  'Export illustrative demo-only MCLP sites as GeoJSON (include_synthetic=true; not persisted-run recommendations)'
+                  'Export illustrative demo-only sites as GeoJSON (include_synthetic=true; separate from persisted-run MCLP recommendations)'
                 }
                 className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-600 hover:text-white disabled:opacity-50 disabled:cursor-not-allowed transition"
               >
@@ -477,7 +481,7 @@ export const SitesView: React.FC<SitesViewProps> = ({
                 }
                 title={
                   exportSupport.reason ??
-                  'Export illustrative demo-only MCLP sites as CSV (include_synthetic=true; not persisted-run recommendations)'
+                  'Export illustrative demo-only sites as CSV (include_synthetic=true; separate from persisted-run MCLP recommendations)'
                 }
                 className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-600 hover:text-white disabled:opacity-50 disabled:cursor-not-allowed transition"
               >
@@ -817,18 +821,21 @@ export const SitesView: React.FC<SitesViewProps> = ({
               Showing <b className="text-[#0b1f44]">{displayedFallbackSites.length}</b> of{' '}
               <b>{filteredFallbackSites.length}</b> illustrative demo hubs ·{' '}
               <span className="text-emerald-700 font-semibold">
-                {fallbackMclpSolution.count} funded
+                {fallbackKnapsackEstimate.count} selected by illustrative knapsack
               </span>{' '}
-              under ₹{districtBudgetLakh} L budget
+              under ₹{districtBudgetLakh} L budget (not backend MCLP)
             </div>
             <div className="flex items-center rounded-xl border border-slate-200 bg-white p-1 text-xs shadow-sm">
               {(
                 [
                   { id: 'all', label: `All (${filteredFallbackSites.length})` },
-                  { id: 'funded', label: `Funded (${fallbackMclpSolution.count})` },
+                  {
+                    id: 'funded',
+                    label: `Knapsack selected (${fallbackKnapsackEstimate.count})`,
+                  },
                   {
                     id: 'deferred',
-                    label: `Deferred (${filteredFallbackSites.length - fallbackMclpSolution.count})`,
+                    label: `Deferred (${filteredFallbackSites.length - fallbackKnapsackEstimate.count})`,
                   },
                 ] as const
               ).map((tab) => (
@@ -855,7 +862,7 @@ export const SitesView: React.FC<SitesViewProps> = ({
           ) : (
             <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {displayedFallbackSites.map((site) => {
-                const isOptimal = fallbackMclpSolution.selectedIds.has(site.id);
+                const isOptimal = fallbackKnapsackEstimate.selectedIds.has(site.id);
                 return (
                   <div
                     key={site.id}

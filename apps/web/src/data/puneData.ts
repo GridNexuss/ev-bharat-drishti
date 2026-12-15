@@ -654,7 +654,7 @@ export const SITE_RECOMMENDATIONS: SiteRecommendation[] = [
     siteType: 'Park & Ride / IT Campus Edge',
     catchmentMins: 10,
     reason:
-      'Acute evening peak deficit for corporate shuttle cabs and commuter E-4W fleets; covers 38% of Phase 2–3 unmet demand within 10-min OSRM travel time.',
+      'Illustrative evening-demand estimate for corporate shuttle cabs and commuter E-4W fleets; uses a 10-minute demo catchment, not a road-network isochrone.',
   },
   {
     id: 'REC-002',
@@ -983,7 +983,7 @@ export const DATA_SOURCES_PIPELINE = [
     source: 'BEE EV Yatra',
     contributes: 'Public charger directory & rated kW metadata',
     status: 'Conditional',
-    nextStep: 'Confirm bulk-use terms & deduplicate via 50m DBSCAN (UTM 43N).',
+    nextStep: 'Confirm bulk-use terms & review duplicate candidates flagged by ETL quality checks.',
   },
   {
     source: 'OpenStreetMap (Overpass)',
@@ -1031,7 +1031,7 @@ export const DATASET_METADATA: DatasetMetadata = {
   pilotVersion: 'Pune Pilot v1.0',
   lastUpdated: 'Nov 6, 2026',
   lastUpdatedIso: '2026-11-06',
-  dedupMethod: '50m DBSCAN (EPSG:32643 / UTM 43N)',
+  dedupMethod: 'Projected-distance duplicate-candidate QA; records are flagged for review, not auto-deduplicated',
   crs: 'EPSG:4326 (WGS84)',
   sources: [
     { name: 'VAHAN 4 (MoRTH)', scope: 'EV registrations (MH-12, MH-61, MH-14, MH-42)', access: 'Aggregate' },

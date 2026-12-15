@@ -802,7 +802,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     <div className="space-y-5 print-report-root">
       {/* Navy Header Band */}
       <section
-        className={`rounded-2xl border p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md print-header-band print-avoid-break ${displayMode.headerGradientClass}`}
+        className={`rounded-2xl border p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-md print-header-band print-avoid-break ${displayMode.headerGradientClass}`}
       >
         <div>
           <div className="flex flex-wrap items-center gap-2">

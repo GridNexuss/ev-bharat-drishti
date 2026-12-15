@@ -19,8 +19,10 @@ import {
   Navigation,
   Radio,
   Route,
+  Search,
   ShieldAlert,
   Sparkles,
+  X,
   WifiOff,
   Zap,
 } from 'lucide-react';
@@ -351,6 +353,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
 }) => {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const skipNextZoneFlyRef = useRef(false);
   const markersRef = useRef<maplibregl.Marker[]>([]);
   const popupRef = useRef<maplibregl.Popup | null>(null);
   const tileErrorCountRef = useRef<number>(0);
@@ -373,6 +376,20 @@ export const MapsView: React.FC<MapsViewProps> = ({
   });
   const [simulatedHubIds, setSimulatedHubIds] = useState<string[]>([]);
   const [legendOpen, setLegendOpen] = useState(true);
+  const [mapSearchQuery, setMapSearchQuery] = useState('');
+  const [mapSearchOpen, setMapSearchOpen] = useState(false);
+  const [focusedSearchLabel, setFocusedSearchLabel] = useState<string | null>(null);
+  const mapSearchRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const handleOutsideSearch = (event: MouseEvent) => {
+      if (mapSearchRef.current && !mapSearchRef.current.contains(event.target as Node)) {
+        setMapSearchOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideSearch);
+    return () => document.removeEventListener('mousedown', handleOutsideSearch);
+  }, []);
 
   // Live FastAPI integration state distinguishing empty API results, partial failures, and offline fixture fallback
   const [apiZones, setApiZones] = useState<GeoJSONFeatureCollection<ZoneFeature> | null>(null);
@@ -1547,6 +1564,11 @@ export const MapsView: React.FC<MapsViewProps> = ({
       }
     }
 
+    if (skipNextZoneFlyRef.current) {
+      skipNextZoneFlyRef.current = false;
+      return;
+    }
+
     if (useStaticDemoFixtures) {
       const z = PUNE_ZONES.find((zone) => zone.id === selectedZoneId);
       if (z) {
@@ -1583,8 +1605,108 @@ export const MapsView: React.FC<MapsViewProps> = ({
 
   const handleResetView = () => {
     const map = mapRef.current;
+    setFocusedSearchLabel(null);
     if (!map) return;
     map.flyTo({ center: [73.88, 18.58], zoom: 9.8, duration: 650 });
+  };
+
+  type MapSearchItem = {
+    key: string;
+    kind: 'proposed' | 'zone' | 'station';
+    title: string;
+    subtitle: string;
+    lat: number;
+    lng: number;
+    zoom: number;
+    zoneId?: string;
+    searchText: string;
+  };
+
+  const mapSearchCatalog = useMemo<MapSearchItem[]>(() => {
+    const items: MapSearchItem[] = allProposedHubs.map((site) => ({
+      key: `proposed-${site.id}`,
+      kind: 'proposed',
+      title: site.title,
+      subtitle: `${site.zoneName} · ${site.capacityKw} kW · ₹${site.capexLakh}L`,
+      lat: site.lat,
+      lng: site.lng,
+      zoom: 13,
+      zoneId: site.zoneId,
+      searchText: `${site.title} ${site.zoneName} ${site.siteType} ${site.id}`.toLowerCase(),
+    }));
+
+    if (useStaticDemoFixtures) {
+      for (const zone of PUNE_ZONES) {
+        items.push({
+          key: `zone-${zone.id}`,
+          kind: 'zone',
+          title: zone.name,
+          subtitle: `${zone.shortName} · ${zone.areaType}`,
+          lat: zone.lat,
+          lng: zone.lng,
+          zoom: 11.2,
+          zoneId: zone.id,
+          searchText: `${zone.name} ${zone.shortName} ${zone.areaType} ${zone.corridors.join(' ')}`.toLowerCase(),
+        });
+      }
+    } else {
+      for (const feature of apiZones?.features ?? []) {
+        const centroid = getZoneFeatureCentroid(feature);
+        if (!centroid) continue;
+        items.push({
+          key: `zone-${feature.properties.zone_code}`,
+          kind: 'zone',
+          title: feature.properties.zone_name,
+          subtitle: `${feature.properties.zone_code} · ${feature.properties.zone_type}`,
+          lat: centroid[1],
+          lng: centroid[0],
+          zoom: 11.2,
+          zoneId: feature.properties.zone_code,
+          searchText: `${feature.properties.zone_name} ${feature.properties.zone_code} ${feature.properties.zone_type}`.toLowerCase(),
+        });
+      }
+    }
+
+    for (const station of normalizedStations) {
+      items.push({
+        key: `station-${station.id}`,
+        kind: 'station',
+        title: station.name,
+        subtitle: `${station.operator} · ${station.zoneName} · ${station.powerKwLabel}`,
+        lat: station.lat,
+        lng: station.lng,
+        zoom: 13.5,
+        searchText: `${station.name} ${station.operator} ${station.zoneName} ${station.chargerType}`.toLowerCase(),
+      });
+    }
+    return items;
+  }, [allProposedHubs, useStaticDemoFixtures, apiZones, normalizedStations]);
+
+  const mapSearchResults = useMemo(() => {
+    const query = mapSearchQuery.trim().toLowerCase();
+    if (!query) return mapSearchCatalog.filter((item) => item.kind === 'proposed').slice(0, 6);
+    return mapSearchCatalog.filter((item) => item.searchText.includes(query)).slice(0, 8);
+  }, [mapSearchCatalog, mapSearchQuery]);
+
+  const handleSelectMapSearchItem = (item: MapSearchItem) => {
+    setMapSearchQuery(item.title);
+    setMapSearchOpen(false);
+    setFocusedSearchLabel(item.title);
+    if (item.kind === 'proposed') {
+      setVisibleLayers((previous) => previous.proposed ? previous : { ...previous, proposed: true });
+      if (stationViewMode === 'existing') setStationViewMode('both');
+      if (item.zoneId) {
+        skipNextZoneFlyRef.current = item.zoneId.toLowerCase() !== selectedZoneId.toLowerCase();
+        onSelectZone(item.zoneId);
+      }
+    } else if (item.kind === 'station') {
+      setVisibleLayers((previous) => previous.stations ? previous : { ...previous, stations: true });
+      if (stationViewMode === 'proposed') setStationViewMode('both');
+    } else if (item.zoneId) {
+      skipNextZoneFlyRef.current = item.zoneId.toLowerCase() !== selectedZoneId.toLowerCase();
+      onSelectZone(item.zoneId);
+    }
+    mapRef.current?.flyTo({ center: [item.lng, item.lat], zoom: item.zoom, duration: 850 });
   };
 
   const selectedZoneVm = useMemo(() => {
@@ -1778,6 +1900,66 @@ export const MapsView: React.FC<MapsViewProps> = ({
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
         {/* Map Column (Hero Focus) */}
         <div className="xl:col-span-8 flex flex-col gap-3">
+          <div ref={mapSearchRef} className="relative z-20">
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (mapSearchResults[0]) handleSelectMapSearchItem(mapSearchResults[0]);
+              }}
+              className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 shadow-sm focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/15 transition"
+            >
+              <Search className="h-4 w-4 text-emerald-600 shrink-0" />
+              <input
+                type="text"
+                value={mapSearchQuery}
+                onFocus={() => setMapSearchOpen(true)}
+                onChange={(event) => {
+                  setMapSearchQuery(event.target.value);
+                  setMapSearchOpen(true);
+                  if (!event.target.value.trim()) setFocusedSearchLabel(null);
+                }}
+                onKeyDown={(event) => { if (event.key === 'Escape') setMapSearchOpen(false); }}
+                aria-label="Search sites, zones, or stations on map"
+                placeholder="Search a proposed site, zone, or charging station (e.g., Hinjawadi, Chakan, Baramati)…"
+                className="w-full bg-transparent text-xs sm:text-sm text-[#0b1f44] placeholder-slate-400 focus:outline-none"
+              />
+              {focusedSearchLabel && (
+                <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 whitespace-nowrap shrink-0">
+                  <MapPin className="h-3 w-3 text-emerald-600" /> Located
+                </span>
+              )}
+              {mapSearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => { setMapSearchQuery(''); setFocusedSearchLabel(null); setMapSearchOpen(false); }}
+                  aria-label="Clear map search"
+                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </form>
+            {mapSearchOpen && (
+              <div role="listbox" aria-label="Map site search suggestions" className="absolute left-0 right-0 mt-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl max-h-72 overflow-y-auto">
+                <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  {mapSearchQuery.trim() ? `Matching Sites & Locations (${mapSearchResults.length})` : 'Proposed Sites'}
+                </div>
+                {mapSearchResults.length === 0 ? (
+                  <div className="px-3 py-4 text-center text-xs text-slate-500">No matching sites, zones, or stations found for &ldquo;{mapSearchQuery}&rdquo;.</div>
+                ) : mapSearchResults.map((item) => (
+                  <button key={item.key} type="button" role="option" onClick={() => handleSelectMapSearchItem(item)} className="w-full flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-left hover:bg-slate-50 transition">
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-semibold text-[#0b1f44] truncate">{item.title}</div>
+                      <div className="text-[11px] text-slate-500 truncate">{item.subtitle}</div>
+                    </div>
+                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${item.kind === 'proposed' ? 'bg-amber-50 text-amber-800 border border-amber-200' : item.kind === 'zone' ? 'bg-slate-100 text-[#0f2d63] border border-slate-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'}`}>
+                      {item.kind === 'proposed' ? 'Proposed Site' : item.kind === 'zone' ? 'Zone' : 'Station'}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           <div className="relative h-[540px] sm:h-[630px] rounded-2xl border border-slate-200 bg-slate-100 overflow-hidden shadow-md">
             <div ref={mapContainerRef} className="w-full h-full z-0" />
 

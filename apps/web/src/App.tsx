@@ -10,6 +10,7 @@ import {
   LayoutGrid,
   Lightbulb,
   Map as MapIcon,
+  Menu,
   RefreshCw,
   Search,
   ShieldAlert,
@@ -49,6 +50,7 @@ const NAV_TABS: {
 export function App() {
   // First thing seen on open MUST be Maps
   const [activeTab, setActiveTab] = useState<TabId>('maps');
+  const [navOpen, setNavOpen] = useState(false);
   // Explicit analytical provenance mode: Real-Data Mode is default; Illustrative Demo Mode is opt-in
   const [demoMode, setDemoMode] = useState<boolean>(false);
   const [selectedVehicle, setSelectedVehicle] = useState<VehicleCategory>('All');
@@ -86,6 +88,7 @@ export function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        setNavOpen(false);
         setRegionOpen(false);
         setVehicleOpen(false);
         setNotifOpen(false);
@@ -136,7 +139,7 @@ export function App() {
   return (
     <div className="min-h-screen bg-slate-50 text-[#0b1f44] flex print-shell">
       {/* Permanent Left Navy Vertical Sidebar */}
-      <aside className="no-print sticky top-0 left-0 z-40 h-screen w-48 sm:w-56 shrink-0 border-r border-[#173466] bg-[#0a1d42] flex flex-col justify-between p-3.5 sm:p-4 overflow-y-auto">
+      <aside className="no-print hidden lg:flex sticky top-0 left-0 z-40 h-screen w-48 sm:w-56 shrink-0 border-r border-[#173466] bg-[#0a1d42] flex-col justify-between p-3.5 sm:p-4 overflow-y-auto">
         <div className="space-y-5">
           {/* Brand Logo */}
           <button
@@ -147,7 +150,7 @@ export function App() {
               <Zap className="h-5 w-5 text-white" />
             </div>
             <div className="min-w-0">
-              <div className="text-sm font-extrabold tracking-tight text-white truncate">
+              <div className="font-nav text-sm font-extrabold tracking-tight text-white truncate">
                 EV-Bharat Drishti
               </div>
               <div className="text-[10px] font-medium text-emerald-300 truncate">
@@ -175,7 +178,7 @@ export function App() {
                     className={`h-4 w-4 shrink-0 ${active ? 'text-white' : 'text-emerald-400'}`}
                   />
                   <div className="min-w-0 flex-1">
-                    <div className="text-xs font-bold tracking-wide">{tab.label}</div>
+                    <div className="font-nav text-xs font-bold tracking-wide">{tab.label}</div>
                     <div
                       className={`text-[10px] truncate ${
                         active ? 'text-emerald-100' : 'text-slate-300/80'
@@ -251,6 +254,43 @@ export function App() {
         </div>
       </aside>
 
+      {navOpen && (
+        <div className="no-print fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
+          <button
+            type="button"
+            aria-label="Close navigation menu"
+            className="fixed inset-0 bg-[#0a1d42]/45 backdrop-blur-[1px]"
+            onClick={() => setNavOpen(false)}
+          />
+          <aside className="relative z-10 h-full w-64 max-w-[82vw] border-r border-[#173466] bg-[#0a1d42] flex flex-col p-4 shadow-2xl overflow-y-auto">
+            <div className="flex items-center gap-2.5 pb-4 mb-3 border-b border-white/10">
+              <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-emerald-500 to-green-600 flex items-center justify-center shrink-0">
+                <Zap className="h-4 w-4 text-white" />
+              </div>
+              <span className="font-nav text-[15px] font-extrabold tracking-tight text-white">EV-Bharat Drishti</span>
+            </div>
+            <nav className="space-y-1.5" aria-label="Primary Navigation">
+              {NAV_TABS.map((tab) => {
+                const Icon = tab.icon;
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => { setActiveTab(tab.id); setNavOpen(false); }}
+                    className={`group w-full flex items-center gap-3.5 rounded-xl px-3.5 py-3 text-left transition-all ${active ? 'bg-gradient-to-r from-emerald-600 to-green-600 text-white shadow-lg shadow-emerald-950/35 ring-1 ring-white/15' : 'text-slate-100 hover:bg-white/10 hover:text-white'}`}
+                  >
+                    <Icon className={`h-[18px] w-[18px] shrink-0 ${active ? 'text-white' : 'text-emerald-400'}`} />
+                    <span className={`font-nav text-[15px] leading-snug tracking-[0.015em] flex-1 ${active ? 'font-bold text-white' : 'font-semibold text-slate-100'}`}>{tab.label}</span>
+                    {active && <span className="w-2 h-2 rounded-full bg-white shadow-sm shrink-0" />}
+                  </button>
+                );
+              })}
+            </nav>
+          </aside>
+        </div>
+      )}
+
       {/* Main Content Shell */}
       <div className="flex-1 min-w-0 flex flex-col print-content-shell">
         {/* Clean White Sticky Utility Header */}
@@ -259,6 +299,14 @@ export function App() {
           className="no-print sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md px-4 sm:px-6 py-2.5 shadow-sm"
         >
           <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <button
+              type="button"
+              onClick={() => setNavOpen(true)}
+              aria-label="Open navigation tabs"
+              className="lg:hidden inline-flex items-center justify-center h-9 w-9 rounded-xl border border-slate-200 bg-slate-50 text-[#0b1f44] hover:border-emerald-500/60 hover:bg-emerald-50 transition"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
             {/* Region Selector */}
             <div className="relative">
               <button

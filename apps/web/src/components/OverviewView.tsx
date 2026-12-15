@@ -433,7 +433,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </h2>
           </div>
           <span className="text-xs text-slate-500">
-            Click any image to inspect site typology notes
+            AI-generated conceptual illustrations; they do not depict verified or operating sites.
           </span>
         </div>
 
@@ -459,7 +459,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 </span>
                 <div className="absolute bottom-2.5 left-3 right-3">
                   <div className="text-xs font-semibold text-emerald-300">
-                    {demoMode ? img.segment : 'Illustrative field typology'}
+                    {demoMode ? img.segment : 'AI-generated concept'}
                   </div>
                   <div className="text-sm font-bold text-white leading-snug">{img.title}</div>
                 </div>
@@ -471,7 +471,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     : `Illustrative charging typology concept for ${img.zoneTag} (not a live metric).`}
                 </p>
                 <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-semibold text-emerald-700">
-                  <span>{demoMode ? `${img.metric} (Demo)` : 'Illustrative concept'}</span>
+                  <span>
+                    {demoMode ? `${img.metric} (Demo)` : 'AI-generated conceptual illustration'}
+                  </span>
                   <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-0.5 transition-transform" />
                 </div>
               </div>
@@ -1289,9 +1291,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 pt-1">
           {[
             { step: '01 · GATHER', desc: 'VAHAN · EV Yatra · OSM · OCPI' },
-            { step: '02 · PREPARE', desc: '50m DBSCAN dedupe · PostGIS · H3' },
-            { step: '03 · ASSESS', desc: 'Daily kWh deficit · 0–100 Weighted GAI' },
-            { step: '04 · PLAN', desc: 'Valhalla / Haversine travel times · MCLP budget' },
+            { step: '02 · PREPARE', desc: 'Canonical zone mapping · provenance & duplicate QA · PostGIS' },
+            { step: '03 · ASSESS', desc: 'Demand & supply deficit · min-max Weighted GAI (0–100)' },
+            { step: '04 · PLAN', desc: 'Valhalla road-time (Haversine fallback) · HiGHS MCLP' },
           ].map((p) => (
             <div
               key={p.step}
@@ -1345,10 +1347,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-lg font-bold text-[#0b1f44]">{activeImage.title}</h3>
                 <span className="text-xs font-semibold text-emerald-700">
-                  {demoMode ? `${activeImage.metric} (Demo)` : 'Illustrative field concept'}
+                  {demoMode ? `${activeImage.metric} (Demo)` : 'AI-generated conceptual illustration'}
                 </span>
               </div>
-              <p className="text-sm text-slate-600 leading-relaxed">{activeImage.caption}</p>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                {activeImage.caption} AI-generated concept only; not a photograph or representation
+                of an existing charging site.
+              </p>
               <div className="pt-2 flex justify-end gap-2">
                 <button
                   onClick={() => {
