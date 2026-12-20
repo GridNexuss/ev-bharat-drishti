@@ -39,7 +39,7 @@ This is a summary of direct project technologies, not a complete inventory of tr
 
 The source catalogue and provenance documents are the authoritative record of source status and usage. Listing a source below does not mean the corresponding data is present, integrated, verified, licensed for every use, or approved for redistribution.
 
-- **OpenStreetMap:** The repository contains a 38-record Pune urban-core charging-station extract. Attribute **© OpenStreetMap contributors** and follow the ODbL attribution and share-alike requirements: <https://www.openstreetmap.org/copyright>. Station operating status and power ratings are unknown or unavailable; the extract is not a verified, full-district operational inventory.
+- **OpenStreetMap:** The repository contains a 38-record Pune charging-station extract. The recorded query targets an administrative area named Pune, but the repository lacks its boundary geometry; district completeness is unverified. Attribute **© OpenStreetMap contributors** and follow ODbL attribution and share-alike requirements: <https://www.openstreetmap.org/copyright>. Station operating status and power ratings are unknown or unavailable.
 - **Geofabrik / OpenStreetMap routing extract:** The optional Valhalla setup documents a Western Zone OSM PBF snapshot and its retrieval details ([Geofabrik Western Zone](https://download.geofabrik.de/asia/india/western-zone.html)). Retain OSM attribution and ODbL notices for the data or derived databases.
 - **Synthetic pilot geography and candidates:** The ten Pune pilot analysis-zone polygons and candidate-site fixture are internally maintained illustrative data. The polygons are not official administrative boundaries. Candidate costs are assumptions, and grid feasibility is unknown.
 - **Synthetic analytics inputs:** `data/model_inputs/pune_synthetic_demo_inputs.json` is separate from the real-input file and explicitly marked synthetic. Its illustrative demand assumptions use daily travel of 28 km (E-2W), 85 km (E-3W), 65 km (E-4W), and 180 km (E-BUS); energy rates of 0.035, 0.080, 0.140, and 1.250 kWh/km; and public-share factors of 12%, 55%, 40%, and 35%, respectively. Demand applies the configured public-share factor once. Synthetic supply assumes 12 operating hours per day and a 0.35 utilisation factor. These values are scenario assumptions, not measured or locally calibrated values.
@@ -71,4 +71,5 @@ Real-data mode is the default and does not silently substitute synthetic inputs.
 - [Model inputs and assumptions](model-inputs-and-assumptions.md)
 - [Model assumptions](model-assumptions.md)
 - [Real-data enrichment provenance](real-data-enrichment-provenance.md)
+- [Data governance status and unresolved rights](data-governance-status.md)
 - [Offline demo runbook](demo-runbook.md)

@@ -6,12 +6,12 @@
 
 ## 1. Reconciliation decision
 
-The 41-record local set is composed of 38 Overpass OSM records plus three curated sample seeds. Apurva's 39-record CSV and GeoJSON contain the same 38 OSM records plus one curated sample seed.
+The historical 41-record reported set is composed of 38 Overpass OSM records plus three curated sample seeds. Apurva's 39-record CSV and GeoJSON contained the same 38 OSM records plus one curated sample seed. These are historical composition counts; the current integration test keeps the 38-record OSM baseline separate.
 
 | Set | OSM records | Curated sample seeds | Total |
 |---|---:|---:|---:|
-| Dhruv's reported set | 38 | 3 | 41 |
-| Apurva's uploaded set | 38 | 1 | 39 |
+| Dhruv's historical reported set | 38 | 3 | 41 |
+| Apurva's historical uploaded set | 38 | 1 | 39 |
 | Canonical ingestion baseline | 38 | 0 | 38 |
 
 The two sample records present in the 41-record set but absent from Apurva's 39-record set are:
@@ -69,14 +69,14 @@ Consequently, successful ingestion of 38 records must not be reported as 38 supp
 
 The disposable PostGIS integration test previously inserted all three curated seeds into the same test scenario as the OSM batch, expected 41 total station rows, and inferred `SRC-OSM-01` for sample IDs beginning with `OSM-`. That fixture contradicted the confirmed baseline and source-ID rule.
 
-The test has been changed to:
+The current test implementation:
 
 - Register the OSM source and ingest only the 38-feature Overpass GeoJSON.
 - Run the same ingestion twice and expect 38 loaded/upserted rows on each run.
 - Assert the final station count is 38, all rows have `source_id="SRC-OSM-01"`, and all 38 composite keys are unique.
 - Assert no `unverified_sample_seed` records or any of the three curated sample IDs enter this baseline.
 - Assert the station listing API exposes 38 records, not 41.
-- Retain a separate isolated test for sample-seed provenance/synthetic handling; it keeps the sample source ID null and is not part of the OSM baseline test.
+- Retain a separate isolated test that loads one synthetic sample record for provenance/correction safeguards; it keeps the sample source ID null and is not part of the OSM baseline test. Three fixture IDs are used only to assert exclusion from the baseline.
 
 Relevant test: `tests/integration/test_pune_osm_ingestion.py`.
 
