@@ -22,7 +22,7 @@
 |---|---|---|---|---|---|---|
 | `SRC-OSM-01` | OpenStreetMap | `OPEN` | ODbL (attribution + share-alike) | Query targets administrative area named Pune; queried boundary is unavailable for verification | 2026-11-27 | 38-record extract; not a verified full-district inventory |
 | `SRC-OGD-02` | OGD Platform India | `CONDITIONAL` | Verify the individual dataset's licence and any third-party rights (e.g., GODL-India where stated) | India / State / District | 2026-11-27 | A platform listing does not establish reuse terms; check dataset-level licence and coverage date |
-| `SRC-VAHAN-03` | VAHAN 4 Dashboard | `CONDITIONAL` | Permitted aggregate export basis only; reuse terms unverified | Pune RTOs / India | 2026-11-27 | Raw XLSX unavailable; committed values pending reconciliation, not verified complete totals; no zone mapping |
+| `SRC-VAHAN-03` | VAHAN 4 Dashboard | `CONDITIONAL` | Permitted aggregate export basis only; reuse terms unverified | Pune RTOs / India | 2026-11-27 | Raw XLSX unavailable; provisional registration values belong to historical PR #67, are absent from current main, and remain unreconciled; no zone mapping |
 | `SRC-BEE-PCS-01` | BEE point-in-time public charger catalogue | `CONDITIONAL` | Attribution retained; reuse licence and bulk redistribution terms unverified | India / Maharashtra / Pune | 2026-12-12 | Effective 2025-10-26; installed catalogue is not live operational status |
 | `SRC-OCM-01` | Open Charge Map v3 POI API | `CONDITIONAL` | Verify each record's provider licence and attribution; `opendata=true` is not a blanket licence | Pune District query extent | 2026-12-12 | Source-reported status is not independently verified; retain unmatched records separately |
 | `SRC-EVYATRA-04` | BEE EV-Yatra | `CONDITIONAL` | Confirm bulk/reuse terms | India / Pune | 2026-11-27 | Reported status unverified; check duplicates |
@@ -57,4 +57,4 @@
   python -m pytest -q tests/integration/test_pune_osm_ingestion.py
   ```
 
-  The test adds three clearly tagged unverified sample seeds, runs the idempotent OSM import, checks source registration and the 41-record API total, and removes its records.
+  The OSM baseline test runs the idempotent 38-record import, checks source registration and the 38-record API total, and removes its records. A separate guarded test exercises synthetic sample provenance and correction safeguards.

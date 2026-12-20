@@ -16,10 +16,10 @@ is approved.
 
 | Input | Expected path | Format | Snapshot/effective date | Current status |
 |---|---|---|---|---|
-| Pune OSM charging stations | `data/processed/pune_osm_stations_raw.geojson` | GeoJSON FeatureCollection | Dataset `metadata.extraction_date` and feature `check_date` tags record 2026-03-15; source registry records retrieval date 2026-11-27 (no time recorded) | Present; 38 source identities |
+| Pune OSM charging stations | `data/processed/pune_osm_stations_raw.geojson` | GeoJSON FeatureCollection | Dataset `metadata.extraction_date`: 2026-03-15; feature-level `check_date` tags: 2026-03-11 and 2026-03-15 (not extraction or retrieval dates); source registry retrieval date: 2026-11-27 (no time recorded) | Present; 38 source identities |
 | BEE public charging station catalogue | `data/raw/pune_bee_pcs_raw.json` | JSON normalized from the source PDF; source PDF URL/hash are retained in derived metadata | Effective 2025-10-26; extraction timestamp retained in output metadata | Missing from this checkout; reuse licence and bulk redistribution terms unverified |
 | OCM station candidates | `data/raw/pune_ocm_stations_raw.json` | JSON API response/normalized records | Extraction 2026-12-12; per-record effective dates retained | Missing from this checkout; preserve provider licence and attribution per record |
-| VAHAN RTO exports | `data/raw/vahan/reportTable.xlsx`, `reportTable (1).xlsx`, `reportTable (2).xlsx` | VAHAN XLSX report exports | Existing derived files retain extraction timestamp 2026-12-12T13:27:09Z | Raw workbooks missing; committed numbers are pending reconciliation and completeness is unknown |
+| VAHAN RTO exports | `data/raw/vahan/reportTable.xlsx`, `reportTable (1).xlsx`, `reportTable (2).xlsx` | VAHAN XLSX report exports | Historical PR #67 derived files record extraction timestamp 2026-12-12T13:27:09Z | Provisional derived files are absent from current main; raw workbooks missing; historical figures remain unreconciled and completeness is unknown |
 
 Do not fetch or commit raw files until reuse/redistribution terms and attribution
 requirements have been verified. Do not create substitute production data.
@@ -66,13 +66,15 @@ null with a QA flag; negative or fractional counts are rejected. Incomplete
 category totals are withheld while known subtotals are reported separately.
 The CSV serializes nulls as empty cells and includes completeness/QA columns.
 
-Do not run these commands with partial/placeholder raw data to regenerate the
-committed production snapshots. The current raw VAHAN workbooks are unavailable;
-the committed values and extraction dates have been preserved but are labelled
-`pending_raw_source_reconciliation` and
+Do not run these commands with partial/placeholder raw data to regenerate
+provisional snapshots. The historical VAHAN derived files and registration
+values belong to closed, unmerged PR #67; they are absent from current main
+and are not enabled in real analytics. The raw VAHAN workbooks are unavailable
+for reconciliation. The historical values and extraction timestamps were
+labelled `pending_raw_source_reconciliation` and
 `unknown_pending_raw_source_reconciliation`. Do not interpret zero-valued
-committed cells as verified zero registrations until the original workbook is
-reconciled.
+cells in those historical artifacts as verified zero registrations until the
+original workbooks are reconciled.
 
 ## Provenance and interpretation rules
 
