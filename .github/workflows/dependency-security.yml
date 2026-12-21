@@ -1,0 +1,97 @@
+name: Dependency security
+
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+  push:
+    paths:
+      - "pyproject.toml"
+      - "uv.lock"
+      - "apps/web/package.json"
+      - "apps/web/package-lock.json"
+      - ".github/workflows/dependency-security.yml"
+  pull_request:
+    paths:
+      - "pyproject.toml"
+      - "uv.lock"
+      - "apps/web/package.json"
+      - "apps/web/package-lock.json"
+      - ".github/workflows/dependency-security.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  npm-audit:
+    name: npm dependency audits
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Run full and production npm audits
+        shell: bash
+        run: |
+          set +e
+          echo "Running full npm audit"
+          npm audit --json
+          full_status=$?
+
+          echo "Running production-only npm audit"
+          npm audit --omit=dev --json
+          production_status=$?
+          set -e
+
+          if [ "$full_status" -ne 0 ]; then
+            echo "::error::Full npm audit reported vulnerabilities or failed (exit $full_status)."
+          fi
+          if [ "$production_status" -ne 0 ]; then
+            echo "::error::Production-only npm audit reported vulnerabilities or failed (exit $production_status)."
+          fi
+          if [ "$full_status" -ne 0 ] || [ "$production_status" -ne 0 ]; then
+            exit 1
+          fi
+
+  python-audit:
+    name: Locked Python dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Export locked Python dependencies
+        shell: bash
+        run: |
+          python -m pip install --disable-pip-version-check "uv==0.14.0"
+          uv export --locked --extra dev --no-emit-project --format requirements-txt \
+            --output-file "$RUNNER_TEMP/locked-python-requirements.txt"
+
+      - name: Install pinned pip-audit in an isolated environment
+        shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/pip-audit-venv"
+          "$RUNNER_TEMP/pip-audit-venv/bin/python" -m pip install \
+            --disable-pip-version-check "pip-audit==2.10.1"
+
+      - name: Audit locked Python dependencies
+        shell: bash
+        run: |
+          "$RUNNER_TEMP/pip-audit-venv/bin/python" -m pip_audit \
+            --requirement "$RUNNER_TEMP/locked-python-requirements.txt" \
+            --no-deps
