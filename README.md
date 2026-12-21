@@ -230,8 +230,7 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 
 py -3.13 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip setuptools wheel
-python -m pip install -e ".[dev]"
+uv sync --locked --extra dev
 ```
 
 **Linux / WSL2**
@@ -243,8 +242,7 @@ if [ ! -f .env ]; then cp .env.example .env; fi
 
 python3.13 -m venv .venv
 source .venv/bin/activate
-python -m pip install --upgrade pip setuptools wheel
-python -m pip install -e ".[dev]"
+uv sync --locked --extra dev
 ```
 
 ## Database setup and migrations

@@ -8,6 +8,9 @@ Linux/WSL2. Run commands from the repository root unless noted otherwise.
 - Git
 - **Python 3.13**. `pyproject.toml` requires `>=3.13,<3.14`; Python 3.14 is
   not officially supported.
+- **uv 0.14.0** for backend dependency installation. `uv.lock` pins the
+  resolved versions and artifact hashes; `pyproject.toml` remains the source
+  of dependency constraints.
 - Docker with Docker Compose v2.
 - Node.js 26 LTS and its bundled npm for the React/Vite/MapLibre frontend in
   `apps/web`. The repository-root `.nvmrc` selects the exact tested release.
@@ -77,16 +80,19 @@ development dependencies:
 ```powershell
 py -3.13 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip setuptools wheel
-python -m pip install -e ".[dev]"
+uv sync --locked --extra dev
 ```
 
 ```bash
 python3.13 -m venv .venv
 source .venv/bin/activate
-python -m pip install --upgrade pip setuptools wheel
-python -m pip install -e ".[dev]"
+uv sync --locked --extra dev
 ```
+
+Install uv 0.14.0 using the official installer for your platform before these
+commands. `uv sync --locked` fails if `uv.lock` is stale, keeping local and CI
+installations aligned. Use `uv run --locked --extra dev <command>` to run a
+backend tool in the locked project environment.
 
 If PowerShell blocks activation, allow scripts for this process only and retry:
 
