@@ -59,12 +59,12 @@ environment already exists):
 
 ```powershell
 py -3.13 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+uv sync --locked --extra dev
 ```
 
 ```bash
 python3.13 -m venv .venv
-.venv/bin/python -m pip install -e ".[dev]"
+uv sync --locked --extra dev
 ```
 
 Install frontend dependencies from the lockfile:
