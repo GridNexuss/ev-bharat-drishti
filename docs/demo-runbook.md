@@ -17,8 +17,8 @@ Supported local setup:
 - Windows PowerShell with Docker Desktop, or Linux/WSL2 with Docker Engine and
   Docker Compose v2.
 - Python 3.13 (`pyproject.toml` requires `>=3.13,<3.14`).
-- Node.js and npm for the frontend; use a version compatible with the committed
-  `apps/web/package-lock.json`.
+- Node.js 26 LTS and its bundled npm for the frontend. The repository-root
+  `.nvmrc` selects the tested release used by CI.
 - Git and network access for the initial clone/dependency/image setup. An
   offline demonstration requires these artifacts to be present beforehand.
 

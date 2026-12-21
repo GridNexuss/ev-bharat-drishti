@@ -213,7 +213,7 @@ docs/                 Contracts, runbooks and development guidance
 - Git
 - Python **3.13** (the project requires >=3.13,<3.14)
 - Docker with Docker Compose v2 for the local PostGIS service
-- Node.js 20 and npm for the frontend
+- Node.js 26 LTS and its bundled npm for the frontend (`.nvmrc` pins the tested release)
 
 Valhalla is optional. Without a reachable routing service, optimisation uses the labelled Haversine/circuity estimate.
 

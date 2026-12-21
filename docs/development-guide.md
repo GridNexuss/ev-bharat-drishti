@@ -9,7 +9,8 @@ Linux/WSL2. Run commands from the repository root unless noted otherwise.
 - **Python 3.13**. `pyproject.toml` requires `>=3.13,<3.14`; Python 3.14 is
   not officially supported.
 - Docker with Docker Compose v2.
-- Node.js and npm for the React/Vite/MapLibre frontend in `apps/web`.
+- Node.js 26 LTS and its bundled npm for the React/Vite/MapLibre frontend in
+  `apps/web`. The repository-root `.nvmrc` selects the exact tested release.
 - Windows PowerShell 5.1 or later on Windows; a POSIX-compatible shell such as
   Bash on Linux/WSL2.
 
