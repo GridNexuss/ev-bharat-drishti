@@ -5,11 +5,12 @@ from scripts.acquire_bee_pune_charging_stations import normalize_pune_lines
 def test_normalize_preserves_pune_bee_fields_and_nulls() -> None:
     text = "\n".join(
         [
-            "Ather Private Maharashtra Pune Pune Survey No 35 Ambegaon, Pune "
-            "18.451739 73.844240 LEV DC Charge Point (IS-17017-2-7) 3.3 3.3 1",
-            "MSEDCL Govt. Maharashtra Pune Ganeshkhind Urban Punawale, "
-            "Mumbai-Pune Highway 18.644000 73.759500 Bharat DC-001 15 15 1",
-            "Maharashtra Mumbai Mumbai One station 19.076000 72.877700 CCS-II 50 50 2",
+            "ExampleChargeCo Private Maharashtra Pune Pune Synthetic Garage A "
+            "18.500001 73.800001 LEV DC Charge Point (IS-17017-2-7) 3.3 3.3 1",
+            "Sample Utility Govt. Maharashtra Pune Synthetic Depot B "
+            "18.600002 73.900002 Bharat DC-001 15 15 1",
+            "Maharashtra SampleCity SampleCity External Demo "
+            "19.076123 72.877654 CCS-II 50 50 2",
         ]
     )
 
@@ -17,11 +18,11 @@ def test_normalize_preserves_pune_bee_fields_and_nulls() -> None:
 
     assert len(result["records"]) == 2
     first = result["records"][0]
-    assert first["operator"] == "Ather"
+    assert first["operator"] == "ExampleChargeCo"
     assert first["station_name"] is None
-    assert first["location"] == "Survey No 35 Ambegaon, Pune"
-    assert first["latitude"] == 18.451739
-    assert first["longitude"] == 73.844240
+    assert first["location"] == "Synthetic Garage A"
+    assert first["latitude"] == 18.500001
+    assert first["longitude"] == 73.800001
     assert first["charger_rating_kw"] == 3.3
     assert first["connector_rating_kw"] == 3.3
     assert first["connector_count"] == 1

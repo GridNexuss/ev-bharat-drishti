@@ -138,6 +138,44 @@ def test_vahan_count_parser_rejects_negative_and_fractional_values(
         vahan_rto_parser._parse_count(value)
 
 
+def test_vahan_parser_accepts_synthetic_export_header_layout(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Controlled synthetic workbook rows; this fixture contains no source data.
+    rows = [
+        ["Sample RTO MH12 Vehicle Class and Fuel Data (2025-2026)"],
+        [
+            "Vehicle Class",
+            "DIESEL",
+            "ELECTRIC(BOV)",
+            "PETROL",
+            "PURE EV",
+            "Total",
+        ],
+        ["M-CYCLE/SCOOTER", "0", "10", "20", "2", "32"],
+        ["MOTOR CAR", "0", "30", "40", "5", "75"],
+        ["THREE WHEELER (PASSENGER)", "0", "20", "0", "0", "20"],
+        ["BUS", "0", "4", "0", "1", "5"],
+        ["OTHER VEHICLE", "0", "6", "0", "0", "6"],
+    ]
+    monkeypatch.setattr(vahan_rto_parser, "_read_xlsx_rows", lambda _path: rows)
+
+    record = vahan_rto_parser.parse_vahan_export_file(
+        tmp_path / "reportTable.xlsx",
+        extracted_at_utc="2026-12-21T20:38:40Z",
+    )
+
+    assert record["rto_code"] == "MH-12"
+    assert record["registration_period"] == "2025-2026"
+    assert record["counts"]["E-2W"] == 12
+    assert record["counts"]["E-3W"] == 20
+    assert record["counts"]["E-4W"] == 35
+    assert record["counts"]["E-BUS"] == 5
+    assert record["counts"]["OTHER"] == 6
+    assert record["counts_complete_by_category"]["E-2W"] is True
+
+
 @pytest.mark.parametrize(
     ("missing_value", "expected_flag"),
     [("", "missing_count"), ("N/A", "malformed_count")],
