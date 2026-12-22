@@ -155,10 +155,30 @@ def parse_vahan_export_file(
 ) -> dict[str, Any]:
     rows = _read_xlsx_rows(xlsx_path)
     title = rows[0][0] if rows and rows[0] else ""
-    headers = rows[3] if len(rows) > 3 else []
+    header_index = next(
+        (
+            index
+            for index, row in enumerate(rows)
+            if any(
+                str(value).upper().strip() in EV_FUEL_COLUMNS
+                for value in row
+            )
+        ),
+        None,
+    )
+    headers = rows[header_index] if header_index is not None else []
+    data_start_index = header_index + 1 if header_index is not None else len(rows)
     ev_indices = [
         i for i, h in enumerate(headers) if h.upper().strip() in EV_FUEL_COLUMNS
     ]
+    vehicle_class_index = next(
+        (
+            i
+            for i, h in enumerate(headers)
+            if h.upper().strip() == "VEHICLE CLASS"
+        ),
+        1,
+    )
 
     if not ev_indices:
         raise ValueError("VAHAN export has no supported EV fuel count columns")
@@ -196,10 +216,12 @@ def parse_vahan_export_file(
     class_rows: list[dict[str, Any]] = []
     qa_flags: list[str] = []
 
-    for row_number, row in enumerate(rows[4:], start=5):
-        if len(row) < 3:
+    for row_number, row in enumerate(
+        rows[data_start_index:], start=data_start_index + 1
+    ):
+        if len(row) <= vehicle_class_index:
             continue
-        vclass = row[1].strip() if len(row) > 1 else ""
+        vclass = row[vehicle_class_index].strip()
         if not vclass or vclass.upper() in {"TOTAL", "GRAND TOTAL"}:
             continue
         bucket = map_vehicle_class_to_ev_bucket(vclass)
