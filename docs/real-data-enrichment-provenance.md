@@ -17,7 +17,7 @@ is approved.
 | Pune OSM charging stations | `data/processed/pune_osm_stations_raw.geojson` | GeoJSON FeatureCollection | Dataset `metadata.extraction_date`: 2026-03-15; feature-level `check_date` tags: 2026-03-11 and 2026-03-15 (not extraction or retrieval dates); source registry retrieval date: 2026-11-27 (no time recorded) | Tracked repository baseline; 38 source identities |
 | BEE public charging station catalogue | `data/raw/bee/EV_PCS_Data_29277.pdf` and `data/raw/bee/pune-bee-pcs-catalogue.json` | Official BEE PDF plus normalized JSON/GeoJSON derived locally; SHA-256 hashes and source metadata are retained | Effective 2025-10-26; extracted 2026-12-21 | Local files only; `data/raw/` is ignored and these files are absent from the repository. 2,314 Pune-labelled source lines yield 1,983 coordinate rows (331 excluded by coordinate parsing/window), 1,732 distinct composite catalogue keys, and 1,671 coordinate pairs; reuse licence and bulk redistribution terms unverified |
 | OCM station candidates | `data/raw/pune_ocm_stations_raw.json` | JSON API response/normalized records | Extraction 2026-12-12; per-record effective dates retained | Missing from this checkout; preserve provider licence and attribution per record |
-| VAHAN RTO exports | `data/raw/vahan/reportTable.xlsx`, `reportTable (1).xlsx`, `reportTable (2).xlsx` | VAHAN XLSX report exports | Retrieved 2026-12-21; registration period 2025-2026 | Local files only; `data/raw/` is ignored and these files and their derived totals are absent from the repository. The workbooks contain MH-12, MH-14, and MH-42; local `manifest.json` records SHA-256 hashes and reuse caveats. Three complete RTO exports parse to E-2W 109806, E-3W 2021, E-4W 21783, E-BUS 434, and OTHER 1838. Totals remain RTO-level only and reuse terms are unverified |
+| VAHAN RTO exports | `data/raw/vahan/reportTable.xlsx`, `reportTable (1).xlsx`, `reportTable (2).xlsx` | VAHAN XLSX report exports | Retrieved 2026-12-21; registration period 2025-2026 | Local files only; `data/raw/` is ignored and these files and their derived totals are absent from the repository. The workbooks contain MH-12, MH-14, and MH-42; local `manifest.json` records SHA-256 hashes and reuse caveats. All reported categories parse as complete. Totals remain RTO-level only and reuse terms are unverified |
 
 Do not fetch or commit raw files until reuse/redistribution terms and attribution
 requirements have been verified. Do not create substitute production data.
@@ -74,13 +74,13 @@ semantics and overlapping equipment records.
 The three local VAHAN workbooks all identify registration period `2025-2026`
 and RTOs MH-12, MH-14, and MH-42. The parser locates the fuel header in each
 workbook, parses all reported vehicle-class rows, and returns no QA flags or
-incomplete categories. Their combined totals are E-2W 109,806; E-3W 2,021;
-E-4W 21,783; E-BUS 434; OTHER 1,838; core classes 134,044; and all classes
-135,882. These are registrations reported in the three RTO jurisdictions for
-the workbook period, not a verified Pune-district resident fleet or current
-vehicle stock. No MH-61 coverage, historical period comparison, or planning-zone
-allocation is established. Workbook hashes and access caveats are in the local
-VAHAN manifest; source portal output and reuse terms remain unverified.
+incomplete categories. Exact category totals are retained only in the ignored
+local VAHAN manifest and are not reproduced in tracked documentation. The
+exports report registrations in the three RTO jurisdictions for the workbook
+period, not a verified Pune-district resident fleet or current vehicle stock.
+No MH-61 coverage, historical period comparison, or planning-zone allocation is
+established. Workbook hashes and access caveats are in the local VAHAN
+manifest; source portal output and reuse terms remain unverified.
 
 For modelling, the BEE snapshot can inform a provisional, incomplete supply
 baseline after review of its spatial errors and operational status; it cannot
