@@ -275,12 +275,12 @@ def test_station_normalizer_preserves_raw_payload_provenance_and_separate_access
 
     raw = {
         "source_id": "SRC-OSM-01",
-        "source_record_id": "OSM-NODE-777",
+        "source_record_id": "SYNTH-STATION-777",
         "source_name": "OpenStreetMap Overpass",
-        "source_url": "https://www.openstreetmap.org/node/777",
+        "source_url": "https://example.invalid/synthetic-station-777",
         "access_classification": "open",
-        "station_name": "Baner Fast Hub",
-        "operator": "tata power",
+        "station_name": "Synthetic Station Gamma",
+        "operator": "ExampleChargeCo",
         "latitude": 18.56,
         "longitude": 73.78,
         "connectors": ["ccs-2"],
