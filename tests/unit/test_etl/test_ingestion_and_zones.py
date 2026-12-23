@@ -16,8 +16,12 @@ ROOT = Path(__file__).resolve().parents[3]
 def test_csv_and_geojson_ingestion_with_pipeline(tmp_path: Path) -> None:
     csv_file = tmp_path / "pune_sample.csv"
     csv_file.write_text(
-        "source_record_id,station_name,operator_name,latitude,longitude,status,connectors,total_power_kw\n"
-        "CSV-001,Wakad Fast Hub,tata power,18.5987,73.7688,active,\"ccs-2, Type-2\",60\n",
+        (
+            "source_record_id,station_name,operator_name,latitude,longitude,status,"
+            "connectors,total_power_kw\n"
+            "CSV-001,Synthetic Station Alpha,ExampleChargeCo,18.5001,73.8001,"
+            'active,"ccs-2, Type-2",60\n'
+        ),
         encoding="utf-8",
     )
 
@@ -31,14 +35,14 @@ def test_csv_and_geojson_ingestion_with_pipeline(tmp_path: Path) -> None:
                         "type": "Feature",
                         "id": "GEO-001",
                         "properties": {
-                            "station_name": "Viman Nagar Plaza Charger",
-                            "operator_name": "ChargeZone",
+                            "station_name": "Synthetic Station Beta",
+                            "operator_name": "ExampleChargeCo",
                             "status": "",
                             "connectors": [
                                 {"connector_type": "CCS2", "power_kw": 50, "connector_count": 2}
                             ],
                         },
-                        "geometry": {"type": "Point", "coordinates": [73.9143, 18.5679]},
+                        "geometry": {"type": "Point", "coordinates": [73.8002, 18.5002]},
                     }
                 ],
             }
@@ -61,9 +65,9 @@ def test_csv_and_geojson_ingestion_with_pipeline(tmp_path: Path) -> None:
     )
 
     assert len(raw_records) == 2
-    assert raw_records[0]["raw_payload"]["operator_name"] == "tata power"
-    assert raw_records[1]["latitude"] == 18.5679
-    assert raw_records[1]["longitude"] == 73.9143
+    assert raw_records[0]["raw_payload"]["operator_name"] == "ExampleChargeCo"
+    assert raw_records[1]["latitude"] == 18.5002
+    assert raw_records[1]["longitude"] == 73.8002
 
     normalized = normalize_station_records(raw_records)
     validated = validate_station_records(normalized)
@@ -74,7 +78,7 @@ def test_csv_legacy_access_type_remains_a_source_classification(tmp_path: Path) 
     csv_file = tmp_path / "legacy_access.csv"
     csv_file.write_text(
         "source_record_id,station_name,latitude,longitude,access_type\n"
-        "CSV-ACCESS-1,Legacy Station,18.5204,73.8567,conditional\n",
+        "CSV-ACCESS-1,Synthetic Legacy Station,18.5003,73.8003,conditional\n",
         encoding="utf-8",
     )
 

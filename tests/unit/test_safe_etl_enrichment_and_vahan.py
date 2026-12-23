@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+import services.etl.enrichment.station_enricher as station_enricher
 from services.etl.enrichment.station_enricher import enrich_osm_stations
 from services.etl.ingestion import vahan_rto_parser
 from services.etl.ingestion.vahan_rto_parser import run_vahan_rto_ingestion
@@ -42,7 +43,14 @@ def _small_vahan_rows(
     return rows
 
 
-def test_station_enrichment_fixture_preserves_identity_and_collision_guard() -> None:
+def test_station_enrichment_fixture_preserves_identity_and_collision_guard(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(
+        station_enricher._OPERATOR_ALIASES,
+        "example charge operator",
+        "example_charge_operator",
+    )
     osm_fixture = {
         "type": "FeatureCollection",
         "features": [
@@ -52,7 +60,7 @@ def test_station_enrichment_fixture_preserves_identity_and_collision_guard() -> 
                 "properties": {
                     "station_code": "OSM-A",
                     "name": "Fixture Station A",
-                    "operator": "Tata Power",
+                    "operator": "Example Charge Operator",
                     "access_raw": "yes",
                     "access_classification": "public",
                     "raw_tags": {"capacity": "2"},
@@ -64,7 +72,7 @@ def test_station_enrichment_fixture_preserves_identity_and_collision_guard() -> 
                 "properties": {
                     "station_code": "OSM-B",
                     "name": "Fixture Station B",
-                    "operator": "Tata Power",
+                    "operator": "Example Charge Operator",
                     "access_raw": "yes",
                     "access_classification": "public",
                     "raw_tags": {},
@@ -81,7 +89,7 @@ def test_station_enrichment_fixture_preserves_identity_and_collision_guard() -> 
         "records": [
             {
                 "bee_row_id": "FIXTURE-1",
-                "cpo_name": "Tata Power",
+                "cpo_name": "Example Charge Operator",
                 "latitude": 18.50002,
                 "longitude": 73.80002,
                 "charger_rating_kw": 30.0,
