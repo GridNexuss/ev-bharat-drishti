@@ -51,6 +51,10 @@ verify that the present OSM polygons exactly reproduce 2011 Census boundaries
 or that the areas remained unchanged. Treat population-to-zone joins as
 provisional until geometry and administrative history are reconciled.
 
-Do not spread VAHAN RTO totals among these zones. The RTO totals have no
-zone-level observations; any allocation would need an explicit, tested
-estimation model and validation data.
+The VAHAN exports remain RTO-level observations and do not contain zone-level
+counts. A tested, assumption-labelled allocation/scenario helper is documented
+in [`pune-demand-estimation-methodology.md`](pune-demand-estimation-methodology.md),
+but no authoritative RTO-to-Census-unit crosswalk or active-stock series is
+available here. Therefore this branch produces no real zone registration or
+active-fleet estimate; unsupported values remain null and reported counts stay
+unallocated until the required inputs are reviewed.

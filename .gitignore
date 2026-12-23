@@ -22,6 +22,8 @@ dist/
 # Large raw geospatial/OSM files (keep folder, ignore big files inside)
 data/raw/*
 !data/raw/.gitkeep
+# VAHAN parser outputs contain restricted registration aggregates.
+data/processed/vahan/
 *.pbf
 *.osrm*
 *.zip
